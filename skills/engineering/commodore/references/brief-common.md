@@ -26,6 +26,8 @@ Comments and PR descriptions point at the truth. They aren't specifications. Peo
 
 <pinned versions and why; layout; test framework rules; commands for tests, lint and build, with their worker caps; the command for one test file; known CI hazards; the project's own rules file (CLAUDE.md or AGENTS.md), which you should read>
 
+Teammates share one machine, so never start a CPU load generator (`yes`, a busy loop, `stress`) to reproduce a race. `kill $(jobs -p)` misses one started in a backgrounded subshell, and the orphan slows every other teammate's tests. If you start any long-running process, save its PID and kill it before you write your marker, then check with `pgrep` that none is left.
+
 ## Secrets
 
 Secrets reach a command only through run-preflight's helper, as a bare call: `<preflight>/secret-run.sh <service> <ENV_VAR> -- <command>`, or the target's typing helper if the profile names one. A secret's value stays out of everything you write, print or capture.
