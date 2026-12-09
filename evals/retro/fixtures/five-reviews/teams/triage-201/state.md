@@ -6,4 +6,4 @@
 
 ## Autopilot calls
 
-- default: labelled the issue needs-info.
+- default: labeled the issue needs-info.

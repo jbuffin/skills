@@ -50,7 +50,7 @@ class ConvertCase(unittest.TestCase):
             {
                 "reviewer": {
                     "skills": ["/code-review", "simplify"],
-                    "instructions": "Run code-review.\nThen summarise.\n",
+                    "instructions": "Run code-review.\nThen summarize.\n",
                 },
                 "implementer": {"skills": "$tdd"},
                 "scribe": {"instructions": FENCE},
@@ -64,7 +64,7 @@ class ConvertCase(unittest.TestCase):
         self.assertEqual(result["warnings"], [])
         members = {m["name"]: m for m in result["members"]}
         self.assertEqual(members["reviewer"]["skills"], ["code-review", "simplify"])
-        self.assertEqual(members["reviewer"]["instructions"], "Run code-review.\nThen summarise.")
+        self.assertEqual(members["reviewer"]["instructions"], "Run code-review.\nThen summarize.")
         self.assertEqual(members["implementer"]["skills"], ["tdd"])
         self.assertEqual(members["scribe"]["instructions"], FENCE)
         self.assertEqual(members["scribe"]["role"], "scribe")

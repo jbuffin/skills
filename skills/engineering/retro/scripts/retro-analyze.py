@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Analyse `admiral outcomes` records for one panel and write analysis.json and retro.md."""
+"""Analyze `admiral outcomes` records for one panel and write analysis.json and retro.md."""
 
 import argparse
 import json

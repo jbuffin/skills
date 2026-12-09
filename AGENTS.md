@@ -49,7 +49,7 @@ rule through `scripts/validate.sh`.
 
 - Run `scripts/validate.sh` before committing. CI runs it plus shell, Markdown, Python, workflow,
   and plugin checks (see the Checks section of `README.md`).
-- When a PR changes a `SKILL.md`, say in the description what behaviour changes for the agent.
+- When a PR changes a `SKILL.md`, say in the description what behavior changes for the agent.
 
 ## Agent skills
 

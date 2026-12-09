@@ -93,7 +93,7 @@ if not fail and not broad: print("OK    codex rules cover what writers need (rea
 sys.exit(fail)
 PY
 # The git add and commit rules run outside the sandbox, so Codex writers run with the engineer's permissions; this
-# closes only the core.hooksPath route, as defence in depth.
+# closes only the core.hooksPath route, as defense in depth.
 read -r repo wtdir < <(unset REPO WORKTREE WORKTREES_DIR; source $1/team.env; print -r -- "${REPO:-${WORKTREE:--}} ${WORKTREES_DIR:--}")
 if [[ $repo == - ]]; then
   echo "WARN  codex: team.env sets neither REPO nor WORKTREE, so core.hooksPath wasn't checked"

@@ -580,7 +580,7 @@ def main():
     ap.add_argument("--min-calls", type=int, default=50, help="skip sessions with fewer API calls")
     ap.add_argument("--units", type=int, help="units in the run(s), for calls per unit (default: from state.md)")
     ap.add_argument("--raw", action="store_true", help="show raw categories instead of groups")
-    ap.add_argument("--sessions", action="store_true", help="list the sessions analysed")
+    ap.add_argument("--sessions", action="store_true", help="list the sessions analyzed")
     ap.add_argument("--simulate-handoff", action="store_true", help="estimate savings from fresh-coordinator handoff")
     ap.add_argument("--json", action="store_true", help="print JSON")
     args = ap.parse_args()

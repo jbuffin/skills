@@ -23,7 +23,7 @@ Walk through the plan step by step, including every agent's actions within each 
 | Manual target changes | settings the target won't let an agent change, like an OS setting or a device mode the scenarios need | the engineer making them before leaving, asked for in the same batch |
 | Tools | the CLIs, SDKs and extensions the run calls | `scripts/preflight.sh` |
 | Gated actions | installs and deploys, typing or passing credentials, `gh pr create/edit/comment/ready`, force-pushes to the run's branches, writes to external systems (ticket trackers, chat) | allow rules (section 3), approved in the batch (section 4), then the probe (section 5) |
-| Decisions | anything only the engineer can decide: product behaviour, departures from the design, scope, PR state | one batch (section 4) |
+| Decisions | anything only the engineer can decide: product behavior, departures from the design, scope, PR state | one batch (section 4) |
 | Availability | when the engineer will be away | a plan where nothing in that window needs them |
 
 ## 2. Secrets go in a store
