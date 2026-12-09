@@ -48,13 +48,13 @@ Investigation and documentation work keeps the same roles. The implementer produ
 
 **Contract.** You're launched `--read-only --role brief-checker`, with the unit's draft briefs and its source of truth (a spec, issue, design, or code at a SHA). Report which factual claims you confirmed, which the source contradicts (with file:line), and which have no source at all. The coordinator fixes the brief before launching anyone.
 
-**Fallback.** Find each factual claim in a brief in the source: a URI, a contract, a UI shape, an acceptance criterion, which PR owns which behaviour.
+**Fallback.** Find each factual claim in a brief in the source: a URI, a contract, a UI shape, an acceptance criterion, which PR owns which behavior.
 
 ## Test writer (red)
 
 **Contract.** Write the unit's tests from the source of truth, or for work that isn't code, the checks described above. Every test fails, and for the right reason. Your first job is flagging anything in the brief that contradicts the source of truth. Run only your new test files, never the full suite. Report the test files, counts, the red output's failure messages, any contradictions in the brief, and your questions. The issue, unit and spec a test comes from go in the report or PR body; a test file's docstring is one line.
 
-**Fallback.** Cover the behaviour, contracts, edge cases and acceptance criteria. Prefer deterministic seams to sampled or long-running tests.
+**Fallback.** Cover the behavior, contracts, edge cases and acceptance criteria. Prefer deterministic seams to sampled or long-running tests.
 
 ## Implementer (green, then fixes)
 
@@ -102,7 +102,7 @@ For each item, read it, check it against the code at the head SHA, and sort it i
 
 - **fix**: the comment is right, or the check fails for a reason the code can fix. Say what to change, with `path:line`.
 - **push back**: the comment is wrong or doesn't apply. Give the reasoning, and draft a short, polite reply that explains it.
-- **needs your call**: it turns on product behaviour, scope, design or taste, or you can't tell. Give the options and your recommendation.
+- **needs your call**: it turns on product behavior, scope, design or taste, or you can't tell. Give the options and your recommendation.
 - **already done**: the code at the head already does what it asks. Name the commit that did it.
 
 Report one entry per item, in the item list's order: the item ID, its source (person or bot, with the login, and thread, review, comment or check), the category and the reasoning. Then turn each entry into a finding card as [`finding-cards.md`](finding-cards.md) says, and end the report with the cards in one fenced `json` block, the only `json` fence in it. Make no edits, and write nothing to GitHub.

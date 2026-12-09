@@ -39,7 +39,7 @@ The workflow is fixed, but the task force changes with the work. Pick each unit'
 | Role | Does | Use when |
 | --- | --- | --- |
 | Brief checker | verifies every claim in a brief against the source of truth | always |
-| Test writer | writes the unit's failing tests (or checks, for non-code work) from the source of truth | the behaviour can be pinned by tests or scripted checks |
+| Test writer | writes the unit's failing tests (or checks, for non-code work) from the source of truth | the behavior can be pinned by tests or scripted checks |
 | Implementer | builds the unit, then stays alive to fix its own findings | always |
 | Reviewer | reviews the diff against the source of truth in round 1 | always |
 | Fix checker | in round 2, confirms the fix-job items landed and reports what the fixes broke, over the fix range only | a fix round ran |
@@ -63,7 +63,7 @@ For each unit, record its progress with `<team>/state-set.sh` (see [The run dire
    Done when every report is in: the reviewer's, the security reviewer's when the run has one, and the light check's. If neither reviewer reported a blocking finding and the light check passed, go to step 6.
 5. Run one fix round, then the fix check, which is review round 2, the last. Merge both reviewers' blocking findings into one numbered list, label each with its source (reviewer / security), and write it to the [job file](../SKILL.md#re-task-job-files) the Phase 2 rule points to. Re-task the unit's implementer with that file, the way the re-tasking paragraph in agent-teammates' `SKILL.md` says (`retask.sh` or `retasked.sh`).
    - When fixes conflict, the security fix wins, and you record the decision in `state.md`.
-   - The implementer may also fix trivial non-blocking findings in the same job. Trivial means a few lines inside the unit's own files with no other change in behaviour. Its report lists which non-blocking findings it fixed.
+   - The implementer may also fix trivial non-blocking findings in the same job. Trivial means a few lines inside the unit's own files with no other change in behavior. Its report lists which non-blocking findings it fixed.
    - Then run `<team>/review-round.sh <run> <unit>`, which starts round 2, a fix check, and launch one fresh fix checker, `--read-only --role fix-checker`, named `<unit>-fix-checker`, on the fix range only: `<reviewed SHA>..HEAD`. Its brief is its contract in [`roles.md`](../references/roles.md#fix-checker), the fix job file and the range: add no questions, lists or things to investigate. On a Codex run its shell can't run `gh`, so put the fix job and anything else it needs in the run directory. If `team.env` has no `MODEL_FIX_CHECKER`, add it before launching, the way [`roles.md`](../references/roles.md#models) says. No security reviewer runs in round 2; the fix checker checks that the security items were fixed. The steward re-checks anything user-visible.
    - If launching the fix checker exits 2 (`NO_BG`), retry the launch once. If it exits 2 again, don't run the fix checker as an in-process subagent: it would have no separate read-only session. Tell the engineer, skip the fix check, set every fix-job item to `status=human`, and note in `state.md` that round 2 didn't run.
    - Never start a round 3. When `review-round.sh` exits 1, launch no more reviewers or fix checkers for the unit, however the last round went.

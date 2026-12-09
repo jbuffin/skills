@@ -1,6 +1,6 @@
 name: needs-info
 
-# Close an issue 14 days after it's labelled needs-info if nobody replies. Only that label is touched;
+# Close an issue 14 days after it's labeled needs-info if nobody replies. Only that label is touched;
 # nothing goes stale on its own. A reply removes needs-info and puts the issue back in needs-triage,
 # so ask your question first, then add the label.
 

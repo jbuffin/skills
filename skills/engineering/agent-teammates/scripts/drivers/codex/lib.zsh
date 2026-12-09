@@ -7,7 +7,7 @@ state_save() {
   { for v in $STATE_VARS; do print -r -- "$v=${(q)${(P)v}}"; done } > $f.tmp.$$ && mv $f.tmp.$$ $f
 }
 state_load() { local f=$(state_file $1); [[ -f $f ]] || return 1; local v; for v in $STATE_VARS; do typeset -g $v=; done; source $f; }
-# turn_alive: checks args, never `comm` (the real binary hides behind shims), so a reused pid is never signalled
+# turn_alive: checks args, never `comm` (the real binary hides behind shims), so a reused pid is never signaled
 turn_alive() {
   [[ $PID == <-> && $PGID == $PID ]] || return 1
   local args pg

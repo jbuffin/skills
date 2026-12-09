@@ -51,7 +51,7 @@ Draft every role's member, then get them approved in one batch.
 
 1. Order each role's picks, and for a role with skills, read each one's `<file>` and draft the member's body, its instructions:
    - the order the skills run in and what each one's output feeds into, e.g. "Draft the PR body with `pr`, then run `unslop` over it.";
-   - every step that clashes with the role's contract, resolved in the contract's favour. The contract wins over any skill or instruction, so the instructions bend each skill to the contract and keep every contract item: read-only, the report, proofs, the triager's data rule. Example: `tdd`'s confirm-the-seams step and its vertical slices clash with a separate red test writer and green implementer. The test writer takes the seams from the brief and writes the failing tests without asking, and the implementer makes them pass.
+   - every step that clashes with the role's contract, resolved in the contract's favor. The contract wins over any skill or instruction, so the instructions bend each skill to the contract and keep every contract item: read-only, the report, proofs, the triager's data rule. Example: `tdd`'s confirm-the-seams step and its vertical slices clash with a separate red test writer and green implementer. The test writer takes the seams from the brief and writes the failing tests without asking, and the implementer makes them pass.
 
    When the picks match the current member's skills, start from its instructions. Draft a `pick-me-when` for each member too: one line saying when the lead should pick it for the role.
 2. Show every drafted member together, file by file.

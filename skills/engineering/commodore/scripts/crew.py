@@ -440,7 +440,7 @@ def member_files(directory):
 
 
 def real_target(path):
-    """The real path `path` will have; not normalised as text: a `..` after a symlink leaves its target."""
+    """The real path `path` will have; not normalized as text: a `..` after a symlink leaves its target."""
     head, rest = os.path.join(os.getcwd(), path), []
     while not os.path.lexists(head):
         head, tail = os.path.split(head.rstrip(os.sep))

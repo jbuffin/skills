@@ -65,7 +65,7 @@ for category in "$root"/skills/*/; do
   grep -qxF "./$rel" <<<"$plugin_skills" || fail ".claude-plugin/plugin.json" "skills array is missing \"./$rel\""
 done
 
-# Every promoted skill is listed in the README catalogue.
+# Every promoted skill is listed in the README catalog.
 for file in "$root"/skills/*/SKILL.md "$root"/skills/*/*/SKILL.md; do
   [[ -f "$file" ]] || continue
   name="$(basename "$(dirname "$file")")"

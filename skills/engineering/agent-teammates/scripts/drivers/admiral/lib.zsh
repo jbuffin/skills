@@ -29,7 +29,7 @@ harness_driver() {
   print -r -- $DRIVERS/$h
 }
 # delegated <id> [listing]: 0 for a headless teammate launch handed to the harness driver. The boat-listing check is the only
-# defence against a Copilot writer naming a live boat in the team dir to steer stop or send; don't drop it as redundant.
+# defense against a Copilot writer naming a live boat in the team dir to steer stop or send; don't drop it as redundant.
 delegated() {
   [[ -f $D/admiral-delegated ]] && grep -qxF -- $1 $D/admiral-delegated || return 1
   awk -v i=$1 '$2 == i {f = 1} END {exit !f}' $REG || return 1

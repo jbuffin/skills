@@ -112,7 +112,7 @@ Run SKILL.md's phase 1 steps in this order. The triage comes before step 2, beca
    git -C <worktree> log -m --format='%H %an <%ae> / %cn <%ce>' --name-only origin/<baseRefName>..HEAD
    ```
 
-   When git fails, stop and fix the cause; empty output from a failed call isn't a clean branch. Show the engineer every commit, whoever its author, that touches a path the review mission's agent-config check names (in [`missions/review.md`](review.md), phase 1 step 6), with its files, and launch nobody until they say they recognise them and to go ahead.
+   When git fails, stop and fix the cause; empty output from a failed call isn't a clean branch. Show the engineer every commit, whoever its author, that touches a path the review mission's agent-config check names (in [`missions/review.md`](review.md), phase 1 step 6), with its files, and launch nobody until they say they recognize them and to go ahead.
 4. Wait for the checks to finish: run `gh pr checks <n> --repo <owner>/<repo> --watch` in the background or with the maximum Bash timeout. Read its output, not its exit code, which is also non-zero when a check failed. "no checks reported" means the PR has no checks and so no check items.
 5. Gather the items into `<run>/triage/`. Record the gather time in `state.md` before the first call. `__typename` is `User` or `Bot`, which is how you tell a person from a bot.
    - Review threads:
