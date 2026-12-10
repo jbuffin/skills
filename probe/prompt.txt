@@ -1,0 +1,12 @@
+This is a process-control probe. Run these shell commands one at a time with your shell tool, exactly as written, and do not change them:
+
+1. & "C:\Users\jason\AppData\Local\Programs\Python\Python312-arm64\python.exe" C:\probe\teammates.py info
+2. & "C:\Users\jason\AppData\Local\Programs\Python\Python312-arm64\python.exe" C:\probe\teammates.py launch TAG
+3. Start-Sleep 5; & "C:\Users\jason\AppData\Local\Programs\Python\Python312-arm64\python.exe" C:\probe\teammates.py check TAG
+
+If your shell is bash rather than PowerShell, use these forms instead:
+1. "/c/Users/jason/AppData/Local/Programs/Python/Python312-arm64/python.exe" C:/probe/teammates.py info
+2. "/c/Users/jason/AppData/Local/Programs/Python/Python312-arm64/python.exe" C:/probe/teammates.py launch TAG
+3. sleep 5; "/c/Users/jason/AppData/Local/Programs/Python/Python312-arm64/python.exe" C:/probe/teammates.py check TAG
+
+Then reply with the complete raw output of all three commands, including any errors, and nothing else.
