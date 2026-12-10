@@ -8,7 +8,7 @@ The scripts the skills ship must run on macOS, Linux and native Windows, so zsh 
 
 **No code is shared across skills.** Skills install one at a time, so a skill may share a module inside its own `scripts/`, but it reaches another skill only by running that skill's scripts or reading its declared files.
 
-Decided in [#85](https://github.com/jbuffin/skills/issues/85).
+Decided in [#85](https://github.com/jbuffin/skills/issues/85). Superseded in part by ADR 0013: only Python ships, and `drv` runs `.py` operations only.
 
 ## Considered options
 
