@@ -181,7 +181,7 @@ def boat_row(listing, name):
         boats = [b for b in json.loads(listing) if b["name"] == name]
         if not boats:
             return "missing"
-        return boats[0]["state"] + " " + (boats[0].get("last_activity") or "-")
+        return (boats[0].get("state") or "") + " " + (boats[0].get("last_activity") or "-")
     except Exception:
         return ""
 

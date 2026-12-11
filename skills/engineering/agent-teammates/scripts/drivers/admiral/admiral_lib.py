@@ -33,7 +33,7 @@ NAME_RULE = "lowercase letters and digits, with '-' inside (not first)"
 MEMBER_RULE = "lowercase letters and digits, with '-' inside (not first or last), up to 64 characters"
 OLD_ADMIRAL = "admiral crew launch has no --arg: Admiral newer than 0.3.0 is needed (main at 992f678 or later)"
 NO_MEMBER_ADMIRAL = "admiral crew launch has no --member: a newer Admiral is needed to launch a crew member"
-UNSAFE_QUOTE = re.compile(r"[^A-Za-z0-9_.,/:+=%@~-]")
+UNSAFE_QUOTE = re.compile(r"[^A-Za-z0-9_.,/:+=%@~\u0080-\U0010ffff-]")
 
 
 def on_path():
