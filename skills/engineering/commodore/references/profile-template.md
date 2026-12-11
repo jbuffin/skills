@@ -32,7 +32,7 @@ Copy this to `<run>/profile.md`. Fill in every field, or write `n/a`. The profil
 
 ## CI
 
-- Workflow name and file, its jobs, and what triggers it (paths too).
+- Workflow name and file, its jobs, and what triggers it (paths too). Write `ci: none` instead when the repo has no workflow files and no required checks (SKILL.md phase 1, step 2).
 - Known CI hazards and how to fix them.
 
 ## Evaluation target (the target-evaluation skill)

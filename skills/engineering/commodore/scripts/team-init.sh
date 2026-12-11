@@ -181,6 +181,7 @@ ${ADMIRAL_LINES%$'\n'}
 MODE=            # single | stack | independent | pr
 BASE_BRANCH=
 BRANCH_PREFIX=
+# preflight.sh checks this workflow runs on the run's branches; watch-ci.sh narrows only by its third argument
 CI_WORKFLOW=
 # Evaluation target (target-evaluation skill): set what applies
 TARGET_TYPE=

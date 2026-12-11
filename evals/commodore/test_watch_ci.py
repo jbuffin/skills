@@ -299,7 +299,7 @@ class WatchCiCase(unittest.TestCase):
             ["git", *args], cwd=cwd or self.repo, env=self.git_env, capture_output=True, text=True, check=True
         ).stdout
 
-    def watch(self, *extra, workflows=(), checks=None, statuses=((),), deadline=0):
+    def watch(self, *extra, workflows=(), checks=None, statuses=((),), deadline=0, ceiling=None):
         """Run the script; `checks` and `statuses` are the answers to successive reads, the last one repeating."""
         if checks is None:
             checks = [[w.check for w in workflows]]
@@ -313,7 +313,7 @@ class WatchCiCase(unittest.TestCase):
         stub = self.tmp / "stub"
         stub.mkdir()
         (stub / "world.json").write_text(json.dumps(world))
-        env = {k: v for k, v in self.git_env.items() if k not in ("REPO", "CI_WORKFLOW", "WORKTREE")}
+        env = {k: v for k, v in self.git_env.items() if k not in ("REPO", "CI_WORKFLOW", "WORKTREE", "WATCH_CI_CEILING")}
         env.update(
             PATH=f"{self.bin}{os.pathsep}{env['PATH']}",
             ZDOTDIR=str(self.tmp),
@@ -321,6 +321,8 @@ class WatchCiCase(unittest.TestCase):
             WATCH_CI_INTERVAL="0",
             WATCH_CI_DEADLINE=str(deadline),
         )
+        if ceiling is not None:
+            env["WATCH_CI_CEILING"] = str(ceiling)
         proc = subprocess.Popen(
             [str(SCRIPT), str(self.run_dir), BRANCH, *extra],
             env=env,
@@ -384,6 +386,20 @@ class Green(WatchCiCase):
         self.assert_code(r, 0)
         self.assertIn("unit-job", r.out)
 
+    def test_waits_when_the_only_workflow_run_has_no_check_yet(self):
+        r = self.watch(workflows=(LATE_TESTS,), checks=[[], [LATE_TESTS.check]])
+        self.assert_code(r, 0)
+        self.assertIn("unit-job", r.out)
+
+    def test_a_name_with_a_newline_cannot_forge_a_pending_line(self):
+        forged = "x\npending\ty"
+        r = self.watch(
+            workflows=(LINT,),
+            checks=[[LINT.check, check(forged, suite=901, app="scanner")]],
+            statuses=[[commit_status(forged, "success")]],
+        )
+        self.assert_code(r, 0)
+
 
 class Red(WatchCiCase):
     def test_one_red_workflow_among_several_exits_1_and_names_it(self):
@@ -435,10 +451,27 @@ class Red(WatchCiCase):
         self.assertIn(FAILURE_LINE, r.out)
 
 
-class NoChecks(WatchCiCase):
-    def test_no_check_by_the_deadline_exits_1(self):
-        r = self.watch(checks=[[]])
+    def test_a_workflow_that_never_started_is_red_though_it_has_no_check(self):
+        broken = Workflow(3, "deploy", "deploy-job", "startup_failure")
+        broken.run["jobs"] = []
+        r = self.watch(workflows=(broken,), checks=[[]])
         self.assert_code(r, 1)
+        self.assertIn("deploy never started", r.out)
+
+
+class NeverFinishes(WatchCiCase):
+    def test_a_check_still_running_at_the_ceiling_exits_1_and_names_it(self):
+        r = self.watch(workflows=(LINT, TESTS), checks=[[LINT.check, running(TESTS.check)]], ceiling=0)
+        self.assert_code(r, 1)
+        self.assertIn("still pending", r.out)
+        self.assertIn("unit-job", r.out)
+        self.assertNotIn("lint-job", r.out)
+
+
+class NoChecks(WatchCiCase):
+    def test_no_check_by_the_deadline_exits_3(self):
+        r = self.watch(checks=[[]])
+        self.assert_code(r, 3)
 
 
 class OneWorkflow(WatchCiCase):

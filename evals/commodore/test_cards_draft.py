@@ -15,12 +15,12 @@ PR_URL = "https://github.com/example/fixture/pull/7"
 JOB_URL = "https://github.com/example/fixture/actions/runs/123/job/456"
 
 
-def card(kind, content):
+def card(kind, content, verdict="unclear"):
     return {
         "id": "ci1",
         "source": "tests",
         "quote": "AssertionError: expected 3, got 4",
-        "verdict": "unclear",
+        "verdict": verdict,
         "reason": "the order of two writes isn't fixed",
         "proposal": {"kind": kind, "content": content},
         "evidence": [JOB_URL],
@@ -50,6 +50,15 @@ class Rerun(unittest.TestCase):
 
         proc, written = self.draft(card("rerun", JOB_URL))
         self.assertEqual((proc.returncode, written), (1, False), proc.stderr)
+
+    def test_a_check_card_that_names_the_failure_away_is_sent_back(self):
+        proc, written = self.draft(card("diff", "--- a/x\n+++ b/x\n", "agree"))
+        self.assertEqual((proc.returncode, written), (0, True), proc.stderr)
+
+        for kind, verdict in (("reply", "unclear"), ("reply", "agree"), ("diff", "disagree")):
+            with self.subTest(kind=kind, verdict=verdict):
+                proc, written = self.draft(card(kind, "runner flake", verdict))
+                self.assertEqual((proc.returncode, written), (1, False), proc.stderr)
 
 
 if __name__ == "__main__":

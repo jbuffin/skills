@@ -90,6 +90,9 @@ def match(found, wanted):
         kind = proposal.get("kind") if isinstance(proposal, dict) else None
         if kind == "rerun":
             raise Refused(f"card {card['id']}: there is no rerun; propose a diff for the cause, or ask with options")
+        # a red check is never rejected or answered
+        if card["id"].startswith("ci") and (kind != "diff" or card.get("verdict") not in ("agree", "unclear")):
+            raise Refused(f"card {card['id']}: a red check is agree or unclear, with a diff that fixes the cause")
         evidence = card.get("evidence")
         if card["id"].startswith("t") and not (isinstance(evidence, list) and evidence[:1] == [link]):
             raise Refused(f"card {card['id']}: the first evidence entry must be the thread link {link}")
