@@ -56,7 +56,7 @@ The rest of the skill is written for Claude Code. On Copilot, apply these.
 
 ## Autopilot mode
 
-Autopilot mode follows the same rules on Copilot ([Autopilot mode](../SKILL.md#autopilot-mode)). `admiral-io.sh advise` classifies each call, as on every harness; the harness has no part in it.
+Autopilot mode follows the same rules on Copilot ([Autopilot mode](../SKILL.md#autopilot-mode)). `admiral-io.py advise` classifies each call, as on every harness; the harness has no part in it.
 
 ## Read-only roles
 
