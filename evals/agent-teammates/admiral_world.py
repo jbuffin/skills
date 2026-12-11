@@ -103,9 +103,10 @@ if "--bg" in args:
 sys.exit(0)
 """
 
-# A ctl/<tool>.sleep file (seconds) keeps a fake call alive so `stop` has something to kill.
+# A ctl/<tool>.sleep file (seconds) keeps a fake call alive so `stop` has something to kill. ctl/codex.mode:
+# fail, empty, incomplete or silent; ctl/codex.child starts a tool process in its own session.
 FAKE_CODEX = """#!{python}
-import json, os, sys, time, uuid
+import json, os, subprocess, sys, time, uuid
 ctl = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ctl")
 def read(name, default=""):
     try:
@@ -119,11 +120,24 @@ stdin = ""
 if args[-1:] == ["-"]:
     stdin = sys.stdin.read()
 with open(os.path.join(ctl, "codex.log"), "a") as log:
-    log.write(json.dumps({{"argv": args, "stdin": stdin}}) + "\\n")
+    log.write(json.dumps({{"argv": args, "stdin": stdin, "cwd": os.getcwd()}}) + "\\n")
+rc = 0
 if args[:1] == ["exec"]:
+    mode = read("codex.mode")
     resume = args[1:2] == ["resume"]
     thread = args[-2] if resume else read("codex.thread") or str(uuid.uuid4())
+    if mode == "silent":
+        sys.stderr.write("codex: boom\\n")
+        sys.exit(3)
     print(json.dumps({{"type": "thread.started", "thread_id": thread}}, separators=(",", ":")), flush=True)
+    if read("codex.child"):
+        child = subprocess.Popen(
+            [sys.executable, "-c", "import time; time.sleep(60)"], start_new_session=True
+        )
+        with open(os.path.join(ctl, "codex.child.pid"), "w") as out:
+            out.write(str(child.pid))
+        with open(os.path.join(ctl, "fake.pids"), "a") as pids:
+            pids.write(str(child.pid) + "\\n")
     delay = float(read("codex.sleep", "0") or 0)
     if delay:
         time.sleep(delay)
@@ -131,10 +145,13 @@ if args[:1] == ["exec"]:
     print(json.dumps({{"type": "item.completed", "item": msg}}, separators=(",", ":")), flush=True)
     if "-o" in args:
         with open(args[args.index("-o") + 1], "w") as out:
-            out.write("codex report text\\n")
-    print(json.dumps({{"type": "turn.completed"}}, separators=(",", ":")), flush=True)
+            out.write("" if mode == "empty" else "codex report text\\n")
+    if mode != "incomplete":
+        print(json.dumps({{"type": "turn.completed"}}, separators=(",", ":")), flush=True)
+    rc = 1 if mode == "fail" else 0
 with open(os.path.join(ctl, "codex.finished"), "a") as done:
     done.write("1\\n")
+sys.exit(rc)
 """
 
 FAKE_COPILOT = """#!{python}
@@ -198,7 +215,6 @@ time.sleep = sleep
 """
 
 
-PORT_CODEX = "#275 ports the Codex driver to Python"
 PORT_COPILOT = "#276 ports the Copilot driver to Python"
 PORT_COMMODORE = "#278 ports commodore's scripts to Python"
 

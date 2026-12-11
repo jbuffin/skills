@@ -8,7 +8,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from admiral_world import (
-    PORT_CODEX,
     PORT_COPILOT,
     SCRIPTS,
     SHIP,
@@ -53,7 +52,6 @@ class LockCase(WorldCase):
 
 
 class TestLaunchOutsideAdmiral(LockCase):
-    @needs_zsh(PORT_CODEX)
     def test_a_locked_role_launches_on_its_own_harness(self):
         done = self.launch("impl")
         self.assertEqual(done.code, 0, done.text)
@@ -95,7 +93,6 @@ class TestLaunchOutsideAdmiral(LockCase):
         self.assertEqual(control.code, 0, control.text)
         self.assertTrue(self.w.wait_finished("copilot"), self.w.calls("copilot"))
 
-    @needs_zsh(PORT_CODEX)
     def test_a_locked_admiral_in_team_env_is_refused(self):
         self.w.write_team_env(extra=["HARNESS_IMPLEMENTER=admiral", "MODEL_IMPLEMENTER=sonnet"])
         done = self.launch("impl")
@@ -127,7 +124,6 @@ class TestLaunchInsideAdmiral(LockCase):
         self.assertEqual(args[0], "--no-ask-user")
         self.assertEqual(self.row("impl")[5], "copilot")
 
-    @needs_zsh(PORT_CODEX)
     def test_a_locked_read_only_reviewer_is_delegated_headless(self):
         self.w.write_team_env(extra=["HARNESS_REVIEWER=codex", "MODEL_REVIEWER=gpt-5.5"])
         done = self.launch("rev", "--read-only", role="reviewer", ship=SHIP)
@@ -136,7 +132,6 @@ class TestLaunchInsideAdmiral(LockCase):
         self.assertTrue(self.w.wait_finished("codex"), self.w.calls("codex"))
         self.assertEqual(self.row("rev")[5], "codex")
 
-    @needs_zsh(PORT_CODEX)
     def test_autopilot_runs_a_locked_codex_teammate_headless_and_keeps_claude_on_crew_launch(self):
         done = self.launch("impl", ship=SHIP, ADMIRAL_AUTOPILOT="1")
         self.assertEqual(done.code, 0, done.text)
@@ -151,7 +146,6 @@ class TestLaunchInsideAdmiral(LockCase):
 
 
 class TestCloseRetaskTail(LockCase):
-    @needs_zsh(PORT_CODEX)
     def test_close_stops_a_codex_teammate_on_codex_and_keeps_its_harness(self):
         self.w.ctl_write("codex.sleep", "30")
         self.assertEqual(self.launch("impl").code, 0)
@@ -173,7 +167,6 @@ class TestCloseRetaskTail(LockCase):
         self.assertEqual(row[2], "closed")
         self.assertEqual(row[5:], ["claude"])
 
-    @needs_zsh(PORT_CODEX)
     def test_a_name_beats_an_id_when_both_match_a_registry_row(self):
         self.six_column_row("dup", "codex", session_id="sess-dup")
         self.six_column_row("other", "claude", session_id="dup")  # its id is the first row's name, and it comes last
@@ -181,7 +174,6 @@ class TestCloseRetaskTail(LockCase):
         self.assertEqual(done.code, 0, done.text)
         self.assertEqual(self.row("dup")[5], "codex")
 
-    @needs_zsh(PORT_CODEX)
     def test_retask_of_a_codex_row_resumes_the_codex_thread_and_keeps_the_harness(self):
         self.assertEqual(self.launch("impl").code, 0)
         self.assertTrue(self.w.wait_finished("codex"))
@@ -214,7 +206,6 @@ class TestCloseRetaskTail(LockCase):
         self.assertEqual(len(row), 6, row)
         self.assertEqual(row[5], "codex")
 
-    @needs_zsh(PORT_CODEX)
     def test_tail_of_a_codex_teammate_shows_the_codex_report(self):
         self.assertEqual(self.launch("impl").code, 0)
         self.assertTrue(self.w.wait_finished("codex"))

@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from admiral_world import PORT_CODEX, SCRIPTS, SHIP, WorldCase, needs_zsh
+from admiral_world import SCRIPTS, SHIP, WorldCase
 
 AVAILABLE = SCRIPTS / "harness-available.py"
 
@@ -29,7 +29,6 @@ class AvailableCase(WorldCase):
         return done.out.strip().splitlines()
 
 
-@needs_zsh(PORT_CODEX)
 class TestCliOnPath(AvailableCase):
     def test_a_missing_cli_is_unavailable_and_a_present_one_is_available(self):
         self.assertEqual(self.check("codex", ship=None).code, 0)
@@ -98,7 +97,6 @@ class TestDriversAndBadCalls(AvailableCase):
         self.assertEqual(done.code, 0, done.text)
         self.assertTrue(warns(done), done.out)
 
-    @needs_zsh(PORT_CODEX)
     def test_a_bad_call_exits_5(self):
         self.assertEqual(self.check("codex", ship=None).code, 0)  # control
         self.assertEqual(self.w.run(AVAILABLE, ship=None).code, 5)
@@ -107,7 +105,6 @@ class TestDriversAndBadCalls(AvailableCase):
             with self.subTest(harness=bad):
                 self.assertEqual(self.check(bad, ship=None).code, 5)
 
-    @needs_zsh(PORT_CODEX)
     def test_it_writes_nothing_beyond_what_team_env_creates(self):
         before = {p.name for p in self.w.team.iterdir()}
         self.assertEqual(self.check("codex", ship=None).code, 0)

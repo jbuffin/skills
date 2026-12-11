@@ -31,7 +31,7 @@ There is no advisor on Codex. The preflight prints `ADVISOR n/a (codex)`, and Co
 
 ## Who is live
 
-Run `<teammates>/drivers/codex/status <run>` when you resume and before any push, stack submit or close. agent-teammates' reference says how to read its lines and map a thread id to a name. There's no dashboard. `python3 <teammates>/teammate-tail.py <run> <name>` shows what one teammate is doing.
+Run `python3 <teammates>/drivers/codex/status.py <run>` when you resume and before any push, stack submit or close. agent-teammates' reference says how to read its lines and map a thread id to a name. There's no dashboard. `python3 <teammates>/teammate-tail.py <run> <name>` shows what one teammate is doing.
 
 ## Fix rounds
 

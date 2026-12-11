@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from admiral_world import ADMIRAL_DRIVER, PORT_CODEX, PORT_COPILOT, SHIP, WorldCase, needs_zsh
+from admiral_world import ADMIRAL_DRIVER, PORT_COPILOT, SHIP, WorldCase, needs_zsh
 
 OK = 0
 
@@ -66,7 +66,6 @@ class PreflightCase(WorldCase):
         return main, tree
 
 
-@needs_zsh(PORT_CODEX)
 class TestCodexTrustWarns(PreflightCase):
     harness = "codex"
 

@@ -9,7 +9,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from admiral_world import (
     ADMIRAL_DRIVER,
-    PORT_CODEX,
     PORT_COPILOT,
     SCRIPTS,
     WorldCase,
@@ -264,7 +263,6 @@ class ReadOnlyDelegation:
         self.assert_resumed(self.w.calls(self.tool)[1]["argv"], delegated_id)
 
 
-@needs_zsh(PORT_CODEX)
 class TestCodexReadOnlyDelegation(ReadOnlyDelegation, WorldCase):
     harness = "codex"
 
