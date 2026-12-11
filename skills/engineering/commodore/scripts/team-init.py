@@ -276,10 +276,10 @@ def admiral_lines():
 
 
 def run(argv):
-    if len(argv) < 1 or not argv[0]:
+    if len(argv) < 2 or not argv[0] or not argv[1]:
         return refuse("usage: team-init.py <run-name> <repo>", USAGE)
     name = argv[0]
-    repo = os.path.realpath(argv[1] if len(argv) > 1 else "")
+    repo = os.path.realpath(argv[1])
     # The name ends up in the report's resume text, whose schema allows only these characters.
     if not NAME.fullmatch(name) or ".." in name:
         return refuse("bad run name: use letters, digits, . _ - (no ..)", USAGE)

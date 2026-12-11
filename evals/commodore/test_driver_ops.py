@@ -35,6 +35,9 @@ class DriverOpCase(unittest.TestCase):
 
     def install_op(self, op, kind, rc=0):
         """Put driver op `op` in the copy as a legacy executable or an `<op>.py`; it logs its args and exits `rc`."""
+        # Each form runs alone, or the other form's leftover would satisfy the test.
+        (self.driver / op).unlink(missing_ok=True)
+        (self.driver / f"{op}.py").unlink(missing_ok=True)
         if kind == LEGACY:
             path = self.driver / op
             path.write_text(f'#!/bin/sh\necho "$TEAMMATE_HARNESS $*" >> "{self.marker}"\nexit {rc}\n')
@@ -92,6 +95,14 @@ class TestAdvisorProbeDriverOp(DriverOpCase):
                 self.install_op("advisor-probe", kind, rc=4)
                 done = self.run_script("advisor-probe.py", self.w.run, "sonnet")
                 self.assertEqual(done.returncode, 4, done.stdout + done.stderr)
+
+    def test_the_real_probe_op_path_reports_the_model_when_no_seam_is_set(self):
+        self.w.team_env(lines=["MODE=single", "ADVISOR=opus", "MODEL=sonnet"])
+        path = self.driver / "advisor-probe"
+        path.write_text('#!/bin/sh\necho "ADVISOR ON $2"\n')
+        path.chmod(0o755)
+        done = self.run_script("team-preflight.py", self.w.run)
+        self.assertIn("OK    advisor on for sonnet", done.stdout, done.stdout + done.stderr)
 
     def test_a_harness_without_the_op_prints_na_and_exits_zero_in_silence(self):
         done = self.run_script("advisor-probe.py", self.w.run, "sonnet")

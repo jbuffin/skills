@@ -339,11 +339,12 @@ class ValueTest(StateSetCase):
 class TeamInitRunName(unittest.TestCase):
     """A run name must fit the report's resume pattern, so team-init.py refuses any other."""
 
-    def init(self, name):
+    def init(self, name, *repo):
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "repo").mkdir()
+            args = [name, str(Path(tmp) / "repo")] if repo == (None,) else [name, *repo]
             proc = subprocess.run(
-                [sys.executable, str(TEAM_INIT), name, str(Path(tmp) / "repo")],
+                [sys.executable, str(TEAM_INIT), *args],
                 env={**ENV, "AGENT_TEAMS_DIR": str(Path(tmp) / "teams")},
                 capture_output=True,
                 text=True,
@@ -356,8 +357,13 @@ class TeamInitRunName(unittest.TestCase):
             with self.subTest(name=name):
                 self.assertEqual(self.init(name), (5, False))
 
+    def test_a_missing_or_empty_repo_is_refused_before_anything_is_made(self):
+        for repo in ((), ("",)):
+            with self.subTest(repo=repo):
+                self.assertEqual(self.init("plain", *repo), (5, False))
+
     def test_a_plain_name_is_accepted(self):
-        self.assertEqual(self.init("issue-200.v2_a")[0], 0)
+        self.assertEqual(self.init("issue-200.v2_a", None)[0], 0)
 
 
 if __name__ == "__main__":
