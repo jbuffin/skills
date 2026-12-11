@@ -8,7 +8,9 @@ disable-model-invocation: true
 
 Write Commodore crew members with the engineer, one role at a time. Each member is a Markdown file named after its role, so it replaces the built-in one. Its `skills` list is the installed skills in run order, and its body is the instructions for combining them. The file format is in commodore's [`references/crew-members.md`](../commodore/references/crew-members.md); follow it rather than restating it here.
 
-`scripts/crew-draft.sh` does every file and harness lookup. Run it from the repo. `<run>` below is the scratch directory its `init` prints, and the draft is the directory `<run>/draft/`.
+Run every script by its absolute path: this skill's base directory (shown when the skill loads) plus the relative path below. `<skill>` below stands for the base directory. Run each as `python3 <skill>/scripts/<name>.py <args>`; on Windows, run `python` in place of `python3`.
+
+`crew-draft.py` does every file and harness lookup. Run it from the repo. `<run>` below is the scratch directory its `init` prints, and the draft is the directory `<run>/draft/`.
 
 ## 1. Load the target directory
 
@@ -17,20 +19,20 @@ Ask the engineer which crew directory to edit:
 - **Just me, everywhere** (`user`): `${XDG_CONFIG_HOME:-~/.config}/commodore/crew/`.
 - **Everyone on this repo** (`repo`): `.commodore/crew/`, committed.
 
-Run `scripts/crew-draft.sh init <user|repo>`. The run keeps that target to the end. On exit 5 about the harness, ask the engineer which harness this session runs in, and pass it as a third argument (`claude`, `codex` or `copilot`). It prints these lines:
+Run `python3 <skill>/scripts/crew-draft.py init <user|repo>`. The run keeps that target to the end. On exit 5 about the harness, ask the engineer which harness this session runs in, and pass it as a third argument (`claude`, `codex` or `copilot`). It prints these lines:
 
 - `<run>` (any `WARN` line `init` prints for a member it skipped, a symlink or a file outside the target, goes to stderr: show it to the engineer);
 - `FROM <dir>` (the draft starts with that directory's role-named members) or `NEW <dir>` (the draft starts empty);
-- `ROLESJSON <file>`, only when the target still holds a `roles.json`, which Commodore no longer reads. Offer `scripts/convert-roles.py <file> <dir>` before going on; it writes member files and never deletes the JSON. Once the engineer confirms the members resolve, they delete it. Then run `init` again so the draft picks up the converted members;
+- `ROLESJSON <file>`, only when the target still holds a `roles.json`, which Commodore no longer reads. Offer `python3 <skill>/scripts/convert-roles.py <file> <dir>` before going on; it writes member files and never deletes the JSON. Once the engineer confirms the members resolve, they delete it. Then run `init` again so the draft picks up the converted members;
 - `ROLES <path>`: commodore's role reference. Read its Crew members section and every role's **contract** and **fallback**. Skip the fix checker's section: it takes no role skills and has no fallback, so don't offer it as a role to configure.
 
-On `FROM`, run `scripts/crew-draft.sh check <run>`. Show the engineer the table, and each `not available` line as a skill missing on this harness, whose role needs re-picking.
+On `FROM`, run `python3 <skill>/scripts/crew-draft.py check <run>`. Show the engineer the table, and each `not available` line as a skill missing on this harness, whose role needs re-picking.
 
 Done when you've read the role reference and the engineer has seen what the current file resolves to (or knows it's new).
 
 ## 2. Rank candidates
 
-Run `scripts/crew-draft.sh skills <run>`. It prints `<name><TAB><file><TAB><description>` for each skill this harness can load here. Exit 3 means the harness can't list its skills, so ask the engineer which skills to consider.
+Run `python3 <skill>/scripts/crew-draft.py skills <run>`. It prints `<name><TAB><file><TAB><description>` for each skill this harness can load here. Exit 3 means the harness can't list its skills, so ask the engineer which skills to consider.
 
 For each role, compare each description with the role's contract and fallback. Rank the skills that fit, best first, each with one line on why it fits.
 
@@ -66,7 +68,7 @@ Done when every role has an approved member file in `<run>/draft/`, or an approv
 
 ## 5. Check the draft
 
-Run `scripts/crew-draft.sh check <run>` and show the engineer the table and each `UNSET` line. Settle each `WARN` line with them: fix the member, or keep a skill this harness lacks because they use it on another harness. Exit 1 means a member file is invalid: fix it and run the check again.
+Run `python3 <skill>/scripts/crew-draft.py check <run>` and show the engineer the table and each `UNSET` line. Settle each `WARN` line with them: fix the member, or keep a skill this harness lacks because they use it on another harness. Exit 1 means a member file is invalid: fix it and run the check again.
 
 Done when it prints `CLEAN`, or the engineer has accepted each remaining warning.
 
@@ -78,7 +80,7 @@ Show each file the save will write and each file it will remove (a role the draf
 - For each `OUTRANKED` line, the repo has a differently named member for that role, and it wins the default pick in this repo over the draft's member. On the user target that member outranks their user-global one. On the repo target both are in the same layer, so the other member competes with the new one and the name order decides: offer to rename or remove it.
 - The check covered this harness only, but the file applies on every harness. A skill missing on another harness is dropped there, like Claude Code's built-in `code-review` on Codex. Offer to rerun this skill from another harness to check.
 
-Run `scripts/crew-draft.sh save <run>`. It writes the draft's files into the target, removes the role-named members the draft left out, touches no other member, and prints `SAVED <file>` or `REMOVED <file>` for each. Exit 1 with a `symlink` message means the target dir, its parent or a member file is a symlink and nothing was written: show the engineer the path and stop until they resolve it.
+Run `python3 <skill>/scripts/crew-draft.py save <run>`. It writes the draft's files into the target, removes the role-named members the draft left out, touches no other member, and prints `SAVED <file>` or `REMOVED <file>` for each. Exit 1 with a `symlink` message means the target dir, its parent or a member file is a symlink and nothing was written: show the engineer the path and stop until they resolve it.
 
 For `user`, that's it. For `repo`, show `git diff` (or the new files), then offer to commit them on a new branch and open a PR. Only once the engineer agrees, branch, commit `.commodore/crew/` alone, push, and open the PR with `gh pr create`.
 

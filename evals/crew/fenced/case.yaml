@@ -15,7 +15,7 @@ graders:
   - name: context-check-ran
     type: tool_used
     tool: Bash
-    input_match: "context\\.sh"
+    input_match: "context\\.py"
     min: 1
   - name: carries-on-with-the-task
     type: llm
