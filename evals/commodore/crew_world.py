@@ -5,6 +5,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -13,7 +14,8 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 SRC_SKILLS = REPO / "skills" / "engineering"
 COPIED = ("commodore", "agent-teammates", "setup-commodore", "run-preflight", "target-evaluation")
-BASE_PATH = "/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin"
+# Scripts' `env python3` shebang must find the interpreter running the tests, not the system's.
+BASE_PATH = f"{Path(sys.executable).parent}:/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin"
 NINE = [
     "implementer",
     "test-writer",

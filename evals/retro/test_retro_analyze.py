@@ -166,7 +166,7 @@ class Sandbox:
 
     def env(self, extra=None, drop=()):
         env = {
-            "PATH": os.pathsep.join([str(self.root / "bin"), "/usr/bin", "/bin"]),
+            "PATH": os.pathsep.join([str(self.root / "bin"), str(Path(sys.executable).parent), "/usr/bin", "/bin"]),
             "HOME": str(self.home),
             "CLAUDE_CONFIG_DIR": str(self.claude),
             "ADMIRAL_HOME": str(self.admiral),

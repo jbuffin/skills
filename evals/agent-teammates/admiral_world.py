@@ -269,8 +269,10 @@ class World:
 
     def env(self, ship=SHIP, **extra):
         """An environment from scratch: no ADMIRAL_*, TMUX, CMUX_* or CLAUDE_CONFIG_DIR unless a test sets them."""
+        # scripts' `env python3` shebang must find the interpreter running the tests, not the system's
+        python = Path(sys.executable).parent
         env = {
-            "PATH": f"{self.bin}:/usr/bin:/bin:/usr/sbin:/sbin",
+            "PATH": f"{self.bin}:{python}:/usr/bin:/bin:/usr/sbin:/sbin",
             "HOME": str(self.home),
             "LANG": "C.UTF-8",
         }

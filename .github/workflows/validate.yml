@@ -52,10 +52,14 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - if: runner.os == 'Linux'
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.9"
+      # setup-python has no 3.9 build for the newest Ubuntu runner; uv's builds don't depend on the release.
+      - name: Put Python 3.9 first on PATH
+        if: runner.os == 'Linux'
+        run: |
+          uv() { pipx run uv==0.13.14 "$@"; }
+          uv python install --managed-python --no-bin 3.9
+          python=$(uv python find --managed-python --resolve-links 3.9)
+          dirname "$python" >> "$GITHUB_PATH"
       - name: Check that zsh is absent
         if: runner.os == 'Linux'
         run: "! command -v zsh"
@@ -63,7 +67,6 @@ jobs:
         if: runner.os == 'macOS'
         run: echo /bin >> "$GITHUB_PATH"
       - name: Show the versions the tests run on
-        if: runner.os == 'macOS'
         run: |
           bash --version
           python3 --version
