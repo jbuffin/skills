@@ -1,5 +1,6 @@
 """Tests for setup-commodore's crew-draft.py: the verbs init, skills, check and save over member files."""
 
+import os
 import sys
 import unittest
 from pathlib import Path
@@ -106,6 +107,37 @@ class TestSkills(DraftCase):
         self.w.stub_driver("nolist", prefix="/")
         run, _ = self.init("user", "nolist")
         self.assertEqual(self.draft("skills", run).returncode, 3)
+
+    def stub_skill(self, run_harness="fake", description="Alpha does things"):
+        skill_file = self.w.root / "alpha" / "SKILL.md"
+        skill_file.parent.mkdir(exist_ok=True)
+        skill_file.write_text(f"---\nname: alpha\ndescription: {description}\n---\n", encoding="utf-8")
+        self.w.stub_driver(run_harness, prefix="$", list_skills=[f"alpha\t{skill_file}"])
+        return skill_file
+
+    def test_a_team_env_with_crlf_lines_reads_like_one_with_lf(self):
+        skill_file = self.stub_skill()
+        run, _ = self.init("user", "fake")
+        self.assertNotIn(b"\r", (run / "team.env").read_bytes())
+        (run / "team.env").write_bytes((run / "team.env").read_bytes().replace(b"\n", b"\r\n"))
+        done = self.draft("skills", run)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stdout.splitlines(), [f"alpha\t{skill_file}\tAlpha does things"])
+
+    def test_a_harness_that_is_not_a_plain_name_exits_5(self):
+        run, _ = self.init("user", "fake")
+        env = (run / "team.env").read_text().replace("HARNESS='fake'", "HARNESS='/tmp/x'")
+        (run / "team.env").write_text(env)
+        self.assertEqual(self.draft("skills", run).returncode, 5)
+
+    def test_a_description_outside_the_console_encoding_is_printed_as_utf_8(self):
+        self.stub_skill(description="Caf\u00e9 \u2713")
+        run, _ = self.init("user", "fake")
+        done = self.w.sh(
+            [sys.executable, self.draft_py, "skills", run], cwd=self.w.repo, env=self.w.env(PYTHONIOENCODING="ascii")
+        )
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertTrue(done.stdout.strip().endswith("Caf\u00e9 \u2713"), done.stdout)
 
 
 class TestCheck(DraftCase):
@@ -228,6 +260,73 @@ class TestCheck(DraftCase):
         done, out = self.check(run)
         self.assertEqual(done.returncode, 1, out)
         self.assertNotIn("CLEAN", self.lines(done))
+
+
+class TestCheckEdges(DraftCase):
+    def reviewer_draft(self):
+        run, _ = self.init("user")
+        self.put(run / "draft", "reviewer", skills=[], body="First.")
+        return run
+
+    def stub_crew_py(self, resolve_code, resolve_out):
+        """Swap the world's crew.py for a wrapper that runs the real one, except `resolve`."""
+        crew = self.w.crew_py
+        real = crew.with_name("crew_real.py")
+        if not real.exists():
+            os.replace(crew, real)  # the world's file is a hard link: replace it, never write through it
+        crew.write_text(
+            "import runpy, sys\n"
+            f"if sys.argv[1:2] == ['resolve']:\n    print({resolve_out!r})\n    sys.exit({resolve_code})\n"
+            f"runpy.run_path({str(real)!r}, run_name='__main__')\n"
+        )
+
+    def test_a_dangling_crew_link_is_replaced(self):
+        run = self.reviewer_draft()
+        os.symlink(run / "nowhere", run / "crew")
+        done, out = self.check(run)
+        self.assertEqual(done.returncode, 0, out)
+        self.assertEqual(parse_table(done.stdout)[2]["reviewer"][7], "run (pinned)")
+
+    def test_where_links_cannot_be_made_the_crew_is_a_copy_refreshed_on_every_check(self):
+        run = self.reviewer_draft()
+        no_links = (
+            "import os, runpy, sys\n"
+            "def refuse(*a, **k):\n    raise OSError('no symlink right')\n"
+            "os.symlink = refuse\n"
+            "sys.argv = sys.argv[1:]\n"
+            "runpy.run_path(sys.argv[0], run_name='__main__')\n"
+        )
+        argv = [sys.executable, "-c", no_links, self.draft_py, "check", run]
+        done = self.w.sh(argv, cwd=self.w.repo)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertTrue((run / "crew").is_dir() and not (run / "crew").is_symlink())
+        self.assertEqual(parse_table(done.stdout)[2]["reviewer"][4], "First.")
+        self.put(run / "draft", "reviewer", skills=[], body="Second.")
+        done = self.w.sh(argv, cwd=self.w.repo)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(parse_table(done.stdout)[2]["reviewer"][4], "Second.")
+
+    def test_check_exits_with_the_cast_code_4_when_a_locked_harness_is_unavailable(self):
+        self.w.stub_driver("codex", prefix="$")
+        available = self.w.drivers / "codex" / "available"
+        available.write_text("#!/bin/sh\necho 'codex CLI not found on PATH'\nexit 1\n")
+        available.chmod(0o755)
+        run, _ = self.init("user")
+        self.put(run / "draft", "implementer", skills=[], model="gpt-5.5", extra="harness: codex\n")
+        done, out = self.check(run)
+        self.assertEqual(done.returncode, 4, out)
+        self.assertNotIn("CLEAN", self.lines(done))
+
+    def test_outranked_is_skipped_silently_when_resolve_fails_or_lists_no_members(self):
+        self.put(self.repo_dir, "rev-strict", "reviewer")
+        run = self.reviewer_draft()
+        for code, printed in ((1, '{"errors": []}'), (0, "{}"), (0, "not json")):
+            with self.subTest(code=code, printed=printed):
+                self.stub_crew_py(code, printed)
+                done, out = self.check(run)
+                self.assertEqual(done.returncode, 0, out)
+                self.assertNotIn("OUTRANKED", out)
+                self.assertEqual([ln for ln in done.stderr.splitlines() if "security-reviewer" not in ln], [])
 
 
 class TestSave(DraftCase):

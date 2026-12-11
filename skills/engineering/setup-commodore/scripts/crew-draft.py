@@ -71,7 +71,7 @@ def read_text(path):
 
 
 def env_value(run, key):
-    match = re.search(rf"^{key}='(.*)'$", read_text(os.path.join(run, "team.env")), re.M)
+    match = re.search(rf"^{key}='(.*?)'\r?$", read_text(os.path.join(run, "team.env")), re.M)
     return match.group(1) if match else ""
 
 
@@ -79,7 +79,10 @@ def load_run(arg):
     if not (arg and os.path.isfile(os.path.join(arg, "team.env")) and os.path.isdir(os.path.join(arg, "draft"))):
         raise Exit(USAGE, f"{arg} isn't a run dir from crew-draft.py init")
     run = os.path.realpath(arg)
-    return run, env_value(run, "HARNESS"), env_value(run, "REPO"), env_value(run, "TARGET")
+    harness = env_value(run, "HARNESS")
+    if not re.fullmatch(r"[a-z0-9-]+", harness):
+        raise Exit(USAGE, f"{arg}/team.env names no valid harness")
+    return run, harness, env_value(run, "REPO"), env_value(run, "TARGET")
 
 
 def draft_names(run):
@@ -111,7 +114,7 @@ def init(args, sk):
         raise Exit(USAGE, f"the repo path has a quote or a line break in it: {repo}")
     try:
         run = tempfile.mkdtemp(prefix="setup-commodore.")
-        with open(os.path.join(run, "team.env"), "w") as f:
+        with open(os.path.join(run, "team.env"), "w", newline="\n") as f:
             f.write(f"HARNESS='{harness}'\nREPO='{repo}'\nTARGET='{args[0]}'\n")
         os.mkdir(os.path.join(run, "draft"))
     except OSError as e:
@@ -211,14 +214,30 @@ def outranking(sk, repo):
         return []
 
 
+def link_crew(run):
+    """<run>/crew is a link to the draft; where links can't be made (Windows without the right), a fresh copy."""
+    crew, draft = os.path.join(run, "crew"), os.path.join(run, "draft")
+    if os.path.islink(crew) and not os.path.exists(crew):
+        os.unlink(crew)
+    if os.path.islink(crew):
+        return
+    if not os.path.lexists(crew):
+        try:
+            os.symlink("draft", crew)
+            return
+        except OSError:
+            pass
+    shutil.rmtree(crew, ignore_errors=True)
+    shutil.copytree(draft, crew)
+
+
 def check(args, sk):
     if len(args) != 1:
         bad_call()
     run, _, repo, target = load_run(args[0])
     target_dir(target, repo)
     # The draft is the run layer, so each role it holds is pinned and the rest are cast as in this repo today.
-    if not os.path.exists(os.path.join(run, "crew")):
-        os.symlink("draft", os.path.join(run, "crew"))
+    link_crew(run)
     # The Admiral variables would swap in the fleet and run layers, so the check runs without them.
     err_path = os.path.join(run, "check.err")
     with open(err_path, "w") as err:
@@ -297,6 +316,9 @@ VERBS = {"init": init, "skills": skills, "check": check, "save": save}
 
 
 def main(argv):
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")
     try:
         if not argv or argv[0] not in VERBS:
             bad_call()
