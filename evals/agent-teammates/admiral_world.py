@@ -411,12 +411,17 @@ class World:
             time.sleep(0.05)
         return False
 
+    def open_turns(self):
+        """Copilot state files whose supervisor hasn't written its .rc yet, so it may still write into the team dir."""
+        states = (p for p in self.team.glob("copilot-*") if "." not in p.name)
+        return [p for p in states if not Path(f"{p}.rc").exists()]
+
     def reap_fakes(self, timeout=10):
         """Wait for every fake codex and copilot still running in the background, then kill the stragglers."""
         path = self.ctl / "fake.pids"
         pids = {int(p) for p in path.read_text().split()} if path.exists() else set()
         end = time.time() + timeout
-        while pids and time.time() < end:
+        while (pids or self.open_turns()) and time.time() < end:
             pids = {p for p in pids if alive(p)}
             time.sleep(0.05)
         for p in pids:

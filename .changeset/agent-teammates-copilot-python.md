@@ -17,4 +17,4 @@ agent-teammates: the Copilot driver is Python 3.9 stdlib, so it runs on Linux wi
 | `scripts/drivers/copilot/tail` | `python3 scripts/drivers/copilot/tail.py` |
 | `scripts/drivers/copilot/lib.zsh` and `skills.zsh` (sourced) | `scripts/drivers/copilot/copilot_lib.py` (module) |
 
-Sessions started on the zsh driver can be resumed: the state files keep their format. `team.env` is read literally, so `$HOME`, `~` and `export` are no longer expanded in the Copilot driver either.
+Sessions started on the zsh driver can be resumed: the state files keep their format. `team.env` is read literally, so `~` and `$VAR` are no longer expanded in the Copilot driver either, and `export KEY=` lines are ignored (the key is unset): write `KEY=value`.

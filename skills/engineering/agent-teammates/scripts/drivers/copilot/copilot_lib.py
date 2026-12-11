@@ -13,9 +13,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from team_env import Team, column, main, quiet, read_env_file, rows_of, usage
+from team_env import Team, main, read_env_file, usage
 
-__all__ = ["Team", "column", "main", "quiet", "rows_of", "usage"]
+__all__ = ["Team", "main", "usage"]
 
 SCRIPTS = str(Path(__file__).resolve().parents[2])
 READ_ONLY_NOTE = " Your final message is your report: write no files; the driver saves it."
@@ -27,7 +27,7 @@ EXTRA_DIRS_ARGS = 2
 
 
 def setting(team, key):
-    """team.env's value, else the environment's, with no default."""
+    """team.env's value, else the environment's; no defaults, so an unset MODEL means no --model."""
     return team.values[key] if key in team.values else os.environ.get(key, "")
 
 
@@ -208,6 +208,8 @@ def supervise(team_dir, session_id, prompt):
     name, workdir, read_only = (state_get(state, k) for k in ("name", "workdir", "ro"))
     dirs = [str(team.dir), *extra_dirs(team.dir / "team.env")]
     argv = flags(read_only, session_id, state_get(state, "model"), state_get(state, "effort"), dirs)
+    if not os.path.isdir(workdir):
+        return 1
     with open(f"{state}.out", "wb") as out, open(f"{state}.err", "wb") as err:
         code = run_turn(team, [*argv, "-p", prompt], workdir, out, err)
     if code is None:

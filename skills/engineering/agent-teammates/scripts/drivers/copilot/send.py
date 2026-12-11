@@ -25,7 +25,7 @@ def run(argv):
         return 1
     # Give a turn that is just ending time to exit (COPILOT_SEND_WAIT seconds, default 60) before refusing.
     wait = os.environ.get("COPILOT_SEND_WAIT") or str(DEFAULT_WAIT)
-    for _ in range((int(wait) if wait.isascii() and wait.isdigit() else DEFAULT_WAIT) * 2):
+    for _ in range(max(int(wait) if wait.isascii() and wait.isdigit() else DEFAULT_WAIT, 1) * 2):
         if not alive(state):
             break
         time.sleep(0.5)
