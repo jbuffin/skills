@@ -100,7 +100,7 @@ To check items, read files, grep, and run `git log`, `git show`, `git diff` and 
 
 For each item, read it, check it against the code at the head SHA, and sort it into one category:
 
-- **fix**: the comment is right, or the check fails for a reason the code can fix. Say what to change, with `path:line`.
+- **fix**: the comment is right, or the check is red. Say what to change, with `path:line`. A red check, intermittent or not, is **fix**, or **needs your call** while its cause is open.
 - **push back**: the comment is wrong or doesn't apply. Give the reasoning, and draft a short, polite reply that explains it.
 - **needs your call**: it turns on product behavior, scope, design or taste, or you can't tell. Give the options and your recommendation.
 - **already done**: the code at the head already does what it asks. Name the commit that did it.

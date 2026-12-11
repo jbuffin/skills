@@ -155,6 +155,7 @@ Run SKILL.md's phase 1 steps in this order. The triage comes before step 2, beca
     - The decision batch asks per card ([`finding-cards.md`](../references/finding-cards.md)): approve, edit or reject. It adds these, and each answer goes into `state.md`:
       - Every **fix** item: approved as a fix, or turned into push back, a reply or no action. Only approved fix items become units.
       - Every **needs your call** item: the engineer decides it, and it becomes a fix, a reply or no action.
+      - A check item, in either of those two, becomes a fix or is rejected, and gets no reply. A rejected check that stays red ends the run `partial` ([Phase 3](#phase-3-reply-resolve-and-finish)).
       - Every **push back** reply: approved as drafted, or edited.
       - The fixed-item templates, which cite the fixing commit: one for threads, such as `Fixed in <sha>. <labels> pass.`, and one for review bodies and PR comments that links the item, such as `Re <link>: fixed in <sha>. <labels> pass.` `<sha>` and the labels stay open until Phase 3 fills them from the unit's verified proof. Already-done items use the templates without the labels.
       - Every **already done** item: it gets the fixed-item template, citing the commit the triager named, and its bot thread is resolved, unless the engineer says to leave it.
