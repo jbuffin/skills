@@ -53,9 +53,13 @@ With `ADMIRAL_SHIP` set (caller's environment or `team.env`), the admiral driver
 - **Advisor and trust.** The same-family rule and `ADVISOR` pairing apply: the Claude arm leaves out `--arg --advisor --arg $ADVISOR` for a teammate whose model is in the same family as `ADVISOR`. Trust the repository once per dock: run the dock's harness in the repository, settle the folder-trust prompt, then launch. A boat at that prompt never fires a hook, so the launch closes it and exits 5 after `LAUNCH_WAIT`.
 - **Where the deferred operations run.** `has-skill`, `list-skills`, `advisor-probe` and `tail`'s rendering run in the coordinator's environment. That matches the crew boats' only when both use the same dock.
 
-## Workspace trust
+## Before the first launch
 
-The working directory has to be trusted. Worktrees inside a repository the engineer has opened in Claude Code inherit its trust, and anything else fails to launch with "Workspace not trusted".
+Run `python3 <teammates>/drivers/claude/preflight.py <team-dir>` and settle every `FAIL` with the fix it prints. It fails when `claude` isn't logged in, when the repository isn't trusted, and, under `PERMISSION_MODE=bypassPermissions`, when the bypass disclaimer isn't accepted. It never changes Claude Code's settings itself.
+
+- **Login.** Teammates use Claude Code's own login when it has one. Otherwise they use a `claude setup-token` token stored as `agent-team/claude/oauth-token` with run-preflight's `secret-store.py`, and `launch` hands it to the daemon. With the stored token, preflight fails while a daemon already runs; the engineer stops it, never you.
+- **Trust.** Worktrees inside a repository the engineer has opened in Claude Code inherit its trust, and anything else fails to launch with "Workspace not trusted".
+- **Environment.** Teammates take the daemon's environment, not the launcher's: a variable set after the daemon started never reaches them.
 
 ## Closing
 

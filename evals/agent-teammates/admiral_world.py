@@ -84,12 +84,29 @@ sys.stderr.write("fake admiral: unexpected call\\n")
 sys.exit(64)
 """
 
+# ctl/claude-logged-out: only a CLAUDE_CODE_OAUTH_TOKEN equal to ctl/claude-token logs in; the log says if it did.
+# ctl/claude-daemon: what `claude daemon status` prints for a running daemon.
 FAKE_CLAUDE = """#!{python}
 import json, os, sys
 ctl = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ctl")
+def read(name, default=None):
+    try:
+        return open(os.path.join(ctl, name)).read()
+    except OSError:
+        return default
 args = sys.argv[1:]
+token = os.environ.get("CLAUDE_CODE_OAUTH_TOKEN")
+with_token = token is not None and token == read("claude-token")
 with open(os.path.join(ctl, "claude.log"), "a") as log:
-    log.write(json.dumps({{"argv": args, "stdin": "", "config": os.environ.get("CLAUDE_CONFIG_DIR")}}) + "\\n")
+    entry = {{"argv": args, "stdin": "", "config": os.environ.get("CLAUDE_CONFIG_DIR"), "token": with_token}}
+    log.write(json.dumps(entry) + "\\n")
+if args[:2] == ["auth", "status"]:
+    logged_in = read("claude-logged-out") is None or with_token
+    print(json.dumps({{"loggedIn": logged_in}}))
+    sys.exit(0 if logged_in else 1)
+if args[:2] == ["daemon", "status"]:
+    print(read("claude-daemon", "not running"))
+    sys.exit(0)
 if args[:2] == ["agents", "--json"] or args[:1] == ["agents"]:
     try:
         rc = int(open(os.path.join(ctl, "claude-agents.rc")).read() or 0)
@@ -102,6 +119,22 @@ if "--bg" in args:
     name = args[args.index("-n") + 1] if "-n" in args else "unnamed"
     print("backgrounded \\u00b7 fake-claude-id \\u00b7 " + name)
 sys.exit(0)
+"""
+
+# ctl/keychain.json maps a service to its value, for run-preflight's secret-run.py.
+FAKE_SECURITY = """#!{python}
+import json, os, sys
+ctl = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ctl")
+args = sys.argv[1:]
+try:
+    items = json.load(open(os.path.join(ctl, "keychain.json")))
+except OSError:
+    items = {{}}
+service = args[args.index("-s") + 1] if "-s" in args else None
+if args[:1] == ["find-generic-password"] and service in items:
+    print(items[service])
+    sys.exit(0)
+sys.exit(44)
 """
 
 # A ctl/<tool>.sleep file (seconds) keeps a fake call alive so `stop` has something to kill. ctl/codex.mode:
@@ -285,6 +318,7 @@ class World:
         self.install("claude", FAKE_CLAUDE)
         self.install("codex", FAKE_CODEX)
         self.install("copilot", FAKE_COPILOT)
+        self.install("security", FAKE_SECURITY)
         self.install("tmux", FAKE_LOGGER, tool="tmux", answer="%9")
         self.install("cmux", FAKE_LOGGER, tool="cmux", answer="surface:9")
         self.ctl_write("usage.txt", USAGE_NEW)
@@ -299,6 +333,17 @@ class World:
 
     def ctl_write(self, name, text):
         (self.ctl / name).write_text(text)
+
+    def claude_config(self, data, config_dir=None):
+        """Write Claude Code's .claude.json: in `config_dir` when given, else in HOME."""
+        path = Path(config_dir) / ".claude.json" if config_dir else self.home / ".claude.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(data))
+        return path
+
+    def trust_checkout(self, config_dir=None, **extra):
+        projects = {str(self.checkout): {"hasTrustDialogAccepted": True}}
+        return self.claude_config({"projects": projects, **extra}, config_dir)
 
     def write_team_env(self, harness="claude", extra=(), repo=True):
         lines = []
@@ -321,6 +366,8 @@ class World:
             "PATH": f"{self.bin}:{python}:/usr/bin:/bin:/usr/sbin:/sbin",
             "HOME": str(self.home),
             "LANG": "C.UTF-8",
+            # secret-run.py reads the fake `security` on any platform
+            "AGENT_SECRET_BACKEND": "keychain",
         }
         if ship is not None:
             env["ADMIRAL_SHIP"] = ship

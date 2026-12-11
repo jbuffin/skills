@@ -34,18 +34,22 @@ class ConfigDirCase(WorldCase):
         self.assertEqual(done.code, 0, done.text)
         done = self.w.run(CLOSE, self.w.team, "rev", ship=None, **env)
         self.assertEqual(done.code, 0, done.text)
-        self.assertEqual(self.seen(), [("agents", self.profile), ("--bg", self.profile), ("stop", self.profile)])
+        self.assertEqual(
+            self.seen(),
+            [("agents", self.profile), ("auth", self.profile), ("--bg", self.profile), ("stop", self.profile)],
+        )
 
     def test_a_caller_without_a_config_dir_leaves_claude_without_one(self):
         done = self.launch()
         self.assertEqual(done.code, 0, done.text)
-        self.assertEqual(self.seen(), [("agents", None), ("--bg", None)])
+        self.assertEqual(self.seen(), [("agents", None), ("auth", None), ("--bg", None)])
 
-    def test_preflight_lists_sessions_under_team_envs_config_dir(self):
+    def test_preflight_checks_sessions_login_and_trust_under_team_envs_config_dir(self):
+        self.w.trust_checkout(config_dir=self.profile)
         env = {"CLAUDE_CONFIG_DIR": str(self.w.root / "callers")}
         done = self.w.run(CLAUDE_DRIVER / "preflight.py", self.w.team, ship=None, **env)
         self.assertEqual(done.code, 0, done.text)
-        self.assertEqual(self.seen(), [("agents", self.profile)])
+        self.assertEqual(self.seen(), [("agents", self.profile), ("auth", self.profile)])
 
 
 class TestZeroIsAValue(WorldCase):
