@@ -78,6 +78,13 @@ class TestTeamInitAdmiralVars(WorldCase):
             **extra,
         }
 
+    def test_team_env_holds_the_ship_values(self):
+        _, team_env = self.init(**self.ship_env())
+        self.assertEqual(
+            env_values(team_env, "ADMIRAL_SHIP", "ADMIRAL_CREW_DIR", "ADMIRAL_RUN_CREW", "HARNESS"),
+            ["ship-1", str(self.fleet), str(self.run_crew), "claude"],
+        )
+
     def test_outside_a_ship_none_of_them_is_written(self):
         for ship in (None, ""):
             with self.subTest(ship=ship):
