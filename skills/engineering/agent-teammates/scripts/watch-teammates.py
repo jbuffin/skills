@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
-"""usage: watch-teammates.py [--until-event <max-min>] <team-dir>
-Run it under the Monitor tool where the harness has one (re-arm when it expires), otherwise with --until-event.
+"""usage: watch-teammates.py <team-dir>
+       watch-teammates.py --until-event <max-min> <team-dir>
+       watch-teammates.py --stream <team-dir>
+With no flag it is one bounded call: it exits after the first event, or after 30 polls.
+--until-event <max-min> sets that poll cap. --stream never exits; use it only under the Monitor tool.
 Polls every 60 s, from the driver's session status and the team's .done markers. Emits one line per event:
   DONE <name>              reports/<name>.done appeared or was touched
   BLOCKED <name> <id>      its turn ended (or it's waiting on a prompt) with no new .done; twice running
@@ -8,10 +11,10 @@ Polls every 60 s, from the driver's session status and the team's .done markers.
   STALE <name> <id> <min>  still working 45, 90, … minutes after being (re-)tasked, with no new .done
   GONE <name> <id> <state> its session stopped, failed or vanished without being closed
 BLOCKED, STALL and GONE each repeat at most every 10 minutes per teammate. STALL_MIN comes from team.env (default 10).
---until-event <max-min> is one bounded call: it polls the same way, once a minute, and exits 0 right after the poll that
-printed an event, or after <max-min> polls with none, printing `WATCH timeout <max-min>`. Run it again to keep waiting.
+A bounded call polls once a minute and exits 0 right after the poll that printed an event, or after <max-min> polls
+(30 without the flag) with none, printing `WATCH timeout <max-min>`. Run it again to keep waiting.
 The BLOCKED counts and alert times persist in <team-dir>/.watch-state, so a rerun neither repeats a DONE nor resets the
-two-polls-in-a-row and 10-minute rules. Without the flag nothing changes and no state file is written.
+two-polls-in-a-row and 10-minute rules. --stream writes no .watch-state.
 """
 
 import os
@@ -28,6 +31,7 @@ STALE_EVERY = 2700
 GONE_STATES = ("stopped", "failed", "missing")
 BLOCKED_POLLS = 2
 BOUND_ARGS = 2
+DEFAULT_BOUND = 30
 STATE_KEY = re.compile(r"[A-Za-z0-9._:-]+")
 
 
@@ -175,13 +179,18 @@ class Watch:
 
 
 def run(argv):
-    bound = 0
-    if argv[:1] == ["--until-event"]:
+    bound, stream = 0, False
+    while argv[:1] in (["--stream"], ["--until-event"]):
+        if argv[0] == "--stream":
+            stream, argv = True, argv[1:]
+            continue
         if len(argv) < BOUND_ARGS or not (argv[1].isascii() and argv[1].isdigit()) or int(argv[1]) < 1:
             return usage(__doc__)
         bound, argv = int(argv[1]), argv[2:]
-    if len(argv) != 1 or not os.path.isdir(argv[0]):
+    if (stream and bound) or len(argv) != 1 or not os.path.isdir(argv[0]):
         return usage(__doc__)
+    if not stream:
+        bound = bound or DEFAULT_BOUND
     watch = Watch(Team(argv[0]), bound)
     polls = 0
     while True:

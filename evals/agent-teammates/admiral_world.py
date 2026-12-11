@@ -3,11 +3,13 @@
 import contextlib
 import json
 import os
+import queue
 import shutil
 import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from datetime import datetime, timezone
@@ -168,6 +170,33 @@ with open(os.path.join(ctl, "{tool}.log"), "a") as log:
 print("{answer}")
 """
 
+# A sitecustomize.py that stands in for watch-teammates.py's own wait: it returns at once, and the ctl/sleep.limit'th
+# call kills the run, so a loop that never exits ends. The ctl/sleep.announce'th call prints "SLEPT <n>" to block on.
+FAKE_SLEEP = """
+import json, os, signal, sys, time
+
+ctl = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ctl")
+real_sleep = time.sleep
+
+
+def sleep(seconds):
+    # the standard library sleeps too, while it waits for a child
+    if os.path.basename(sys._getframe(1).f_code.co_filename) != "watch-teammates.py":
+        return real_sleep(seconds)
+    log = os.path.join(ctl, "sleep.log")
+    with open(log, "a") as out:
+        out.write(json.dumps({"argv": [str(seconds)], "stdin": ""}) + "\\n")
+    count = len(open(log).readlines())
+    announce = os.path.join(ctl, "sleep.announce")
+    if os.path.exists(announce) and count == int(open(announce).read()):
+        print("SLEPT", count, flush=True)
+    if count >= int(open(os.path.join(ctl, "sleep.limit")).read()):
+        os.kill(os.getpid(), signal.SIGTERM)
+
+
+time.sleep = sleep
+"""
+
 
 PORT_CODEX = "#275 ports the Codex driver to Python"
 PORT_COPILOT = "#276 ports the Copilot driver to Python"
@@ -212,6 +241,11 @@ class Result:
         return self.out + self.err
 
 
+def command(script):
+    # a .py script runs the way SKILL.md calls it: by the interpreter, not by its exec bit
+    return [sys.executable, str(script)] if str(script).endswith(".py") else [str(script)]
+
+
 class World:
     """One temp world per test."""
 
@@ -223,6 +257,7 @@ class World:
         self.team = self.root / "team"
         self.work = self.root / "work"
         self.checkout = self.root / "checkout"
+        self.rig_env = {}
         for d in (
             self.bin,
             self.ctl,
@@ -277,6 +312,7 @@ class World:
         }
         if ship is not None:
             env["ADMIRAL_SHIP"] = ship
+        env.update(self.rig_env)
         env.update(extra)
         return env
 
@@ -284,10 +320,8 @@ class World:
         if not Path(script).exists():
             # a missing script is a failing assertion on its exit code, not a traceback in every test
             return Result(subprocess.CompletedProcess([str(script)], 127, "", f"{script}: no such file\n"))
-        # a .py script runs the way SKILL.md calls it: by the interpreter, not by its exec bit
-        argv = [sys.executable, str(script)] if str(script).endswith(".py") else [str(script)]
         proc = subprocess.run(
-            [*argv, *map(str, args)],
+            [*command(script), *map(str, args)],
             env=self.env(ship, **extra_env),
             stdin=subprocess.DEVNULL,
             capture_output=True,
@@ -297,6 +331,19 @@ class World:
             cwd=cwd,
         )
         return Result(proc)
+
+    def fake_sleep(self, limit, announce=None):
+        self.ctl_write("sleep.limit", str(limit))
+        if announce is not None:
+            self.ctl_write("sleep.announce", str(announce))
+        rig = self.root / "rig"
+        rig.mkdir(exist_ok=True)
+        (rig / "sitecustomize.py").write_text(FAKE_SLEEP)
+        self.rig_env["PYTHONPATH"] = str(rig)
+
+    def start(self, script, *args, **extra_env):
+        """A script that runs until stopped; the caller must call stop()."""
+        return Running([*command(script), *map(str, args)], self.env(**extra_env), self.root)
 
     def prompt(self, name, text="do the job\n"):
         path = self.team / "prompts" / f"{name}.md"
@@ -367,6 +414,51 @@ class World:
                 return True
             time.sleep(0.05)
         return False
+
+
+class Running:
+    def __init__(self, argv, env, cwd):
+        self.proc = subprocess.Popen(
+            argv,
+            env=env,
+            cwd=cwd,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            start_new_session=True,
+        )
+        self.lines = []
+        self.pending = queue.Queue()
+        self.reader = threading.Thread(target=self.read, daemon=True)
+        self.reader.start()
+
+    def read(self):
+        for line in self.proc.stdout:
+            self.pending.put(line.rstrip("\n"))
+        self.pending.put(None)
+
+    def next_line(self, timeout=120):
+        """The next line of output; None once the script ended, or after `timeout`, which only guards against a hang."""
+        try:
+            line = self.pending.get(timeout=timeout)
+        except queue.Empty:
+            return None
+        if line is not None:
+            self.lines.append(line)
+        return line
+
+    def running(self):
+        return self.proc.poll() is None
+
+    def stop(self):
+        # the whole group, as a child left behind holds the pipe open; a reaped run with a closed pipe has none left
+        if self.proc.returncode is None or self.reader.is_alive():
+            with contextlib.suppress(OSError):
+                os.killpg(self.proc.pid, signal.SIGTERM)
+        self.proc.wait(timeout=15)
+        self.reader.join(timeout=15)
+        self.proc.stdout.close()
 
 
 def alive(pid):

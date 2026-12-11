@@ -141,7 +141,7 @@ Run SKILL.md's phase 1 steps in this order. The triage comes before step 2, beca
    - Where the harness has an advisor, check it: `<team>/advisor-probe.sh <run> <MODEL_TRIAGER>`. On `ADVISOR SAME-FAMILY <model>`, do nothing: the triager runs with no advisor by design, which is neither on nor off. On `ADVISOR OFF`, follow "When the advisor is off" in [`harness-claude.md`](../references/harness-claude.md) (the harness reference).
    - Write a read-only common brief at `<run>/brief-common.md` (SKILL.md step 6), as the review mission's step 11 does: delivery is "no PR yet; the triage only", the data rule above goes in, and the lines about pushing and committing are replaced with "leave the worktree as you found it, with no edits, commits or pushes".
    - Write the triager's brief at `<run>/prompts/triager.md`, following [Briefs](../SKILL.md#briefs): its [`roles.md`](../references/roles.md) section, `<run>/triage/items.md`, the PR's `headRefOid`, and what done means.
-   - Start agent-teammates' watchdog: `python3 <teammates>/watch-teammates.py <run>`, the way agent-teammates' `references/harness-<HARNESS>.md` says to run it.
+   - Start agent-teammates' watchdog (`python3 <teammates>/watch-teammates.py`) on `<run>`, with the tool and mode that "Run the watchdog" in agent-teammates' `references/harness-<HARNESS>.md` names.
 7. Launch the triager in the PR's worktree:
 
    ```bash

@@ -113,7 +113,15 @@ With `VIEWER` set, launching also opens a pane attached to the session. That pan
 
 ## Watch
 
-Run `python3 <teammates>/watch-teammates.py [--until-event <max-min>] <team-dir>` (the flag goes first, and only where the harness reference says) for as long as any teammate is live, the way the harness reference says, so its events reach you. Re-arm it whenever it ends or expires and someone is still live. Every minute it reads the harness's session status, the markers and each teammate's session activity time, and it emits these events.
+Keep the watchdog running for as long as any teammate is live, with the tool and mode the harness reference's "Run the watchdog" names, so its events reach you. A flag goes before `<team-dir>`.
+
+```bash
+python3 <teammates>/watch-teammates.py <team-dir>                          # exits after the first event, or 30 polls
+python3 <teammates>/watch-teammates.py --until-event <max-min> <team-dir>  # the same, with your own poll cap
+python3 <teammates>/watch-teammates.py --stream <team-dir>                 # never exits; only under the Monitor tool
+```
+
+The default mode exits after the first event, so run it again after each exit while someone is live. Re-arm `--stream` whenever its monitor expires. Every minute it reads the harness's session status, the markers and each teammate's session activity time, and it emits these events.
 
 | Event | Meaning | Do |
 | --- | --- | --- |

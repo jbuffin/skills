@@ -27,7 +27,10 @@ For a single teammate, a SendMessage with `notify_when_idle: true` gives you a o
 
 ## Run the watchdog
 
-Run `python3 <teammates>/watch-teammates.py <team-dir>` under the Monitor tool for as long as any teammate is live. Monitors expire after 30 minutes, so re-arm it whenever it reports expiry and someone is still live.
+Keep the watchdog running for as long as any teammate is live.
+
+- With the Monitor tool, run `python3 <teammates>/watch-teammates.py --stream <team-dir>` under it. Monitors expire after 30 minutes, so re-arm it whenever it reports expiry and someone is still live. Never run `--stream` as a background Bash task: Bash notifies you only when the command exits, and this one never does.
+- Without the Monitor tool, run `python3 <teammates>/watch-teammates.py <team-dir>` as a background Bash task (`run_in_background`), never in the foreground, where the call's time limit cuts it off. It exits after the first event, or after 30 polls with `WATCH timeout 30`. Run it again after each exit while someone is live.
 
 Every minute it reads `claude agents --json` (inside an Admiral ship, `admiral crew list --json`), the markers and each teammate's transcript mtime (inside an Admiral ship, the boat's `last_activity`).
 
