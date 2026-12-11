@@ -14,6 +14,9 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 SRC_SKILLS = REPO / "skills" / "engineering"
 COPIED = ("commodore", "agent-teammates", "setup-commodore", "run-preflight", "target-evaluation")
+sys.path.insert(0, str(SRC_SKILLS / "agent-teammates" / "scripts"))
+from team_env import read_env_file  # noqa: E402
+
 # Scripts' `env python3` shebang must find the interpreter running the tests, not the system's.
 BASE_PATH = f"{Path(sys.executable).parent}:/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin"
 NINE = [
@@ -31,13 +34,6 @@ HAS_SKILL_STUB = """#!/bin/sh
 # usage: has-skill <team-dir> <name>: installed when <team-dir>/installed.txt lists the name on a line of its own
 grep -qxF -- "$2" "$1/installed.txt" 2>/dev/null
 """
-
-
-PORT_COMMODORE = "#278 ports commodore's scripts to Python"
-
-
-def needs_zsh(port):
-    return unittest.skipIf(shutil.which("zsh") is None, f"needs zsh until {port}")
 
 
 def member_text(name, role, *, pick=None, body=None, skills=None, based_on=None, model=None, extra=""):  # noqa: PLR0913
@@ -80,17 +76,10 @@ def link(src, dst):
     return shutil.copy2(src, dst)
 
 
-def zsh_value(team_env, *names):
-    """The values `source team.env` leaves in zsh for `names`, in one call."""
-    script = 'source "$1"; shift; for n in "$@"; do print -r -- "${(P)n}"; done'
-    done = subprocess.run(
-        ["zsh", "-c", script, "_", str(team_env), *names],
-        capture_output=True,
-        text=True,
-        check=True,
-        env={"PATH": BASE_PATH, "HOME": str(team_env.parent)},
-    )
-    return done.stdout.splitlines()
+def env_values(team_env, *names):
+    """The values team.env holds for `names`, parsed the way the scripts parse it; "" for a name it lacks."""
+    values = read_env_file(team_env)
+    return [values.get(name, "") for name in names]
 
 
 class World:
@@ -216,8 +205,8 @@ def is_root():
     return hasattr(os, "geteuid") and os.geteuid() == 0
 
 
-PREFLIGHT = SRC_SKILLS / "commodore" / "scripts" / "team-preflight.sh"
-# The roles and models team-init.sh writes for Claude, in its order.
+PREFLIGHT = SRC_SKILLS / "commodore" / "scripts" / "team-preflight.py"
+# The roles and models team-init.py writes for Claude, in its order.
 DEFAULT_ROLES = [
     "MODEL_BRIEF_CHECKER=opus",
     "MODEL_TEST_WRITER=sonnet",
@@ -241,7 +230,7 @@ echo "ADVISOR ON $2"
 
 
 class PreflightCase(unittest.TestCase):
-    """team-preflight.sh against a hand-written team.env, a git checkout and an ADVISOR_PROBE stub that logs."""
+    """team-preflight.py against a hand-written team.env, a git checkout and an ADVISOR_PROBE stub that logs."""
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -296,7 +285,7 @@ class PreflightCase(unittest.TestCase):
             env["ADVISOR_PROBE"] = str(self.stub)
         env.update(extra)
         return subprocess.run(
-            [str(PREFLIGHT), str(self.team)],
+            [sys.executable, str(PREFLIGHT), str(self.team)],
             env=env,
             stdin=subprocess.DEVNULL,
             capture_output=True,

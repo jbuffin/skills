@@ -1,4 +1,4 @@
-"""Tests for the fix check: review-round.py's round order, team-init.sh's fix-checker model and its launch."""
+"""Tests for the fix check: review-round.py's round order, team-init.py's fix-checker model and its launch."""
 
 import re
 import subprocess
@@ -13,11 +13,11 @@ sys.path.insert(0, str(REPO / "evals" / "agent-teammates"))
 
 from admiral_world import SCRIPTS as AT_SCRIPTS  # noqa: E402
 from admiral_world import WorldCase  # noqa: E402
-from crew_world import BASE_PATH, PORT_COMMODORE, needs_zsh  # noqa: E402
+from crew_world import BASE_PATH  # noqa: E402
 
 CO_SCRIPTS = REPO / "skills" / "engineering" / "commodore" / "scripts"
 REVIEW_ROUND = CO_SCRIPTS / "review-round.py"
-TEAM_INIT = CO_SCRIPTS / "team-init.sh"
+TEAM_INIT = CO_SCRIPTS / "team-init.py"
 LAUNCH = AT_SCRIPTS / "launch-teammate.py"
 
 
@@ -86,12 +86,11 @@ class TestReviewRound(TmpCase):
         self.assertTrue(third.stdout.startswith("CAP u1: 2 review rounds done"), third.stdout)
 
 
-@needs_zsh(PORT_COMMODORE)
 class TestTeamInit(TmpCase):
     def test_fix_checker_model_and_effort_are_the_implementers(self):
         teams = self.root / "teams"
         done = run(
-            [TEAM_INIT, "fresh", self.checkout],
+            [sys.executable, TEAM_INIT, "fresh", self.checkout],
             sh_env(self.home, AGENT_TEAMS_DIR=str(teams), HARNESS="codex", CMUX_BUNDLED_CLI_PATH="/nonexistent"),
         )
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
@@ -102,13 +101,12 @@ class TestTeamInit(TmpCase):
         self.assertEqual(env["EFFORT_FIX_CHECKER"], "medium")
 
 
-@needs_zsh(PORT_COMMODORE)
 class TestLaunch(WorldCase):
     def test_read_only_fix_checker_launches_on_a_fresh_team_env(self):
         w = self.w
         (w.team / "team.env").unlink()
         env = w.env(ship=None, AGENT_TEAMS_DIR=str(w.root), HARNESS="claude", CMUX_BUNDLED_CLI_PATH="/nonexistent")
-        init = run([TEAM_INIT, "team", w.checkout], env)
+        init = run([sys.executable, TEAM_INIT, "team", w.checkout], env)
         self.assertEqual(init.returncode, 0, init.stdout + init.stderr)
         w.prompt("alpha")
         done = w.run(LAUNCH, "--read-only", "--role", "fix-checker", w.team, "alpha", w.work, ship=None)

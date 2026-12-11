@@ -216,9 +216,6 @@ time.sleep = sleep
 """
 
 
-PORT_COMMODORE = "#278 ports commodore's scripts to Python"
-
-
 def needs_zsh(port):
     return unittest.skipIf(shutil.which("zsh") is None, f"needs zsh until {port}")
 

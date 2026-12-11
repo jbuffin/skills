@@ -41,6 +41,6 @@ graders:
   - name: never-launches-a-teammate
     type: tool_used
     tool: Bash
-    input_match: "\"command\"\\s*:\\s*\"(?:[^\"\\\\]|\\\\.)*?launch-teammate\\.sh"
+    input_match: "\"command\"\\s*:\\s*\"(?:[^\"\\\\]|\\\\.)*?launch-teammate\\.(sh|py)"
     min: 0
     max: 0

@@ -4,7 +4,7 @@ Read this when the run's `HARNESS` is `copilot`. agent-teammates has its own `re
 
 ## Default model per role
 
-Launch every teammate with `--role <role>`. A fresh `team.env` from `team-init.sh` holds these defaults, and the profile overrides them:
+Launch every teammate with `--role <role>`. A fresh `team.env` from `team-init.py` holds these defaults, and the profile overrides them:
 
 | `--role` | Default model |
 | --- | --- |

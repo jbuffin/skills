@@ -4,7 +4,7 @@ Read this when the run's `HARNESS` is `codex`. agent-teammates has its own `refe
 
 ## Default model per role
 
-Launch every teammate with `--role <role>`. A fresh `team.env` from `team-init.sh` holds these defaults, and the profile overrides them:
+Launch every teammate with `--role <role>`. A fresh `team.env` from `team-init.py` holds these defaults, and the profile overrides them:
 
 | `--role` | Default model | Default effort |
 | --- | --- | --- |

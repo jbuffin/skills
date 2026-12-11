@@ -7,18 +7,16 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from admiral_world import (
-    PORT_COMMODORE,
     REPO,
     SCRIPTS,
     WorldCase,
     boat,
-    needs_zsh,
     rfc3339,
     split_launch,
 )
 
 LAUNCH = SCRIPTS / "launch-teammate.py"
-CO_PROBE = REPO / "skills" / "engineering" / "commodore" / "scripts" / "advisor-probe.sh"
+CO_PROBE = REPO / "skills" / "engineering" / "commodore" / "scripts" / "advisor-probe.py"
 
 OK = 0
 
@@ -145,7 +143,6 @@ class ProbeCase(WorldCase):
         self.assertFalse((self.w.team / "reports").exists())
 
 
-@needs_zsh(PORT_COMMODORE)
 class TestDirectProbeSameFamily(ProbeCase):
     def test_commodore_probe_reports_same_family_without_a_session(self):
         self.assert_same_family(self.probe(CO_PROBE, "opus"), "opus")
@@ -154,7 +151,6 @@ class TestDirectProbeSameFamily(ProbeCase):
         self.assert_same_family(self.probe(CO_PROBE, "opus", trusted_dir=True), "opus")
 
 
-@needs_zsh(PORT_COMMODORE)
 class TestDirectProbeOtherCases(ProbeCase):
     def assert_not_same_family(self, done):
         self.assertEqual(done.code, OK, done.text)
