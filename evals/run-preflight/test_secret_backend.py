@@ -33,9 +33,8 @@ class TestSecretBackend(SecretCase):
         self.env["AGENT_SECRET_BACKEND"] = ""
         self.assert_keychain(self.backend())
 
-    @unittest.skipIf(sys.platform == "darwin", "platforms with no default backend")
-    def test_other_platforms_have_no_backend_when_unset_or_empty(self):
-        del self.env["AGENT_SECRET_BACKEND"]
+    def test_no_backend_cli_on_path_is_no_backend_on_any_platform(self):
+        self.use()
         self.assert_no_backend(self.backend())
         self.env["AGENT_SECRET_BACKEND"] = ""
         self.assert_no_backend(self.backend())
