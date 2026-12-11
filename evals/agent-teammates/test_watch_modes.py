@@ -8,7 +8,7 @@ from admiral_world import PORT_CORE, SCRIPTS, WorldCase, boat, needs_zsh
 
 WATCH = SCRIPTS / "watch-teammates.sh"
 # far past the 30-poll cap: only a run that would never end gets here
-RUNAWAY = 100
+RUNAWAY = 40
 PAST_CAP = 31
 
 
@@ -77,6 +77,7 @@ class TestStreamRun(WatchCase):
     def test_with_until_event_is_a_usage_error(self):
         for flags in (["--stream", "--until-event", 5], ["--until-event", 5, "--stream"]):
             with self.subTest(flags=flags):
+                (self.w.ctl / "sleep.log").unlink(missing_ok=True)
                 done = self.w.run(WATCH, *flags, self.w.team, cwd=self.w.root)
                 self.assertLess(len(self.sleeps()), RUNAWAY, "still polling; expected a usage error")
                 self.assertEqual(done.code, 5, done.text)
