@@ -451,7 +451,6 @@ class Red(WatchCiCase):
         self.assertIn(f"failed log: {log}", r.out.splitlines())
         self.assertIn(FAILURE_LINE, r.out)
 
-
     def test_a_workflow_that_never_started_is_red_though_it_has_no_check(self):
         broken = Workflow(3, "deploy", "deploy-job", "startup_failure")
         broken.run["jobs"] = []
