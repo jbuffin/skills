@@ -171,13 +171,18 @@ print("{answer}")
 """
 
 # Returns at once; the ctl/sleep.limit'th call kills the script that called it, so a loop that never exits ends.
+# The ctl/sleep.announce'th call prints "SLEPT <n>" into the script's output, a signal a test can block on.
 FAKE_SLEEP = """#!{python}
 import json, os, signal, sys
 ctl = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ctl")
 log = os.path.join(ctl, "sleep.log")
 with open(log, "a") as out:
     out.write(json.dumps({{"argv": sys.argv[1:], "stdin": ""}}) + "\\n")
-if len(open(log).readlines()) >= int(open(os.path.join(ctl, "sleep.limit")).read()):
+count = len(open(log).readlines())
+announce = os.path.join(ctl, "sleep.announce")
+if os.path.exists(announce) and count == int(open(announce).read()):
+    print("SLEPT", count, flush=True)
+if count >= int(open(os.path.join(ctl, "sleep.limit")).read()):
     os.kill(os.getppid(), signal.SIGTERM)
 """
 
@@ -311,8 +316,10 @@ class World:
         )
         return Result(proc)
 
-    def fake_sleep(self, limit):
+    def fake_sleep(self, limit, announce=None):
         self.ctl_write("sleep.limit", str(limit))
+        if announce is not None:
+            self.ctl_write("sleep.announce", str(announce))
         self.install("sleep", FAKE_SLEEP)
 
     def start(self, script, *args, **extra_env):
@@ -412,8 +419,8 @@ class Running:
             self.pending.put(line.rstrip("\n"))
         self.pending.put(None)
 
-    def next_line(self, timeout=15):
-        """The next line of output; None if none came in time or the script ended."""
+    def next_line(self, timeout=120):
+        """The next line of output; None once the script ended, or after `timeout`, which only guards against a hang."""
         try:
             line = self.pending.get(timeout=timeout)
         except queue.Empty:

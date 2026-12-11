@@ -60,15 +60,12 @@ class TestDefaultRun(WatchCase):
 
 class TestStreamRun(WatchCase):
     def test_keeps_running_after_an_event_and_past_30_polls(self):
-        self.w.fake_sleep(100000)
+        self.w.fake_sleep(100000, announce=PAST_CAP)
         self.mark_done()
         run = self.w.start(WATCH, "--stream", self.w.team)
         self.addCleanup(run.stop)
         self.assertEqual(run.next_line(), "DONE alpha", "--stream printed no event line")
-        deadline = time.time() + 45
-        while len(self.sleeps()) < PAST_CAP and run.running() and time.time() < deadline:
-            time.sleep(0.05)
-        self.assertGreaterEqual(len(self.sleeps()), PAST_CAP, run.lines)
+        self.assertEqual(run.next_line(), f"SLEPT {PAST_CAP}", run.lines)
         self.mark_done(time.time() + 5)
         self.assertEqual(run.next_line(), "DONE alpha")
         self.assertTrue(run.running())
