@@ -88,8 +88,8 @@ def match(found, wanted):
         link = wanted[card["id"]]
         proposal = card.get("proposal")
         kind = proposal.get("kind") if isinstance(proposal, dict) else None
-        if kind == "rerun" and not (card["id"].startswith("ci") and link and proposal.get("content") == link):
-            raise Refused(f"card {card['id']}: a rerun is only for a ci item, with that item's link as its content")
+        if kind == "rerun":
+            raise Refused(f"card {card['id']}: there is no rerun; propose a diff for the cause, or ask with options")
         evidence = card.get("evidence")
         if card["id"].startswith("t") and not (isinstance(evidence, list) and evidence[:1] == [link]):
             raise Refused(f"card {card['id']}: the first evidence entry must be the thread link {link}")

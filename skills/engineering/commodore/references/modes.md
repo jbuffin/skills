@@ -49,4 +49,4 @@ If the branch is checked out in the engineer's own checkout, the script stops an
 
 Push to the PR's branch only through `<team>/push-branch.sh`, which isn't asked about. Phase 1 still drafts the allow rule it needs. In a feedback round, a rebase onto a moved base follows [A feedback round](../missions/pr-feedback.md#a-feedback-round).
 
-To get CI green, make each unit a group of failing jobs with the same cause. The test writer reproduces each failure locally first.
+To get CI green, make each unit a group of failing jobs with the same cause. The test writer first pins each failure with a deterministic test that forces the failing order or state (a gate, a hook, a fake, an injected clock), finding the cause in the code or the test, never in runner load. On the engineer's machine it runs only that test; full suites, stress loops and repeated runs belong to CI runners.

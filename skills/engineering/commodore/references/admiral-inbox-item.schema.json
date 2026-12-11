@@ -75,7 +75,7 @@
               "proposal": {
                 "type": "object",
                 "required": ["kind", "content"],
-                "properties": { "kind": { "enum": ["diff", "reply", "rerun"] }, "content": { "type": "string" } }
+                "properties": { "kind": { "enum": ["diff", "reply"] }, "content": { "type": "string" } }
               },
               "evidence": { "type": "array", "items": { "type": "string" } }
             }

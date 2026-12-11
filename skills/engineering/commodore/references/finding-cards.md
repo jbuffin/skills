@@ -11,7 +11,7 @@ One card per triage item, as a JSON object with these fields. [`admiral-inbox-it
 - `quote`: the item's text, verbatim. Up to about 6 lines, quote it whole. For anything longer, quote only the sentences that make the ask, mark each cut with […], and link the full thread as the first `evidence` entry. For a review-thread card (`t`), that thread link is always the first `evidence` entry, even when the quote is short; `cards-draft.py` refuses the card without it. Never paraphrase in the reviewer's voice. Where a thread has several comments, start each later comment with a line `— <login>:`; that is the only text you add to a quote. In the chat layout, show real URLs (never a label like "the thread link"), multi-line quotes and logs exactly as they are (never reflowed onto one line), the full diff with its file headers (never elided with `...`), and each command with its output.
 - `verdict`: `agree`, `disagree` or `unclear`.
 - `reason`: one line.
-- `proposal`: `{"kind": ..., "content": ...}`. The kind is `diff` (the change, as a diff), `reply` (the reply text) or `rerun` (the job link; only on a `ci` card, and the link must be the item's saved link). Every card has a proposal. Never recommend no action: Reject is how the engineer says it.
+- `proposal`: `{"kind": ..., "content": ...}`. The kind is `diff` (the change, as a diff) or `reply` (the reply text). Every card has a proposal. Never recommend no action: Reject is how the engineer says it.
 - `evidence`: a list of strings. Each is a `file:line` link, or a read-only command you ran (`grep`, `git blame`, `git show`) with its output.
 
 ## Categories
@@ -24,7 +24,6 @@ Map the triager's four categories like this, and nowhere else:
 | push back | `disagree` | `reply`: the draft reply |
 | needs your call | `unclear` | the recommended option's `diff` or `reply` |
 | already done | `agree` | `reply` citing the commit |
-| flaky or infra check | `unclear` | `rerun`, with the check's link as `content` |
 
 An `unclear` card lists its options in `reason`, with the recommended one marked, and the proposal is that recommended option's diff or reply. Approve takes it, Edit writes the engineer's own choice, Reject means no action. Edit keeps the proposal's kind, so to switch an unclear card to its other option, the engineer rejects it and re-runs. There's no separate options field.
 
@@ -41,7 +40,7 @@ A fix card's evidence is read-only: `file:line` links, and the read-only command
 - `source` is the check's name.
 - `quote` is the first error from the saved log, plus a few lines of context. A check with no saved log (not GitHub Actions) quotes the check's description.
 - `evidence` is the job link plus `file:line`. With no saved log, the link alone.
-- `verdict` is `agree` (fix) or `unclear` (flaky or infra). A check never gets `disagree`, and no reply is posted for it.
+- A red check is a bug to fix at its cause, an intermittent or infrastructure failure included. It is **fix** (`agree`, a `diff` that fixes the cause) or, while the cause is open, **needs your call** (`unclear`, options that are each a real fix, the proposal the recommended one's `diff`). A check never gets `disagree`, and no reply is posted for it.
 
 ## The report's cards block
 

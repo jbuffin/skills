@@ -26,6 +26,10 @@ Comments and PR descriptions point at the truth. They aren't specifications. Peo
 
 <pinned versions and why; layout; test framework rules; commands for tests, lint and build, with their worker caps; the command for one test file; known CI hazards; the project's own rules file (CLAUDE.md or AGENTS.md), which you should read>
 
+## Failing tests and checks
+
+A flaky failure is a bug fixed at its cause, and a rerun that passes proves nothing. Tests get no sleeps, raised timeouts, retries or skips. Never explain a failure away as runner load.
+
 ## Secrets
 
 Secrets reach a command only through run-preflight's helper, as a bare call: `<preflight>/secret-run.sh <service> <ENV_VAR> -- <command>`, or the target's typing helper if the profile names one. A secret's value stays out of everything you write, print or capture.

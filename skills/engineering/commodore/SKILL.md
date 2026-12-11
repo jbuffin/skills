@@ -159,6 +159,7 @@ The run has to get from the first unit to the stop rule without the engineer. Ru
       - Force-pushes go only through `<team>/push-branch.sh`, which pushes the run's own branches with `--force-with-lease` and nothing else.
       - Review rounds cap at 2: a full review, then one check of the fixes. After that, a PR comment hands what's left to a human (none for fix-check notes alone).
       - Anything the engineer names stays untouched.
+      - A flaky failure is a bug fixed at its cause, and a rerun that passes proves nothing. Tests get no sleeps, raised timeouts, retries or skips, and a failure is never explained away as runner load.
       - With no security role skill, the run has no security reviewer. It starts only once the engineer approves that.
 
       Record the answers in `state.md`. The rest of the run reads its ground rules from there. Then fill the `ship:` line with the exact commands this run ships a unit and waits on CI with, from the mission's ship step and the chosen mode, with `<team>` and `<run>` written out as paths: `<team>/state-set.sh <run> mode ship "<push or stack command>; CI: <team>/watch-ci.sh <run> <branch> (background)"`.
