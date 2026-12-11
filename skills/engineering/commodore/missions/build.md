@@ -98,7 +98,7 @@ The run ends when the stop rule is observed on the target it names. Opening the 
    - Every row in the acceptance trace has a result and evidence: a test, a scenario, or a report path.
    - Every PR or other deliverable exists, and its branch matches what `worktrees.tsv` and `state.md` say.
    - Every claim in a PR body traces to a verified report.
-   - Every unit's last verify-report verdict is `verified`, and every check on every unit's PR is green (a `ci: none` profile has none). A red check fails this item whatever caused it: the run is `partial`, with the check named as a blocker.
+   - Every unit's last verify-report verdict is `verified`, and every check on every unit's PR is green. Unless the profile says `ci: none`, a PR with no check fails this item too. A red check fails this item whatever caused it: the run is `partial`, with the check named as a blocker.
    - Every gap, carry-forward check and thing not checked is listed.
    - Every gated action that wasn't approved is still pending, not done. Nothing is merged; merging is the engineer's.
    - In a slice, every child issue is named with `Closes` by exactly one PR body in the stack: a child that no PR body closes, or that two do, fails this check, and the child is named in the report's `why` and in the final report.
