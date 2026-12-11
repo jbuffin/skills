@@ -32,7 +32,7 @@ setup() {
 record() { setup $3; grep -v -E "^$1 " $REG > $REG.tmp; print -r -- "$1 $2 $3" >> $REG.tmp; mv $REG.tmp $REG; echo "unit $1: branch $2 at $3"; }
 path_of() { awk -v u=$1 '$1==u {print $3}' $REG | tail -1; }
 owner_of() { $G worktree list --porcelain | awk -v b="refs/heads/$1" '/^worktree /{w=$2} $0=="branch " b {print w}'; }
-# The engineer's checkout is never a unit's worktree: launch-teammate.sh refuses to start anyone there.
+# The engineer's checkout is never a unit's worktree: launch-teammate.py refuses to start anyone there.
 not_repo() {
   [[ ${1:A} == ${REPO:A} ]] || return 0
   echo "branch $2 is checked out in the repository's own checkout ($REPO). Switch that checkout off $2 (e.g. git switch ${BASE_BRANCH:-main}) and rerun, so the unit gets its own worktree."

@@ -18,7 +18,7 @@ from crew_world import BASE_PATH, PORT_COMMODORE, needs_zsh  # noqa: E402
 CO_SCRIPTS = REPO / "skills" / "engineering" / "commodore" / "scripts"
 REVIEW_ROUND = CO_SCRIPTS / "review-round.sh"
 TEAM_INIT = CO_SCRIPTS / "team-init.sh"
-LAUNCH = AT_SCRIPTS / "launch-teammate.sh"
+LAUNCH = AT_SCRIPTS / "launch-teammate.py"
 
 
 def sh_env(home, **extra):

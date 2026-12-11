@@ -10,7 +10,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from admiral_world import (
     ADMIRAL_DRIVER,
     PORT_ADMIRAL,
-    PORT_CORE,
     SCRIPTS,
     WorldCase,
     boat,
@@ -19,11 +18,11 @@ from admiral_world import (
     split_launch,
 )
 
-LAUNCH = SCRIPTS / "launch-teammate.sh"
-RETASK = SCRIPTS / "retask.sh"
-WATCH = SCRIPTS / "watch-teammates.sh"
-CLOSE = SCRIPTS / "close-teammate.sh"
-TAIL = SCRIPTS / "teammate-tail.sh"
+LAUNCH = SCRIPTS / "launch-teammate.py"
+RETASK = SCRIPTS / "retask.py"
+WATCH = SCRIPTS / "watch-teammates.py"
+CLOSE = SCRIPTS / "close-teammate.py"
+TAIL = SCRIPTS / "teammate-tail.py"
 
 OK = 0
 FAILED = 1
@@ -427,7 +426,6 @@ class TestCopilotReadOnlyDelegation(ReadOnlyDelegation, WorldCase):
         self.assertEqual(lines[-1], "SAID  all done")
 
 
-@needs_zsh(PORT_CORE)
 class TestReadOnlyWithoutAHarnessDriver(WorldCase):
     def test_an_unknown_harness_read_only_launch_exits_5_with_a_message(self):
         self.w.write_team_env(harness="nosuch", extra=["MODEL_REVIEWER=x"])

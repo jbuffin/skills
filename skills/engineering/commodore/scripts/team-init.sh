@@ -25,7 +25,7 @@ if [[ ! -f $RUN/team.env ]]; then
   if [[ -n $HARNESS ]]; then
     [[ $HARNESS =~ '^[a-z0-9-]+$' && -f $DRIVERS/$HARNESS/driver.env ]] || { print -r -- "$HARNESS: not supported yet (supported: ${(j:, :)SUPPORTED})"; exit 7; }
   else
-    detected=(${(f)"$(${SKILL:h}/agent-teammates/scripts/detect-harness.sh)"})
+    detected=(${(f)"$(python3 ${SKILL:h}/agent-teammates/scripts/detect-harness.py)"})
     case $#detected in
       0) echo "no supported harness detected (supported: ${(j:, :)SUPPORTED}). Start the run from one of them, for example Claude Code."; exit 7 ;;
       1) HARNESS=$detected[1]
@@ -172,7 +172,7 @@ PREFLIGHT_SCRIPTS=${SKILL:h}/run-preflight/scripts
 WORKTREE_SETUP=""
 # Ignored top-level names team-preflight.sh shouldn't flag as missing from WORKTREE_SETUP
 WORKTREE_SETUP_SKIP=".DS_Store .vscode .idea coverage"
-# Checked by run-preflight's preflight.py. agent-teammates' teammate-tail.sh needs jq, and teammates use it to
+# Checked by run-preflight's preflight.py. agent-teammates' Codex and Copilot tails need jq, and teammates use it to
 # parse JSON from server and CLI calls.
 REQUIRED_TOOLS="git gh python3 jq security curl"
 $HARNESS_SETTINGS

@@ -169,7 +169,6 @@ print("{answer}")
 """
 
 
-PORT_CORE = "#274 ports the agent-teammates core and Claude driver to Python"
 PORT_CODEX = "#275 ports the Codex driver to Python"
 PORT_COPILOT = "#276 ports the Copilot driver to Python"
 PORT_ADMIRAL = "#277 ports the Admiral driver to Python"
@@ -285,8 +284,10 @@ class World:
         if not Path(script).exists():
             # a missing script is a failing assertion on its exit code, not a traceback in every test
             return Result(subprocess.CompletedProcess([str(script)], 127, "", f"{script}: no such file\n"))
+        # a .py script runs the way SKILL.md calls it: by the interpreter, not by its exec bit
+        argv = [sys.executable, str(script)] if str(script).endswith(".py") else [str(script)]
         proc = subprocess.run(
-            [str(script), *map(str, args)],
+            [*argv, *map(str, args)],
             env=self.env(ship, **extra_env),
             stdin=subprocess.DEVNULL,
             capture_output=True,
@@ -308,7 +309,7 @@ class World:
         return path
 
     def register(self, name, session_id=None, epoch=None, viewer="-"):
-        """A teammates.tsv row as launch-teammate.sh writes it."""
+        """A teammates.tsv row as launch-teammate.py writes it."""
         epoch = int(time.time()) - 600 if epoch is None else epoch
         with open(self.team / "teammates.tsv", "a") as reg:
             reg.write(f"{name} {session_id or name} {epoch} {viewer} {self.work}\n")

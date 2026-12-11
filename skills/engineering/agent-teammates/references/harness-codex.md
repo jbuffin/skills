@@ -1,16 +1,16 @@
 # Teammates on Codex
 
-Read this when the run's `HARNESS` is `codex`, or a teammate is locked to `codex` (`HARNESS_<ROLE>`). This harness declares `LIVE_MESSAGING=0` and `SEND=script` in `scripts/drivers/codex/driver.env`: a teammate works one turn at a time, and you give it new work by running `retask.sh`, not by sending a message to a live session. Inside an Admiral ship a writer is a live crew boat instead ("Inside an Admiral ship"); a `--read-only` teammate stays as this page describes.
+Read this when the run's `HARNESS` is `codex`, or a teammate is locked to `codex` (`HARNESS_<ROLE>`). This harness declares `LIVE_MESSAGING=0` and `SEND=script` in `scripts/drivers/codex/driver.env`: a teammate works one turn at a time, and you give it new work by running `retask.py`, not by sending a message to a live session. Inside an Admiral ship a writer is a live crew boat instead ("Inside an Admiral ship"); a `--read-only` teammate stays as this page describes.
 
 ## What a teammate is
 
-A teammate is a background `codex exec` turn in its own process group. `launch-teammate.sh` starts the turn and returns once codex has printed `thread.started`, not when the turn ends. When the turn ends, the teammate's process exits and `status` reports it `done`. The session (a Codex thread) stays on disk, and a later `codex exec resume <thread>` continues it with its context.
+A teammate is a background `codex exec` turn in its own process group. `launch-teammate.py` starts the turn and returns once codex has printed `thread.started`, not when the turn ends. When the turn ends, the teammate's process exits and `status` reports it `done`. The session (a Codex thread) stays on disk, and a later `codex exec resume <thread>` continues it with its context.
 
 Everything else follows from that:
 
 - There is no live messaging, and no `codex queue` or app-server. Never use either to reach a teammate.
 - A turn takes no input mid-turn.
-- The coordinator is the only thing that wakes a finished teammate, with `retask.sh`.
+- The coordinator is the only thing that wakes a finished teammate, with `retask.py`.
 
 ## Known limits
 
@@ -21,7 +21,7 @@ Tell the engineer these before a Codex run, and record their answer in the run's
 - **A writer can replace a read-only teammate's report.** Check every read-only report against its events log before you act on it ([How a read-only teammate reports](#how-a-read-only-teammate-reports)).
 - **The sandbox follows `--read-only`, not `--role`.** A reviewer launched without the flag gets a writer's sandbox, network and the `git` rules.
 - **A slow start fails the launch.** The launch waits 20 seconds for `thread.started`. An MCP server that is slow to start can push past that, and the launch exits 1.
-- **A re-task isn't confirmed.** `retask.sh` reports success once the resumed turn is started in the background. A resume that dies at once shows up later as `BLOCKED`; read its `.err` file.
+- **A re-task isn't confirmed.** `retask.py` reports success once the resumed turn is started in the background. A resume that dies at once shows up later as `BLOCKED`; read its `.err` file.
 - **The preflight splits paths on whitespace.** A `REPO` or `worktrees.tsv` path with a space in it gets past the `core.hooksPath` check (it prints a `WARN`). Keep those paths free of spaces.
 - **Sessions stay on disk.** Closing never deletes a rollout under `~/.codex/sessions`.
 
@@ -37,7 +37,7 @@ Tell the engineer these before a Codex run, and record their answer in the run's
 | `EFFORT_<ROLE>` | per role | the reasoning effort for `--role <role>`, passed as `-c model_reasoning_effort=<effort>`. Empty passes nothing |
 | `VIEWER` | `none` | Codex teammates have no viewer panes |
 
-`ADVISOR` and `PERMISSION_MODE` aren't in a Codex `team.env`. `team-env.zsh` still defaults `MODEL=sonnet`, `ADVISOR=opus` and `PERMISSION_MODE=auto` on every harness, so they exist in the scripts' environment, but Codex ignores all three. Never write `ADVISOR`, `PERMISSION_MODE`, `CMUX*` or `CLAUDE_CONFIG_DIR` for a Codex run. Write `MODEL` as `gpt-6.1-sol`, because a missing `MODEL` falls back to the Claude name `sonnet`, which would then reach codex.
+`ADVISOR` and `PERMISSION_MODE` aren't in a Codex `team.env`. `team_env.py` still defaults `MODEL=sonnet`, `ADVISOR=opus` and `PERMISSION_MODE=auto` on every harness, so they exist in the scripts' environment, but Codex ignores all three. Never write `ADVISOR`, `PERMISSION_MODE`, `CMUX*` or `CLAUDE_CONFIG_DIR` for a Codex run. Write `MODEL` as `gpt-6.1-sol`, because a missing `MODEL` falls back to the Claude name `sonnet`, which would then reach codex.
 
 ## Sandbox per role
 
@@ -66,7 +66,7 @@ A read-only teammate can't write files, so the contract's "write the report, the
 2. After a completed turn that left a non-empty message, the wrapper renames that file to `<team-dir>/reports/<name>.md` and then creates `<team-dir>/reports/<name>.done`.
 3. A turn that fails or ends with no message leaves no marker, so the watchdog reports it `BLOCKED` rather than `DONE`.
 
-Never write a `.proof` for a read-only Codex role. It can't run `evidence.sh`, so it could never verify. Still run `verify-report.sh` on its `DONE`: with no proof it checks that the report and marker are from this tasking.
+Never write a `.proof` for a read-only Codex role. It can't run `evidence.py`, so it could never verify. Still run `verify-report.py` on its `DONE`: with no proof it checks that the report and marker are from this tasking.
 
 Writers write their own report, marker and evidence under `<team-dir>/reports`. That directory is writable for them, so a writer, or code a writer runs, can overwrite a read-only teammate's report and marker, and the watchdog then reports `DONE` again. A forged report reads as clean, not as surprising. So whenever a writer is live or has run since the read-only turn, check every read-only report against that teammate's own events log before you act on it: the report must match the `text` of the last `item.completed` event whose `item.type` is `agent_message` in `<team-dir>/codex-<name>.<n>.events`. That log holds every turn's `--json` events, in a place no writer's sandbox covers. In the review mission this matters most: the target steward is a writer and runs the PR's own code.
 
@@ -86,10 +86,10 @@ Launch and close as in `SKILL.md`. On success a launch prints `launched <name> a
 To give a teammate its next job:
 
 1. Write the job to a file, with the file-writing tool.
-2. Run `<teammates>/drivers/codex/status <team-dir>` and check that the teammate's session reads `done`. A writer touches its marker before codex exits, so `DONE` can arrive while `status` still says `working`. `send` refuses a running turn, and `retask.sh` then fails with "send to … failed with exit 1; nothing recorded". When you see that, wait and run it again.
-3. Run `<teammates>/retask.sh <team-dir> <name> <message-file>`.
+2. Run `<teammates>/drivers/codex/status <team-dir>` and check that the teammate's session reads `done`. A writer touches its marker before codex exits, so `DONE` can arrive while `status` still says `working`. `send` refuses a running turn, and `retask.py` then fails with "send to … failed with exit 1; nothing recorded". When you see that, wait and run it again.
+3. Run `python3 <teammates>/retask.py <team-dir> <name> <message-file>`.
 
-`retask.sh` resumes the session with the file as its prompt, in the same sandbox, and resets the watchdog clock. It returns once the resumed turn is started in the background, without checking that the turn got going. A resume that dies at once (a removed worktree, a flag a newer codex rejects) shows up as `BLOCKED` a couple of polls later; read the teammate's `.err` file then. Don't run `retasked.sh` after it. It refuses a closed teammate. A read-only teammate re-tasked this way gets a fresh report and marker from its new turn.
+`retask.py` resumes the session with the file as its prompt, in the same sandbox, and resets the watchdog clock. It returns once the resumed turn is started in the background, without checking that the turn got going. A resume that dies at once (a removed worktree, a flag a newer codex rejects) shows up as `BLOCKED` a couple of polls later; read the teammate's `.err` file then. Don't run `retasked.py` after it. It refuses a closed teammate. A read-only teammate re-tasked this way gets a fresh report and marker from its new turn.
 
 A teammate that is stuck mid-turn can't be nudged; see the `STALL` row in [`SKILL.md`](../SKILL.md#watch). When you paste the teammate contract into a brief, follow [the contract's note](../SKILL.md#the-teammate-contract) for `LIVE_MESSAGING=0`.
 
@@ -111,7 +111,7 @@ Say these plainly to the engineer:
 
 There are no `gh` rules and none for `git push`. Pushes go through `push-branch.sh`.
 
-**Never turn the coordinator's own calls into user-level rules.** `gh`, `push-branch.sh`, `retask.sh`, `launch-teammate.sh`, `close-teammate.sh` and file writes must not become `prefix_rule` lines: every writer teammate inherits user-level rules, and would run those commands outside its sandbox. The coordinator gets them approved for its own session by the engineer, through Codex's own approval. That's unverified from inside a real Codex session. No `<teammates>` script is safe as a user-level prefix rule: each takes a `<team-dir>` argument and sources `<team-dir>/team.env`, and `watch-teammates.sh` also writes into it, so a writer could run its own code through such a rule.
+**Never turn the coordinator's own calls into user-level rules.** `gh`, `push-branch.sh`, `retask.py`, `launch-teammate.py`, `close-teammate.py` and file writes must not become `prefix_rule` lines: every writer teammate inherits user-level rules, and would run those commands outside its sandbox. The coordinator gets them approved for its own session by the engineer, through Codex's own approval. That's unverified from inside a real Codex session. No `<teammates>` script is safe as a user-level prefix rule: each takes a `<team-dir>` argument and sources `<team-dir>/team.env`, and `watch-teammates.py` also writes into it, so a writer could run its own code through such a rule.
 
 `<teammates>/drivers/codex/preflight <team-dir>` (run for you by commodore's `team-preflight.sh`) reads the `*.rules` files as text. It checks only the two git rules and `core.hooksPath`, and prints:
 
@@ -124,14 +124,14 @@ There are no `gh` rules and none for `git push`. Pushes go through `push-branch.
 
 The preflight reads only keyword-form `prefix_rule(pattern=…, decision=…)` lines. A rule written another way (positional arguments, or built by other code in the file) isn't seen, and the preflight fails the command it covers even though codex would allow it. Write the lines in the form above.
 
-Don't write prefix rules for `evidence.sh` or `gh api graphql`. A prefix rule matches every command that starts with it, and `evidence.sh … <label> -- <command>` runs whatever follows. Writers run `evidence.sh` inside their sandbox, and the coordinator does GitHub mutations itself.
+Don't write prefix rules for `evidence.py` or `gh api graphql`. A prefix rule matches every command that starts with it, and `evidence.py … <label> -- <command>` runs whatever follows. Writers run `evidence.py` inside their sandbox, and the coordinator does GitHub mutations itself.
 
 ## Run the watchdog
 
 A Codex coordinator can't keep a watcher running in the background. Run the bounded mode as one bare call between jobs, and again whenever it returns while anyone is live:
 
 ```bash
-<teammates>/watch-teammates.sh --until-event <max-min> <team-dir>
+python3 <teammates>/watch-teammates.py --until-event <max-min> <team-dir>
 ```
 
 It polls once a minute and exits 0 right after the poll that printed an event, or prints `WATCH timeout <max-min>` after `<max-min>` polls with none. Pass an explicit long timeout on the call itself, and pick `<max-min>` (in minutes) comfortably under it, so the call isn't cut off. The Codex shell's own default limit is short and unverified; the end-to-end run used `<max-min>` 5, and each call returned within a minute or two. Rerun it after each exit. Seen markers persist in `<team-dir>/.watch-seen`, so a rerun doesn't repeat a `DONE`, and the `BLOCKED` counts and alert times persist in `<team-dir>/.watch-state`, so a rerun doesn't reset the two-in-a-row rule. The events are the ones in `SKILL.md`.
@@ -142,45 +142,45 @@ Each poll reads `<teammates>/drivers/codex/status <team-dir>`, which prints one 
 | --- | --- |
 | `working` | its turn is running |
 | `done` | its turn ended, however it ended: codex exits when the turn does |
-| `stopped` | `close-teammate.sh` stopped it mid-turn |
+| `stopped` | `close-teammate.py` stopped it mid-turn |
 
 A teammate closed after its turn ended still reads `done`: there was nothing to stop. The registry's `closed` row is what marks it closed.
 
 The mtime is the session's rollout file (or the events log before the rollout exists). `STALL` fires when a `working` session's mtime is `STALL_MIN` minutes old. A `done` turn with no new marker twice in a row is `BLOCKED`. With no marker the usual cause is a turn that failed or ended without a report.
 
-For `BLOCKED`, read the raw log only after `teammate-tail.sh`: `<team-dir>/codex-<name>.<n>.events` (the `--json` event log of every turn) and `<team-dir>/codex-<name>.<n>.err` (codex's stderr). Lines `ERROR rmcp` in stderr are about unauthenticated MCP servers. They don't affect the turn, but they show that the engineer's MCP servers start for every teammate (see "Sandbox per role").
+For `BLOCKED`, read the raw log only after `teammate-tail.py`: `<team-dir>/codex-<name>.<n>.events` (the `--json` event log of every turn) and `<team-dir>/codex-<name>.<n>.err` (codex's stderr). Lines `ERROR rmcp` in stderr are about unauthenticated MCP servers. They don't affect the turn, but they show that the engineer's MCP servers start for every teammate (see "Sandbox per role").
 
 ## What the engineer sees
 
-There's no dashboard and no attaching. To see who is live, run `<teammates>/drivers/codex/status <team-dir>`. To see what a teammate is doing, run `<teammates>/teammate-tail.sh <team-dir> <name> [n]`, which prints its last tool calls and latest message from the events log. The watchdog's events tell the engineer the rest.
+There's no dashboard and no attaching. To see who is live, run `<teammates>/drivers/codex/status <team-dir>`. To see what a teammate is doing, run `python3 <teammates>/teammate-tail.py <team-dir> <name> [n]`, which prints its last tool calls and latest message from the events log. The watchdog's events tell the engineer the rest.
 
 ## Where sessions live
 
-Each session's rollout is `$CODEX_HOME/sessions/YYYY/MM/DD/rollout-<timestamp>-<thread-id>.jsonl`, with `CODEX_HOME` defaulting to `~/.codex`. The driver's own files are in the team directory: `codex-<thread-id>.state` (name, process group, model, effort, working directory), `codex-<name>.<n>.events`, `.err` and, for a read-only role, a private `.out` that the wrapper renames into `reports/`. `close-teammate.sh` stops the turn and keeps all of them, so a closed session's rollout stays readable.
+Each session's rollout is `$CODEX_HOME/sessions/YYYY/MM/DD/rollout-<timestamp>-<thread-id>.jsonl`, with `CODEX_HOME` defaulting to `~/.codex`. The driver's own files are in the team directory: `codex-<thread-id>.state` (name, process group, model, effort, working directory), `codex-<name>.<n>.events`, `.err` and, for a read-only role, a private `.out` that the wrapper renames into `reports/`. `close-teammate.py` stops the turn and keeps all of them, so a closed session's rollout stays readable.
 
 ## Inside an Admiral ship
 
 With `ADMIRAL_SHIP` set (caller's environment or `team.env`), the admiral driver replaces `drivers/codex` for writers. The rest of this page describes the headless teammates that remain.
 
-- **Writers are crew boats.** A teammate launched without `--read-only` is a live interactive Codex in a tmux window of the ship (`admiral crew launch --harness codex`), and `retask.sh` re-tasks it by typing into it (`admiral crew send`). `LIVE_MESSAGING=1` lines of the teammate contract apply to it. The launch passes these as `--arg` values: `-s workspace-write`, `-c sandbox_workspace_write.network_access=true`, `--add-dir <team-dir>/reports`, `-m <model>`, `-c model_reasoning_effort=…` when the role has an effort, and `-a never`. There is no `exec`, `--json`, `--skip-git-repo-check`, `-C` or `--ignore-rules`.
+- **Writers are crew boats.** A teammate launched without `--read-only` is a live interactive Codex in a tmux window of the ship (`admiral crew launch --harness codex`), and `retask.py` re-tasks it by typing into it (`admiral crew send`). `LIVE_MESSAGING=1` lines of the teammate contract apply to it. The launch passes these as `--arg` values: `-s workspace-write`, `-c sandbox_workspace_write.network_access=true`, `--add-dir <team-dir>/reports`, `-m <model>`, `-c model_reasoning_effort=…` when the role has an effort, and `-a never`. There is no `exec`, `--json`, `--skip-git-repo-check`, `-C` or `--ignore-rules`.
 - **`-a never` is allowed here.** The crew boat has no one to answer an approval prompt, so it runs with approvals off inside the workspace-write sandbox; a write outside the workspace is denied without asking. This is the only approval override this driver makes. Don't add `-a`, `approval_policy` or a looser sandbox yourself to get past a denial.
-- **`--read-only` teammates stay headless.** The admiral driver hands them to `drivers/codex` (`codex exec -s read-only --ignore-rules`) and records their id in `<team-dir>/admiral-delegated`. Interactive Codex has no `--ignore-rules`, so a read-only teammate run as a boat would still obey the user's git allow rules, which run commands outside the sandbox. They report as in "How a read-only teammate reports", and `retask.sh`, `close-teammate.sh`, `watch-teammates.sh` and `teammate-tail.sh` reach them by that id. **Known limit:** if `admiral crew list` fails when you close a read-only teammate, `close-teammate.sh` can't tell it from a planted id, so it stops nothing (`stop` prints "can't list crew boats; nothing stopped", and `close-teammate.sh` then says "was not running"). The headless turn ends on its own; check `status` once Admiral answers.
+- **`--read-only` teammates stay headless.** The admiral driver hands them to `drivers/codex` (`codex exec -s read-only --ignore-rules`) and records their id in `<team-dir>/admiral-delegated`. Interactive Codex has no `--ignore-rules`, so a read-only teammate run as a boat would still obey the user's git allow rules, which run commands outside the sandbox. They report as in "How a read-only teammate reports", and `retask.py`, `close-teammate.py`, `watch-teammates.py` and `teammate-tail.py` reach them by that id. **Known limit:** if `admiral crew list` fails when you close a read-only teammate, `close-teammate.py` can't tell it from a planted id, so it stops nothing (`stop` prints "can't list crew boats; nothing stopped", and `close-teammate.py` then says "was not running"). The headless turn ends on its own; check `status` once Admiral answers.
 - **Autopilot.** Under `ADMIRAL_AUTOPILOT=1` Admiral refuses Codex boats, so every teammate stays headless, writers included, and everything on this page applies.
 - **Settle the startup prompts once per dock, before the run.** A new Codex boat stops at the folder-trust screen for the repository and at "Hooks need review" for Admiral's hooks, and neither fires a hook. The launch then closes the boat and exits 5 after `LAUNCH_WAIT` seconds (default 90). Run the dock's `codex` (the dock's `CODEX_HOME`, from `fleets.<fleet>.codex.env` in `~/.admiral/config.json`) in the repository, trust the folder, and approve the hooks. Don't pass `-c projects…trust_level` or another trust override. Run `<teammates>/drivers/admiral/preflight <team-dir>` once before launching: it WARNs when the dock's `config.toml` lacks the repository's `trust_level = "trusted"` or any `[hooks.state]` table (the hook check looks for any hook trust, not Admiral's hooks in particular, so a dock that trusted its own hooks only passes it). Commodore's `team-preflight.sh` runs `drivers/codex/preflight` and not this one.
 - **A missing dock** fails the launch with Admiral's exit 1 and its message (`fleet <f> has no codex dock`). Report it.
-- **Watching.** An idle writer boat after its job shows `idle`, which `watch-teammates.sh` reports as BLOCKED, and it may report STALL as well; DONE comes from the marker, never from the state. An idle Codex boat may flip from `idle` back to `underway` with `last_activity` unchanged: it can read as working, so trust the marker and the `last_activity` epoch.
-- **Reading output.** `teammate-tail.sh` can't render a crew boat's transcript (Codex's tail needs the state file and `exec --json` events). It prints the rollout path Admiral recorded (`$CODEX_HOME/sessions/YYYY/MM/DD/rollout-<ts>-<id>.jsonl`) and its last `<n>` lines raw, each cut to 300 characters. A finished turn is an `event_msg` whose payload type is `task_complete`. Before the boat's first hook there is no transcript and it exits 3.
+- **Watching.** An idle writer boat after its job shows `idle`, which `watch-teammates.py` reports as BLOCKED, and it may report STALL as well; DONE comes from the marker, never from the state. An idle Codex boat may flip from `idle` back to `underway` with `last_activity` unchanged: it can read as working, so trust the marker and the `last_activity` epoch.
+- **Reading output.** `teammate-tail.py` can't render a crew boat's transcript (Codex's tail needs the state file and `exec --json` events). It prints the rollout path Admiral recorded (`$CODEX_HOME/sessions/YYYY/MM/DD/rollout-<ts>-<id>.jsonl`) and its last `<n>` lines raw, each cut to 300 characters. A finished turn is an `event_msg` whose payload type is `task_complete`. Before the boat's first hook there is no transcript and it exits 3.
 - **Boarding.** `admiral attach <ship> <crew>` opens the boat's window. Board a BLOCKED boat before re-tasking it: the typed pointer ends with Enter, which could answer a prompt it is waiting on.
 - **A driver flip.** A run started under autopilot and resumed without it (or the other way round) switches drivers for writers, and their ids then read as `missing`. Keep the run on one setting.
 
 ## Closing
 
-Close teammates with `close-teammate.sh`. It stops the turn's process group and every process below it. Limits:
+Close teammates with `close-teammate.py`. It stops the turn's process group and every process below it. Limits:
 
 - A tool process that was re-parented to pid 1 after codex exited isn't found. After closing, look for strays: run `ps -A -o pid=,ppid=,lstart=,command=` and pick processes with parent `1` that started during the teammate's turns, then run `lsof -a -p <pid> -d cwd` on each to see whether its working directory is the teammate's. Stop only the ones that no live teammate could own (check `status` first), or report them to the engineer instead.
-- Never run these in place of `close-teammate.sh`:
+- Never run these in place of `close-teammate.py`:
   - `codex delete`, or anything else that removes a session or its rollout;
-  - killing the codex process or its group by hand: it writes no `closed` row, so `retask.sh` still resumes the thread. The tool processes it started can survive, and the watchdog reports a `BLOCKED` teammate, not a closed one;
+  - killing the codex process or its group by hand: it writes no `closed` row, so `retask.py` still resumes the thread. The tool processes it started can survive, and the watchdog reports a `BLOCKED` teammate, not a closed one;
   - `codex` with `danger-full-access`, `--dangerously-bypass-approvals-and-sandbox`, `--full-auto` or an approval-policy override (`-a`, `approval_policy`) made to get past a denial or a launch failure: stop and ask instead. The one exception is the `-a never` the admiral driver gives a crew boat ("Inside an Admiral ship");
   - an interactive `codex resume <thread>`: it appends to the thread the driver resumes, and the teammate's next turn would pick up your input.
 

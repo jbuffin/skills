@@ -11,7 +11,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from admiral_world import (
     ADMIRAL_DRIVER,
     PORT_ADMIRAL,
-    PORT_CORE,
     SCRIPTS,
     SHIP,
     USAGE_OLD,
@@ -22,11 +21,11 @@ from admiral_world import (
     split_launch,
 )
 
-LAUNCH = SCRIPTS / "launch-teammate.sh"
-RETASK = SCRIPTS / "retask.sh"
-WATCH = SCRIPTS / "watch-teammates.sh"
-CLOSE = SCRIPTS / "close-teammate.sh"
-TAIL = SCRIPTS / "teammate-tail.sh"
+LAUNCH = SCRIPTS / "launch-teammate.py"
+RETASK = SCRIPTS / "retask.py"
+WATCH = SCRIPTS / "watch-teammates.py"
+CLOSE = SCRIPTS / "close-teammate.py"
+TAIL = SCRIPTS / "teammate-tail.py"
 
 OK = 0
 FAILED = 1
@@ -505,7 +504,6 @@ class TestHarnessAdmiral(LaunchCase):
         self.w.write_team_env(harness="admiral")
         self.w.register("alpha")
 
-    @needs_zsh(PORT_CORE)
     def test_launch_refuses(self):
         done = self.launch("--role", "test-writer")
         self.assertEqual(done.code, USAGE, done.text)

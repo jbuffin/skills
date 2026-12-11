@@ -1,6 +1,6 @@
 # Teammates on Claude Code
 
-Read this when the run's `HARNESS` is `claude` (the default when `team.env` has no `HARNESS` line), or a teammate is locked to `claude` (`HARNESS_<ROLE>`). Outside an Admiral ship this harness declares `LIVE_MESSAGING=1` and `SEND=tool` in `scripts/drivers/claude/driver.env`: a live teammate takes new work by message, and sending is a tool call, not a script. Inside one the admiral driver declares `SEND=script`: re-task with `retask.sh` ("Inside an Admiral ship"). The operations and exit codes every driver follows are in `scripts/drivers/CONTRACT.md`.
+Read this when the run's `HARNESS` is `claude` (the default when `team.env` has no `HARNESS` line), or a teammate is locked to `claude` (`HARNESS_<ROLE>`). Outside an Admiral ship this harness declares `LIVE_MESSAGING=1` and `SEND=tool` in `scripts/drivers/claude/driver.env`: a live teammate takes new work by message, and sending is a tool call, not a script. Inside one the admiral driver declares `SEND=script`: re-task with `retask.py` ("Inside an Admiral ship"). The operations and exit codes every driver follows are in `scripts/drivers/CONTRACT.md`.
 
 ## What a teammate is
 
@@ -19,7 +19,7 @@ An in-process agent launched without a model runs on whatever model the coordina
 
 ## Send new work
 
-To give a live teammate new work, send it with the SendMessage tool, `to: <name>`, because the session name is the address. Then run `<teammates>/retasked.sh <team-dir> <name>` so the watchdog stops counting the old marker.
+To give a live teammate new work, send it with the SendMessage tool, `to: <name>`, because the session name is the address. Then run `python3 <teammates>/retasked.py <team-dir> <name>` so the watchdog stops counting the old marker.
 
 Teammates have to run in the same permission class as the coordinator (`PERMISSION_MODE` in `team.env`). Otherwise the message sits waiting for the engineer's approval in that session.
 
@@ -27,7 +27,7 @@ For a single teammate, a SendMessage with `notify_when_idle: true` gives you a o
 
 ## Run the watchdog
 
-Run `<teammates>/watch-teammates.sh <team-dir>` under the Monitor tool for as long as any teammate is live. Monitors expire after 30 minutes, so re-arm it whenever it reports expiry and someone is still live.
+Run `python3 <teammates>/watch-teammates.py <team-dir>` under the Monitor tool for as long as any teammate is live. Monitors expire after 30 minutes, so re-arm it whenever it reports expiry and someone is still live.
 
 Every minute it reads `claude agents --json` (inside an Admiral ship, `admiral crew list --json`), the markers and each teammate's transcript mtime (inside an Admiral ship, the boat's `last_activity`).
 
@@ -35,17 +35,17 @@ Every minute it reads `claude agents --json` (inside an Admiral ship, `admiral c
 
 `claude agents` is the dashboard, and it works in any terminal (Space to peek, Enter to attach). `claude attach <id>` opens one teammate.
 
-`claude logs <id>` prints raw terminal frames that cost thousands of tokens to read. Run `teammate-tail.sh` first, and read `claude logs <id>` only when you need to see an open prompt (a BLOCKED teammate).
+`claude logs <id>` prints raw terminal frames that cost thousands of tokens to read. Run `teammate-tail.py` first, and read `claude logs <id>` only when you need to see an open prompt (a BLOCKED teammate).
 
 ## Inside an Admiral ship
 
 With `ADMIRAL_SHIP` set (caller's environment or `team.env`), the admiral driver replaces `drivers/claude` for launch, send, status and stop. `SKILL_PREFIX`, `has-skill`, `list-skills` and `advisor-probe` still come from the Claude driver. The crew boats run Claude Code in tmux windows of the ship, not under `claude --bg`, so this reference's `claude agents`, `claude attach`, `claude logs`, `claude stop`, SendMessage and `notify_when_idle` lines don't apply. Admiral must be main at 992f678 or later: `launch` exits 5 and `preflight` prints FAIL on 0.3.0, which has no `--arg`.
 
 - **Launch.** Model, advisor (unless the teammate's model is in the same family as `ADVISOR`), permission mode and the `--read-only` edit denies reach `admiral crew launch` as `--arg` values; `--role` is passed as Admiral's `--role` and `--member` as Admiral's `--member`; with `--member` and no `--model`, no `--model` or `--advisor` is sent. The session id is the crew name. The launch returns after the boat's first hook (`last_activity` set), waiting up to `LAUNCH_WAIT` seconds (default 90, polled every `LAUNCH_POLL`, default 2; both from `team.env` or the environment, and `team.env` wins; `LAUNCH_WAIT` must be whole seconds and `LAUNCH_POLL` a non-negative number, or the launch exits 5 naming the variable before it calls `crew launch`). A boat that exits first is closed and exits 1. Exit 5 means: the name is in use; an invalid name or role (lowercase letters and digits with `-` inside, not first) or crew member (Admiral's slug rule: not last either, 64 characters at most); Admiral without `--member` in its `crew launch` usage; Admiral older than main at 992f678, with no `--arg`; Admiral rejected the call; there is no ship; no hook within `LAUNCH_WAIT`; or `HARNESS=admiral` (admiral is a host driver, so set `HARNESS` to the harness and `ADMIRAL_SHIP` to the ship). Exit 1 is any other refusal, with Admiral's message, such as an unknown member, a lock that differs from `--harness`, or a model set both by the member and by the launch or the dock.
-- **Send.** `retask.sh` types a pointer to the message file into the boat with `admiral crew send`, which ends with Enter. Board a BLOCKED boat with `admiral attach <ship> <crew>` before re-tasking it: the Enter may answer a prompt it is waiting on. An anchored boat can't take the message (exit 1): launch a new teammate.
-- **Watch.** `watch-teammates.sh` reads `admiral crew list --json`: underway is working, needs you and an idle boat (`idle`) are blocked, anchored is stopped and a boat missing from the list is missing. A boat that needs you waits on a prompt, so read it with `admiral attach <ship> <crew>`.
-- **Read output.** `teammate-tail.sh` reads the transcript path Admiral records at the boat's first hook. Before that it exits 3 and says no transcript is recorded.
-- **Close.** `close-teammate.sh` runs `admiral crew close`. Never close a boat this run didn't launch.
+- **Send.** `retask.py` types a pointer to the message file into the boat with `admiral crew send`, which ends with Enter. Board a BLOCKED boat with `admiral attach <ship> <crew>` before re-tasking it: the Enter may answer a prompt it is waiting on. An anchored boat can't take the message (exit 1): launch a new teammate.
+- **Watch.** `watch-teammates.py` reads `admiral crew list --json`: underway is working, needs you and an idle boat (`idle`) are blocked, anchored is stopped and a boat missing from the list is missing. A boat that needs you waits on a prompt, so read it with `admiral attach <ship> <crew>`.
+- **Read output.** `teammate-tail.py` reads the transcript path Admiral records at the boat's first hook. Before that it exits 3 and says no transcript is recorded.
+- **Close.** `close-teammate.py` runs `admiral crew close`. Never close a boat this run didn't launch.
 - **Autopilot** (`ADMIRAL_AUTOPILOT=1`). The launch leaves out `--permission-mode` so the boat inherits the dock's, because Admiral refuses any looser mode and the default `auto` would block every launch. Admiral refuses `--disallowedTools` when the dock already sets it, so every `--read-only` launch then exits 1 with Admiral's message. Admiral also refuses `--ship` without an `ADMIRAL_SHIP` in the caller's environment, so the driver leaves it out and the ship in `team.env` alone doesn't work under autopilot.
 - **Advisor and trust.** The same-family rule and `ADVISOR` pairing apply: the Claude arm leaves out `--arg --advisor --arg $ADVISOR` for a teammate whose model is in the same family as `ADVISOR`. Trust the repository once per dock: run the dock's harness in the repository, settle the folder-trust prompt, then launch. A boat at that prompt never fires a hook, so the launch closes it and exits 5 after `LAUNCH_WAIT`.
 - **Where the deferred operations run.** `has-skill`, `list-skills`, `advisor-probe` and `tail`'s rendering run in the coordinator's environment. That matches the crew boats' only when both use the same dock.
@@ -56,16 +56,16 @@ The working directory has to be trusted. Worktrees inside a repository the engin
 
 ## Closing
 
-Close teammates with `close-teammate.sh`, which runs `claude stop`. Never run `claude rm`: it also deletes any worktree it decides is safe to delete.
+Close teammates with `close-teammate.py`, which runs `claude stop`. Never run `claude rm`: it also deletes any worktree it decides is safe to delete.
 
 ## Fallback when background sessions can't start
 
-Outside an Admiral ship, if `launch-teammate.sh` exits 2 (`NO_BG`, meaning background sessions aren't available or the folder isn't trusted), run the teammate as an in-process subagent. Give it:
+Outside an Admiral ship, if `launch-teammate.py` exits 2 (`NO_BG`, meaning background sessions aren't available or the folder isn't trusted), run the teammate as an in-process subagent. Give it:
 
 - an explicit `model=`, set to the model the `NO_BG` message names;
 - the same prompt file, the same contract and its own working directory.
 
-Verify it with `verify-report.sh … --workdir <dir>`, since it isn't in the registry. The watchdog still reports its `DONE` marker, but none of the session events.
+Verify it with `verify-report.py … --workdir <dir>`, since it isn't in the registry. The watchdog still reports its `DONE` marker, but none of the session events.
 
 Tell the engineer what they lose. There's no dashboard and no attaching, and the teammate ends when the coordinator's session does.
 

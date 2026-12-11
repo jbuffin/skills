@@ -28,7 +28,7 @@ Run every script by its absolute path: this skill's base directory (shown when t
    - `autopilot: yes`: launch without asking.
    - There is no crew limit.
 
-5. **Launch through agent-teammates.** Follow `<skill>/../agent-teammates/SKILL.md` for launch, watch, `verify-report.sh` and close; the teammate contract goes in the prompt. Then read each verified report and use it in your own work. Launch rules by case are in `<skill>/references/launch.md`.
+5. **Launch through agent-teammates.** Follow `<skill>/../agent-teammates/SKILL.md` for launch, watch, `verify-report.py` and close; the teammate contract goes in the prompt. Then read each verified report and use it in your own work. Launch rules by case are in `<skill>/references/launch.md`.
 
 6. **Offer the Commodore handoff, never start it.** When the engineer says to build what the session has worked out and it's Commodore-sized (several units or PRs, or work that needs review and evaluation on its target), offer and stop. Never invoke `/commodore`, the commodore skill or any Admiral command for it.
    - `ship: yes`: offer **Hand to Commodore** by name. It isn't built yet; say the engineer starts it from Admiral.

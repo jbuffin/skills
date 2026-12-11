@@ -33,6 +33,7 @@ BASH_TABLE = [
     ('cd "a b" && ls', "bash: ls"),
     ("/abs/commodore/scripts/state-set.sh /r mode result done", STATE),
     ("/abs/agent-teammates/scripts/verify-report.sh /r n", SCRIPTS),
+    ("python3 /abs/agent-teammates/scripts/verify-report.py /r n", SCRIPTS),
     ("/abs/my-evidence.sh", "bash: my-evidence.sh"),
     ("bash /abs/state-set.sh /r mode x y", "bash: bash"),
 ]

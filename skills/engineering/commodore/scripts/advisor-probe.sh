@@ -7,5 +7,6 @@
 HARNESS=$(unset HARNESS; source ${1:A}/team.env 2>/dev/null; print -r -- ${HARNESS:-claude})
 [[ $HARNESS =~ '^[a-z0-9-]+$' ]] || { echo "invalid HARNESS '$HARNESS' in ${1:A}/team.env: use lowercase letters, digits and '-'"; exit 5; }
 DRIVER=${0:A:h:h:h}/agent-teammates/scripts/drivers/$HARNESS
+[[ -f $DRIVER/advisor-probe.py ]] && exec python3 $DRIVER/advisor-probe.py "$@"
 [[ -x $DRIVER/advisor-probe ]] || { echo "ADVISOR n/a ($HARNESS)"; exit 0; }
 exec $DRIVER/advisor-probe "$@"

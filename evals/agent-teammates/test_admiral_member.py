@@ -1,11 +1,11 @@
-"""Tests for launching a teammate as an Admiral crew member with launch-teammate.sh --member."""
+"""Tests for launching a teammate as an Admiral crew member with launch-teammate.py --member."""
 
 import sys
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from admiral_world import PORT_ADMIRAL, PORT_CORE, USAGE_NO_MEMBER, needs_zsh
+from admiral_world import PORT_ADMIRAL, USAGE_NO_MEMBER, needs_zsh
 from test_admiral_driver import FAILED, LAUNCH, OK, USAGE, LaunchCase
 
 # Admiral puts the last --arg right before the prompt, so a flag that takes several values must not end the list.
@@ -102,7 +102,6 @@ class TestMemberArgv(MemberCase):
 
 
 class TestMemberRefusals(MemberCase):
-    @needs_zsh(PORT_CORE)
     def test_a_member_value_that_is_missing_empty_or_a_flag_prints_the_usage_and_exits_5(self):
         for value in ("", "-x"):
             with self.subTest(value=value):
@@ -121,13 +120,11 @@ class TestMemberRefusals(MemberCase):
             with self.subTest(member=member):
                 self.refused("--member", member)
 
-    @needs_zsh(PORT_CORE)
     def test_outside_a_ship_exits_5_naming_the_flag(self):
         done = self.refused("--member", "crew-lead", ship=None)
         self.assertIn("--member", done.out)
         self.assertEqual(self.w.admiral(), [])
 
-    @needs_zsh(PORT_CORE)
     def test_a_codex_or_copilot_teammate_under_autopilot_exits_5_naming_the_flag(self):
         for harness in ("codex", "copilot"):
             with self.subTest(harness=harness):
@@ -135,7 +132,6 @@ class TestMemberRefusals(MemberCase):
                 done = self.refused("--member", "crew-lead", ADMIRAL_AUTOPILOT="1")
                 self.assertIn("--member", done.out)
 
-    @needs_zsh(PORT_CORE)
     def test_a_read_only_codex_or_copilot_teammate_exits_5_naming_the_flag(self):
         for harness in ("codex", "copilot"):
             with self.subTest(harness=harness):

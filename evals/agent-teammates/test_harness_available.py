@@ -1,4 +1,4 @@
-"""harness-available.sh: exit 0 when a teammate harness can be driven, 1 with a reason when not, 5 on a bad call."""
+"""harness-available.py: exit 0 when a teammate harness can be driven, 1 with a reason when not, 5 on a bad call."""
 
 import json
 import shutil
@@ -7,9 +7,9 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from admiral_world import PORT_ADMIRAL, PORT_CODEX, PORT_CORE, SCRIPTS, SHIP, WorldCase, needs_zsh
+from admiral_world import PORT_ADMIRAL, PORT_CODEX, SCRIPTS, SHIP, WorldCase, needs_zsh
 
-AVAILABLE = SCRIPTS / "harness-available.sh"
+AVAILABLE = SCRIPTS / "harness-available.py"
 
 
 def warns(done):
@@ -90,14 +90,13 @@ class TestInsideAdmiral(AvailableCase):
 
 
 class TestDriversAndBadCalls(AvailableCase):
-    @needs_zsh(PORT_CORE)
     def test_a_driver_without_available_counts_as_available_with_a_warning(self):
         scripts = self.w.root / "scripts"
         shutil.copytree(SCRIPTS, scripts, ignore=shutil.ignore_patterns("__pycache__"))
         lonely = scripts / "drivers" / "lonely"
         lonely.mkdir()
         (lonely / "driver.env").write_text("SEND=script\nLIVE_MESSAGING=0\nSKILL_PREFIX=/\n")
-        done = self.w.run(scripts / "harness-available.sh", self.w.team, "lonely", ship=None)
+        done = self.w.run(scripts / "harness-available.py", self.w.team, "lonely", ship=None)
         self.assertEqual(done.code, 0, done.text)
         self.assertTrue(warns(done), done.out)
 

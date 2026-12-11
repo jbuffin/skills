@@ -30,5 +30,5 @@ fi
 # team.env's CLAUDE_CONFIG_DIR would override an environment variable, so the claude tail gets a scratch team dir of its own
 S=$(mktemp -d) || exit 1
 trap 'rm -rf $S' EXIT
-print -r -- "CLAUDE_CONFIG_DIR=${(q)tr:h:h:h}" > $S/team.env
-$HARNESS_DRIVER/tail $S $W ${${tr:t}%.jsonl} $N
+print -r -- "CLAUDE_CONFIG_DIR=${tr:h:h:h}" > $S/team.env
+hop $HARNESS_DRIVER tail $S $W ${${tr:t}%.jsonl} $N

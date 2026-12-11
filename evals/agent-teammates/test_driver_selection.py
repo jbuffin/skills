@@ -5,11 +5,11 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from admiral_world import PORT_ADMIRAL, PORT_CORE, SCRIPTS, SHIP, WorldCase, needs_zsh
+from admiral_world import PORT_ADMIRAL, SCRIPTS, SHIP, WorldCase, needs_zsh
 
-LAUNCH = SCRIPTS / "launch-teammate.sh"
-RETASK = SCRIPTS / "retask.sh"
-CLOSE = SCRIPTS / "close-teammate.sh"
+LAUNCH = SCRIPTS / "launch-teammate.py"
+RETASK = SCRIPTS / "retask.py"
+CLOSE = SCRIPTS / "close-teammate.py"
 
 OK = 0
 SEND_IS_A_TOOL = 4
@@ -50,7 +50,6 @@ class TestInsideAdmiral(SelectionCase):
         self.assertAdmiral(self.retask(HARNESS="copilot"))
 
 
-@needs_zsh(PORT_CORE)
 class TestOutsideAdmiral(SelectionCase):
     def test_unset_ship_selects_the_harness_driver(self):
         self.assertNotAdmiral(self.retask(ship=None))
