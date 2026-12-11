@@ -28,7 +28,7 @@ Comments and PR descriptions point at the truth. They aren't specifications. Peo
 
 ## Secrets
 
-Secrets reach a command only through run-preflight's helper, as a bare call: `<preflight>/secret-run.sh <service> <ENV_VAR> -- <command>`, or the target's typing helper if the profile names one. A secret's value stays out of everything you write, print or capture.
+Secrets reach a command only through run-preflight's helper, as a bare call: `python3 <preflight>/secret-run.py <service> <ENV_VAR> -- <command>`, or the target's typing helper if the profile names one. A secret's value stays out of everything you write, print or capture.
 
 ## Evaluation target
 

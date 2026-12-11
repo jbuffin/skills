@@ -148,5 +148,5 @@ if (( rc )); then
   (( $#unavail )) && bad "crew: ${unavail[1]}"
   (( $#errs || $#unavail )) || bad "crew: ${reasons[1]:-crew.py cast exited $rc}"
 fi
-${SKILLS_DIR:-${0:A:h:h:h}}/run-preflight/scripts/preflight.sh $1 || fail=1
+python3 ${SKILLS_DIR:-${0:A:h:h:h}}/run-preflight/scripts/preflight.py $1 || fail=1
 exit $fail

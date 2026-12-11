@@ -172,7 +172,7 @@ PREFLIGHT_SCRIPTS=${SKILL:h}/run-preflight/scripts
 WORKTREE_SETUP=""
 # Ignored top-level names team-preflight.sh shouldn't flag as missing from WORKTREE_SETUP
 WORKTREE_SETUP_SKIP=".DS_Store .vscode .idea coverage"
-# Checked by run-preflight's preflight.sh. agent-teammates' teammate-tail.sh needs jq, and teammates use it to
+# Checked by run-preflight's preflight.py. agent-teammates' teammate-tail.sh needs jq, and teammates use it to
 # parse JSON from server and CLI calls.
 REQUIRED_TOOLS="git gh python3 jq security curl"
 $HARNESS_SETTINGS
