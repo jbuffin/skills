@@ -426,9 +426,10 @@ class Running:
         return self.proc.poll() is None
 
     def stop(self):
-        # the whole group: a child left behind would hold the pipe open
-        with contextlib.suppress(OSError):
-            os.killpg(self.proc.pid, signal.SIGTERM)
+        # the whole group, as a child left behind holds the pipe open; a reaped run with a closed pipe has none to signal
+        if self.proc.returncode is None or self.reader.is_alive():
+            with contextlib.suppress(OSError):
+                os.killpg(self.proc.pid, signal.SIGTERM)
         self.proc.wait(timeout=15)
         self.reader.join(timeout=15)
         self.proc.stdout.close()
