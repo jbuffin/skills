@@ -281,7 +281,7 @@ class TestWatchdogAndCloseGroupByHarness(LockCase):
 
     def test_a_codex_driver_without_status_stops_the_watch(self):
         self.six_column_row("cx", "codex", "x1")
-        (self.scripts / "drivers" / "codex" / "status.py").unlink()
+        (self.scripts / "drivers" / "codex" / "status").unlink()
         done = self.watch(ship=None)
         self.assertEqual(done.code, 5, done.text)
         self.assertRegex(done.out, r"(?m)^WATCH .*codex")
