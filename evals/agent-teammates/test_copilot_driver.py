@@ -138,6 +138,9 @@ class CopilotCase(WorldCase):
         proc.wait()
         return proc.pid
 
+    def assertCode(self, code, done):
+        self.assertEqual(done.code, code, done.text)
+
     def knob(self, name, text="1"):
         self.w.ctl_write(name, text)
 
@@ -519,7 +522,7 @@ class TestStatus(CopilotCase):
         self.assertEqual(self.lines()[sid][1], "done")
 
     def test_a_wrong_argument_count_exits_5(self):
-        self.assertEqual(self.op("status.py").code, BAD_CALL)
+        self.assertCode(BAD_CALL, self.op("status.py"))
 
 
 class TestStop(CopilotCase):
@@ -554,20 +557,20 @@ class TestStop(CopilotCase):
         self.assertNotEqual(self.state().get("stopped"), "1")
 
     def test_stop_exits_1_for_an_unknown_session(self):
-        self.assertEqual(self.op("stop.py", self.w.team, SESSION).code, 1)
+        self.assertCode(1, self.op("stop.py", self.w.team, SESSION))
 
     def test_stop_signals_nothing_when_the_recorded_numbers_arent_digits(self):
         pid, kid = self.leader(child=True)
         for pgid in ("abc", "-1", "0 1"):
             with self.subTest(pgid=pgid):
                 self.write_state(pid=pid, pgid=pgid)
-                self.assertEqual(self.op("stop.py", self.w.team, SESSION).code, 1)
+                self.assertCode(1, self.op("stop.py", self.w.team, SESSION))
                 self.assertTrue(alive(pid))
                 self.assertTrue(alive(kid))
                 self.assertNotEqual(self.state().get("stopped"), "1")
 
     def test_a_wrong_argument_count_exits_5(self):
-        self.assertEqual(self.op("stop.py", self.w.team).code, BAD_CALL)
+        self.assertCode(BAD_CALL, self.op("stop.py", self.w.team))
 
 
 class TestSend(CopilotCase):
@@ -619,7 +622,7 @@ class TestSend(CopilotCase):
             with self.subTest(ro=ro):
                 self.write_state(ro=ro, pid=self.dead_pid(), pgid=1)
                 before = len(self.calls())
-                self.assertEqual(self.op("send.py", self.w.team, SESSION, self.message_file()).code, 0)
+                self.assertCode(0, self.op("send.py", self.w.team, SESSION, self.message_file()))
                 self.assertTrue(self.w.wait_finished("copilot", count=before + 1))
                 prompt = self.calls()[before]["argv"][-1]
                 self.assertEqual("write no files" in prompt, suffix, prompt)
@@ -631,7 +634,7 @@ class TestSend(CopilotCase):
         self.write_state(pid=self.dead_pid(), pgid=1)
         self.events([message("first turn"), RESUME])
         self.seed([message("first turn"), RESUME, message("second turn")])
-        self.assertEqual(self.op("send.py", self.w.team, SESSION, self.message_file()).code, 0)
+        self.assertCode(0, self.op("send.py", self.w.team, SESSION, self.message_file()))
         self.wait_turn_end(SESSION)
         self.assertEqual((self.w.team / "reports" / "rev.md").read_text(), "second turn\n")
 
@@ -650,7 +653,7 @@ class TestSend(CopilotCase):
         self.assertEqual(self.calls(), [])
 
     def test_a_wrong_argument_count_exits_5(self):
-        self.assertEqual(self.op("send.py", self.w.team, SESSION).code, BAD_CALL)
+        self.assertCode(BAD_CALL, self.op("send.py", self.w.team, SESSION))
 
 
 class TestTail(CopilotCase):
@@ -712,7 +715,7 @@ class TestTail(CopilotCase):
         self.assertEqual(lines[1:], ["TOOL  t: ls"])
 
     def test_a_wrong_argument_count_exits_5(self):
-        self.assertEqual(self.op("tail.py", self.w.team, "rev", "sess").code, BAD_CALL)
+        self.assertCode(BAD_CALL, self.op("tail.py", self.w.team, "rev", "sess"))
 
 
 class SkillsCase(CopilotCase):
@@ -803,7 +806,7 @@ class TestListSkills(SkillsCase):
         self.assertFalse(marker.exists())
 
     def test_a_wrong_argument_count_exits_5(self):
-        self.assertEqual(self.op("list-skills.py").code, BAD_CALL)
+        self.assertCode(BAD_CALL, self.op("list-skills.py"))
 
 
 class TestHasSkill(SkillsCase):
@@ -828,7 +831,7 @@ class TestHasSkill(SkillsCase):
                 self.assertEqual(self.has(bad), 1)
 
     def test_a_wrong_argument_count_exits_5(self):
-        self.assertEqual(self.op("has-skill.py", self.w.team).code, BAD_CALL)
+        self.assertCode(BAD_CALL, self.op("has-skill.py", self.w.team))
 
 
 class TestAvailable(CopilotCase):
@@ -844,7 +847,7 @@ class TestAvailable(CopilotCase):
         self.assertIn("copilot", done.out)
 
     def test_a_wrong_argument_count_exits_5(self):
-        self.assertEqual(self.op("available.py").code, BAD_CALL)
+        self.assertCode(BAD_CALL, self.op("available.py"))
 
 
 class TestPreflight(CopilotCase):
@@ -856,6 +859,11 @@ class TestPreflight(CopilotCase):
         done = self.op("preflight.py", self.w.team)
         return done, done.out.splitlines()
 
+    def preflight_ok(self):
+        done, lines = self.preflight()
+        self.assertEqual(done.code, 0, done.text)
+        return lines
+
     def test_a_working_copilot_gets_three_ok_lines(self):
         self.write_env(MODEL_REVIEWER="haiku")
         done, lines = self.preflight()
@@ -865,7 +873,7 @@ class TestPreflight(CopilotCase):
 
     def test_the_read_only_turn_and_the_writer_turn_use_their_own_flags(self):
         self.write_env(MODEL_REVIEWER="haiku")
-        self.preflight()
+        self.preflight_ok()
         read_only, writer = (c["argv"] for c in self.calls())
         self.assertEqual(read_only[read_only.index("--model") + 1], "haiku")
         self.assertIn("--deny-tool=write", read_only)
@@ -886,7 +894,7 @@ class TestPreflight(CopilotCase):
             with self.subTest(name):
                 self.write_env(**models)
                 (self.w.ctl / "copilot.log").unlink(missing_ok=True)
-                self.preflight()
+                self.preflight_ok()
                 argvs = [c["argv"] for c in self.calls()]
                 seen = [a[a.index("--model") + 1] if "--model" in a else None for a in argvs]
                 self.assertEqual(seen, want)
@@ -928,15 +936,15 @@ class TestPreflight(CopilotCase):
 
     def test_the_temp_dirs_are_gone_afterward(self):
         self.write_env()
-        self.preflight()
+        self.preflight_ok()
         writer = self.calls()[1]
         self.assertFalse(Path(writer["cwd"]).exists())
         argv = writer["argv"]
         self.assertFalse(Path(argv[argv.index("--add-dir") + 1]).exists())
 
     def test_a_run_dir_without_team_env_prints_usage_and_exits_5(self):
-        self.assertEqual(self.op("preflight.py", self.w.root / "nope").code, BAD_CALL)
-        self.assertEqual(self.op("preflight.py").code, BAD_CALL)
+        self.assertCode(BAD_CALL, self.op("preflight.py", self.w.root / "nope"))
+        self.assertCode(BAD_CALL, self.op("preflight.py"))
 
 
 if __name__ == "__main__":
