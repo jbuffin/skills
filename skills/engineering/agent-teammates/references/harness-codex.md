@@ -89,7 +89,7 @@ To give a teammate its next job:
 2. Run `python3 <teammates>/drivers/codex/status.py <team-dir>` and check that the teammate's session reads `done`. A writer touches its marker before codex exits, so `DONE` can arrive while `status` still says `working`. `send` refuses a running turn, and `retask.py` then fails with "send to … failed with exit 1; nothing recorded". When you see that, wait and run it again.
 3. Run `python3 <teammates>/retask.py <team-dir> <name> <message-file>`.
 
-`retask.py` resumes the session with the file as its prompt, in the same sandbox, and resets the watchdog clock. It returns once the resumed turn is started in the background, without checking that the turn got going. A resume that dies at once (a removed worktree, a flag a newer codex rejects) shows up as `BLOCKED` a couple of polls later; read the teammate's `.err` file then. Don't run `retasked.py` after it. It refuses a closed teammate. A read-only teammate re-tasked this way gets a fresh report and marker from its new turn.
+`retask.py` resumes the session with the file as its prompt, in the same sandbox, and resets the watchdog clock. It returns once the resumed turn is started in the background, without checking that the turn got going. A resume into a removed worktree fails at once: `retask.py` exits 1 and records nothing. A resume that starts and then dies (a flag a newer codex rejects) shows up as `BLOCKED` a couple of polls later; read the teammate's `.err` file then. Don't run `retasked.py` after it. It refuses a closed teammate. A read-only teammate re-tasked this way gets a fresh report and marker from its new turn.
 
 A teammate that is stuck mid-turn can't be nudged; see the `STALL` row in [`SKILL.md`](../SKILL.md#watch). When you paste the teammate contract into a brief, follow [the contract's note](../SKILL.md#the-teammate-contract) for `LIVE_MESSAGING=0`.
 
@@ -111,7 +111,7 @@ Say these plainly to the engineer:
 
 There are no `gh` rules and none for `git push`. Pushes go through `push-branch.sh`.
 
-**Never turn the coordinator's own calls into user-level rules.** `gh`, `push-branch.sh`, `retask.py`, `launch-teammate.py`, `close-teammate.py` and file writes must not become `prefix_rule` lines: every writer teammate inherits user-level rules, and would run those commands outside its sandbox. The coordinator gets them approved for its own session by the engineer, through Codex's own approval. That's unverified from inside a real Codex session. No `<teammates>` script is safe as a user-level prefix rule: each takes a `<team-dir>` argument and sources `<team-dir>/team.env`, and `watch-teammates.py` also writes into it, so a writer could run its own code through such a rule.
+**Never turn the coordinator's own calls into user-level rules.** `gh`, `push-branch.sh`, `retask.py`, `launch-teammate.py`, `close-teammate.py` and file writes must not become `prefix_rule` lines: every writer teammate inherits user-level rules, and would run those commands outside its sandbox. The coordinator gets them approved for its own session by the engineer, through Codex's own approval. That's unverified from inside a real Codex session. No `<teammates>` script is safe as a user-level prefix rule: each takes a `<team-dir>` argument and reads `<team-dir>/team.env`, and `watch-teammates.py` also writes into it, so a writer could run its own code through such a rule.
 
 `python3 <teammates>/drivers/codex/preflight.py <team-dir>` (run for you by commodore's `team-preflight.sh`) reads the `*.rules` files as text. It checks only the two git rules and `core.hooksPath`, and prints:
 
@@ -156,7 +156,7 @@ There's no dashboard and no attaching. To see who is live, run `python3 <teammat
 
 ## Where sessions live
 
-Each session's rollout is `$CODEX_HOME/sessions/YYYY/MM/DD/rollout-<timestamp>-<thread-id>.jsonl`, with `CODEX_HOME` defaulting to `~/.codex`. The driver's own files are in the team directory: `codex-<thread-id>.state` (a JSON file: name, process group, model, effort, working directory), `codex-<name>.<n>.events`, `.err` and, for a read-only role, a private `.out` that `turn.py` renames into `reports/`. `close-teammate.py` stops the turn and keeps all of them, so a closed session's rollout stays readable.
+Each session's rollout is `$CODEX_HOME/sessions/YYYY/MM/DD/rollout-<timestamp>-<thread-id>.jsonl`, with `CODEX_HOME` defaulting to `~/.codex`. The driver's own files are in the team directory: `codex-<thread-id>.state` (a JSON file: name, process group, model, effort, working directory), `codex-<thread-id>.msg` (the last message `send` was given), `codex-<name>.<n>.events`, `.err` and, for a read-only role, a private `.out` that `turn.py` renames into `reports/`. `close-teammate.py` stops the turn and keeps all of them, so a closed session's rollout stays readable.
 
 ## Inside an Admiral ship
 
