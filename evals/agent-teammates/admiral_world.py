@@ -216,7 +216,6 @@ time.sleep = sleep
 """
 
 
-PORT_COPILOT = "#276 ports the Copilot driver to Python"
 PORT_COMMODORE = "#278 ports commodore's scripts to Python"
 
 

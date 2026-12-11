@@ -12,7 +12,6 @@ from admiral_world import (
     SHIP,
     WorldCase,
     boat,
-    needs_zsh,
     rfc3339,
     split_launch,
 )
