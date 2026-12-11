@@ -3,14 +3,22 @@
 Runs <command> with a stored secret in <ENV_VAR>. The value is never printed; the command must not echo it either.
 """
 
+import importlib.util
 import os
 import signal
-import subprocess
 import sys
 from pathlib import Path
 
 BACKEND = Path(__file__).resolve().with_name("secret-backend.py")
 MIN_ARGS = 3
+
+
+def load_backend():
+    spec = importlib.util.spec_from_file_location("secret_backend", BACKEND)
+    module = importlib.util.module_from_spec(spec)
+    sys.dont_write_bytecode = True
+    spec.loader.exec_module(module)
+    return module
 
 
 def main() -> int:
@@ -21,27 +29,19 @@ def main() -> int:
         print(__doc__, end="", file=sys.stderr)
         return 5
     service, var, *command = args
-    if subprocess.run([sys.executable, str(BACKEND)], stdout=subprocess.DEVNULL, check=False).returncode:
-        return 4
+    backend = load_backend()
     try:
-        read = subprocess.run(
-            ["security", "find-generic-password", "-s", service, "-w"],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            check=False,
-        )
-    except OSError:
-        read = None
-    if read is None or read.returncode:
-        print(f"no Keychain item for service {service}", file=sys.stderr)
-        return 3
+        value = backend.item_read(backend.choose(), service)
+    except backend.SecretError as error:
+        print(error.message, file=sys.stderr)
+        return error.code
     if os.name != "posix":
         print("secret-run.py can't run a command on this platform", file=sys.stderr)
         return 1
     # Python ignores SIGPIPE and exec would pass that on to the command.
     signal.signal(signal.SIGPIPE, signal.SIG_DFL)
     # fsdecode round-trips any bytes, so a value that isn't text can't end up in a decoding error.
-    env = {**os.environ, var: os.fsdecode(read.stdout.rstrip(b"\n"))}
+    env = {**os.environ, var: os.fsdecode(value)}
     try:
         os.execvpe(command[0], command, env)
     except OSError as error:
