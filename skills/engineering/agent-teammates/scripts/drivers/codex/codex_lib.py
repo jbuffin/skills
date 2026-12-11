@@ -180,8 +180,12 @@ def rollout_of(session):
     pattern = os.path.join(
         glob.escape(session.cxhome), "sessions", "*", "*", "*", f"rollout-*-{glob.escape(session.thread)}.jsonl"
     )
-    found = [p for p in glob.glob(pattern) if os.path.isfile(p)]
-    return min(found, key=os.path.getmtime) if found else ""
+    found = []
+    for path in glob.glob(pattern):
+        mtime = mtime_of(path)
+        if mtime is not None and os.path.isfile(path):
+            found.append((mtime, path))
+    return min(found, key=lambda pair: pair[0])[1] if found else ""
 
 
 def live_named(team, name):
@@ -204,11 +208,10 @@ def turn_command(session, team, args):
 def start_turn(session, team, argv, stdin_path):
     """Starts argv in its own session and process group in the session's workdir; returns the Popen, or None."""
     try:
-        with (
-            open(stdin_path, "rb") as stdin,
-            open(session.events, "ab") as events,
-            open(session.errlog, "ab") as errlog,
-        ):
+        with contextlib.ExitStack() as files:
+            stdin = files.enter_context(open(stdin_path, "rb"))
+            events = files.enter_context(open(session.events, "ab"))
+            errlog = files.enter_context(open(session.errlog, "ab"))
             return subprocess.Popen(
                 argv,
                 cwd=session.workdir,
