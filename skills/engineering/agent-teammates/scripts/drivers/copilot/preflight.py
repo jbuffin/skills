@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+"""usage: preflight.py <run-dir>   (see ../CONTRACT.md)"""
+
+import contextlib
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import uuid
+from pathlib import Path
+
+from copilot_lib import SCRIPTS, Team, copilot_env, exit_code, extra_dirs, flags, setting
+
+ARGS = 2
+TURN_SECONDS = 120
+
+
+def turn(team, argv, cwd, files):
+    """One headless turn: "ok", "timeout" or its exit code; its own process group, so a timeout kills the children."""
+    out, err = files
+    with open(out, "wb") as stdout, open(err, "wb") as stderr:
+        try:
+            proc = subprocess.Popen(
+                ["copilot", *argv],
+                cwd=cwd,
+                env=copilot_env(team),
+                stdin=subprocess.DEVNULL,
+                stdout=stdout,
+                stderr=stderr,
+                start_new_session=True,
+            )
+        except OSError as problem:
+            stderr.write(f"{problem}\n".encode())
+            return 127
+        deadline = time.monotonic() + TURN_SECONDS
+        while proc.poll() is None and time.monotonic() < deadline:
+            time.sleep(0.05)
+        if proc.poll() is None:
+            with contextlib.suppress(OSError):
+                os.killpg(proc.pid, signal.SIGKILL)
+            proc.wait()
+            return "timeout"
+    return exit_code(proc.returncode) or "ok"
+
+
+class Preflight:
+    def __init__(self, run_dir):
+        self.run_dir = run_dir
+        self.team = Team(run_dir, prepare=False)
+        self.failed = False
+
+    def line(self, kind, text):
+        self.failed = self.failed or kind == "FAIL"
+        print(f"{kind.ljust(5)} {text}")
+
+    def verdict(self, what, result, err):
+        """Says why a turn didn't end ok; True when it did."""
+        if result == "timeout":
+            self.line("FAIL", f"copilot {what} turn didn't finish within {TURN_SECONDS} s")
+        elif result != "ok":
+            first = Path(err).read_text(encoding="utf-8", errors="replace").split("\n")[0]
+            self.line("FAIL", f"copilot {what} turn exited {result}: {first}")
+        return result == "ok"
+
+    def read_only_turn(self, model, files):
+        """Too many MCP tool definitions overflow the context, and `copilot -p` then exits 0 with no output."""
+        argv = [*flags("1", str(uuid.uuid4()), model), "-p", "Reply with the single word OK."]
+        if not self.verdict("headless", turn(self.team, argv, ".", files), files[1]):
+            return
+        if os.path.getsize(files[0]):
+            self.line("OK", "copilot headless turn returned output")
+        else:
+            self.line(
+                "FAIL",
+                "copilot headless turn printed nothing: the tool definitions probably overflow the context;"
+                " trim your MCP servers",
+            )
+
+    def writer_turn(self, model, files):
+        # Copilot refuses a command touching a path outside the cwd and the added dirs, even with --allow-all-tools
+        with tempfile.TemporaryDirectory() as work, tempfile.TemporaryDirectory() as tmp:
+            subprocess.run(
+                ["git", "-C", work, "init", "-q"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False
+            )
+            os.makedirs(os.path.join(tmp, "prompts"))
+            Path(tmp, "prompts", "pf.proof").write_text("clean true\n", encoding="utf-8")
+            dirs = [tmp, *extra_dirs(os.path.join(self.run_dir, "team.env"))]
+            argv = flags("0", str(uuid.uuid4()), model, "", dirs)
+            command = f"python3 {SCRIPTS}/evidence.py {tmp} pf clean"
+            prompt = f"Run exactly this command and then reply with the single word DONE: {command}"
+            if not self.verdict("writer", turn(self.team, [*argv, "-p", prompt], work, files), files[1]):
+                return
+            try:
+                last = Path(tmp, "reports", "pf-evidence", "clean.log").read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                last = ""
+            if last.rstrip("\n").split("\n")[-1] == "exit: 0":
+                self.line("OK", "copilot writer turn ran evidence.py from the scripts dir")
+            else:
+                self.line(
+                    "FAIL",
+                    "copilot writer turn didn't run evidence.py: Copilot's path guard probably refused the script;"
+                    " a dir is missing from --add-dir",
+                )
+
+    def run(self):
+        if not shutil.which("copilot"):
+            self.line("FAIL", "copilot not on PATH")
+            return 1
+        self.line("OK", "copilot found")
+        reviewer, implementer, model = (setting(self.team, k) for k in ("MODEL_REVIEWER", "MODEL_IMPLEMENTER", "MODEL"))
+        chosen = reviewer or implementer or model or "-"
+        with tempfile.TemporaryDirectory() as scratch:
+            files = (os.path.join(scratch, "out"), os.path.join(scratch, "err"))
+            self.read_only_turn(chosen, files)
+            if not self.failed:
+                self.writer_turn(implementer or chosen, files)
+        return 1 if self.failed else 0
+
+
+def main():
+    if len(sys.argv) != ARGS or not os.path.isfile(os.path.join(sys.argv[1], "team.env")):
+        print(__doc__)
+        return 5
+    return Preflight(sys.argv[1]).run()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

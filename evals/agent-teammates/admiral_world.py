@@ -20,6 +20,7 @@ REPO = HERE.parents[1]
 SCRIPTS = REPO / "skills" / "engineering" / "agent-teammates" / "scripts"
 ADMIRAL_DRIVER = SCRIPTS / "drivers" / "admiral"
 CLAUDE_DRIVER = SCRIPTS / "drivers" / "claude"
+COPILOT_DRIVER = SCRIPTS / "drivers" / "copilot"
 
 SHIP = "heather-hull"
 
@@ -215,7 +216,6 @@ time.sleep = sleep
 """
 
 
-PORT_COPILOT = "#276 ports the Copilot driver to Python"
 PORT_COMMODORE = "#278 ports commodore's scripts to Python"
 
 
@@ -410,12 +410,28 @@ class World:
             time.sleep(0.05)
         return False
 
+    def open_turns(self):
+        """Copilot supervisors still running: each may yet write its .rc into the team dir."""
+        return [p for p in self.team.glob("copilot-*") if self.supervisor_alive(p)]
+
+    @staticmethod
+    def supervisor_alive(state):
+        keys = dict(line.partition("=")[::2] for line in state.read_text(errors="replace").splitlines())
+        pid, pgid = keys.get("pid", ""), keys.get("pgid", "")
+        if not (pid.isdigit() and pgid.isdigit() and int(pid) > 1):
+            return False
+        try:
+            os.kill(int(pid), 0)
+            return os.getpgid(int(pid)) == int(pgid)
+        except (OSError, OverflowError):
+            return False
+
     def reap_fakes(self, timeout=10):
         """Wait for every fake codex and copilot still running in the background, then kill the stragglers."""
         path = self.ctl / "fake.pids"
         pids = {int(p) for p in path.read_text().split()} if path.exists() else set()
         end = time.time() + timeout
-        while pids and time.time() < end:
+        while (pids or self.open_turns()) and time.time() < end:
             pids = {p for p in pids if alive(p)}
             time.sleep(0.05)
         for p in pids:

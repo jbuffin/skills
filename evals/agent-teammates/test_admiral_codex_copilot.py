@@ -9,11 +9,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from admiral_world import (
     ADMIRAL_DRIVER,
-    PORT_COPILOT,
     SCRIPTS,
     WorldCase,
     boat,
-    needs_zsh,
     rfc3339,
     split_launch,
 )
@@ -397,7 +395,6 @@ class TestCodexReadOnlyDelegation(ReadOnlyDelegation, WorldCase):
         self.assertEqual(self.w.crew_calls("close"), [])
 
 
-@needs_zsh(PORT_COPILOT)
 class TestCopilotReadOnlyDelegation(ReadOnlyDelegation, WorldCase):
     harness = "copilot"
 

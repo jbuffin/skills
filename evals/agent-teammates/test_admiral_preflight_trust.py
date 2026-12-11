@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from admiral_world import ADMIRAL_DRIVER, PORT_COPILOT, SHIP, WorldCase, needs_zsh
+from admiral_world import ADMIRAL_DRIVER, SHIP, WorldCase
 
 OK = 0
 
@@ -217,7 +217,6 @@ class TestCodexTrustWarns(PreflightCase):
         self.assertRegex(done.out, r"(?m)^FAIL .*codex")
 
 
-@needs_zsh(PORT_COPILOT)
 class TestCopilotTrustWarns(PreflightCase):
     harness = "copilot"
     HEADER = "// User settings belong in settings.json.\n// This file is managed automatically.\n"

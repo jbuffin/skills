@@ -80,7 +80,7 @@ Exits 0 when the harness can load the skill `<name>` (a bare name, no prefix) fo
 
 `list-skills <team-dir>` (optional)
 
-Prints one `<name><TAB><file>` line for each skill the harness can load for the run's repo, sorted by name, each name once. The names are the ones `has-skill` accepts, by bare name, so build both from one search (the Claude driver's `claude_lib.py`, the Codex driver's `codex_lib.py`, the Copilot driver's `skills.zsh`). `<file>` is the skill's `SKILL.md`, or another file with a `description:` line such as a Copilot agent's `.agent.yaml`, and `-` when no file describes it, as for a skill built into the Claude Code CLI. It reads `team.env` and writes nothing. `setup-commodore` lists candidate role skills with it.
+Prints one `<name><TAB><file>` line for each skill the harness can load for the run's repo, sorted by name, each name once. The names are the ones `has-skill` accepts, by bare name, so build both from one search (the Claude driver's `claude_lib.py`, the Codex driver's `codex_lib.py`, the Copilot driver's `copilot_lib.py`). `<file>` is the skill's `SKILL.md`, or another file with a `description:` line such as a Copilot agent's `.agent.yaml`, and `-` when no file describes it, as for a skill built into the Claude Code CLI. It reads `team.env` and writes nothing. `setup-commodore` lists candidate role skills with it.
 
 ### available
 

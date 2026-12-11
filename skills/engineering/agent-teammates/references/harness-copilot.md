@@ -17,11 +17,11 @@ A teammate is a background `copilot -p` run in its own process group, with a fix
 
 1. Create the run from inside Copilot CLI: `<team>/team-init.sh <run-name> <repo>`. Detection sees `COPILOT_CLI=1` and writes the settings in [Settings in `team.env`](#settings-in-teamenv). A shell that also sets `CLAUDECODE=1` (Copilot passes its parent's environment through) makes detection print both harnesses, and `team-init.sh` stops with "more than one harness detected". Start Copilot from a shell with `CLAUDECODE` unset.
 2. Change a model only when the engineer names one `copilot --model` accepts.
-3. Run `<teammates>/drivers/copilot/preflight <team-dir>`. It runs two headless turns and fails when `copilot` isn't on `PATH` or either turn fails:
+3. Run `python3 <teammates>/drivers/copilot/preflight.py <team-dir>`. It runs two headless turns and fails when `copilot` isn't on `PATH` or either turn fails:
    - a read-only turn on `MODEL_REVIEWER` (else `MODEL_IMPLEMENTER`, else `MODEL`), which fails when it exits non-zero or prints nothing;
    - a writer turn on `MODEL_IMPLEMENTER` (else the read-only turn's model), with the writer permission flags and the run's script directories, which fails when it can't run `evidence.py` in a throwaway git dir. The `FAIL` line names Copilot's path guard and `--add-dir`. This turn runs only when the read-only one passed. It uses no `EFFORT_<ROLE>`, so a bad effort still passes here.
 
-   A bad model name fails with copilot's own message. The preflight doesn't check `jq`, which `teammate-tail.py` needs. Allow up to 240 s for the two turns.
+   A bad model name fails with copilot's own message. Allow up to 240 s for the two turns.
 4. Copilot uses the engineer's existing sign-in. Have them sign in before the run.
 
 ## Settings in `team.env`
@@ -102,7 +102,7 @@ python3 <teammates>/watch-teammates.py --until-event <max-min> <team-dir>
 
 It polls once a minute and exits 0 right after the poll that printed an event, or prints `WATCH timeout <max-min>` after `<max-min>` polls with none. Pass an explicit long timeout on the call itself, and pick `<max-min>` (in minutes) comfortably under it, so the call isn't cut off. The Copilot shell tool's default timeout is unverified. Rerun it after each exit. Seen markers persist in `<team-dir>/.watch-seen` and the `BLOCKED` counts in `<team-dir>/.watch-state`, so a rerun repeats no `DONE` and doesn't reset the two-in-a-row rule. The events are the ones in `SKILL.md`. `DONE` can arrive before `status` reads `done`, so check `status` before you re-task.
 
-Each poll reads `<teammates>/drivers/copilot/status <team-dir>`, which prints one line per session: `<session-id> - <state> <last-activity>`.
+Each poll reads `python3 <teammates>/drivers/copilot/status.py <team-dir>`, which prints one line per session: `<session-id> - <state> <last-activity>`.
 
 | State | Meaning |
 | --- | --- |
@@ -114,7 +114,7 @@ Liveness comes from the pid and process group in the state file, not from Copilo
 
 ## What the engineer sees
 
-There's no dashboard and no attaching. To see who is live, run `<teammates>/drivers/copilot/status <team-dir>`. To see what a teammate is doing, run `python3 <teammates>/teammate-tail.py <team-dir> <name> [n]`, which prints its transcript path and its last `TOOL` and `SAID` lines from `events.jsonl`. The text is the teammate's own, unescaped.
+There's no dashboard and no attaching. To see who is live, run `python3 <teammates>/drivers/copilot/status.py <team-dir>`. To see what a teammate is doing, run `python3 <teammates>/teammate-tail.py <team-dir> <name> [n]`, which prints its transcript path and its last `TOOL` and `SAID` lines from `events.jsonl`. The text is the teammate's own, unescaped.
 
 ## Where sessions live
 
@@ -127,7 +127,7 @@ With `ADMIRAL_SHIP` set (caller's environment or `team.env`), the admiral driver
 - **Writers are crew boats.** A teammate launched without `--read-only` is a live interactive Copilot in a tmux window of the ship (`admiral crew launch --harness copilot`), and `retask.py` re-tasks it by typing into it (`admiral crew send`). The `LIVE_MESSAGING=1` lines of the teammate contract apply to it. Admiral appends the prompt as `--interactive=<prompt>`. The launch passes the writer flags that `copilot --help` lists for the interactive command, as `--arg` values: `--no-ask-user`, `--allow-all-tools`, `--reasoning-effort` when the role has an effort, one `--add-dir` each for the team directory, the scripts directory and `PREFLIGHT_SCRIPTS`/`TEAM_SCRIPTS` when set, `--available-tools bash view edit create glob grep`, the five `--deny-tool` values from "Permissions per role", and `--model <model>` last. There is no `-p`, `-s`, `--session-id`, `--resume` or `--trust-folder`.
 - **`--read-only` teammates stay headless.** The admiral driver hands them to `drivers/copilot` (`copilot -p`) and records their id in `<team-dir>/admiral-delegated`. A read-only teammate run as a boat can't write its report without a permission prompt, and headless keeps today's read-only guarantee. They report as in "How a read-only teammate reports", and `retask.py`, `close-teammate.py`, `watch-teammates.py` and `teammate-tail.py` reach them by that id. **Known limit:** if `admiral crew list` fails when you close a read-only teammate, `close-teammate.py` can't tell it from a planted id, so it stops nothing (`stop` prints "can't list crew boats; nothing stopped", and `close-teammate.py` then says "was not running"). The headless turn ends on its own; check `status` once Admiral answers.
 - **Autopilot.** Under `ADMIRAL_AUTOPILOT=1` Admiral refuses Copilot boats, so every teammate stays headless, writers included, and everything on this page applies.
-- **Settle folder trust once per dock, before the run.** Copilot's interactive folder trust comes from `trustedFolders` in `$COPILOT_HOME/config.json` (default `~/.copilot/config.json`; see `copilot help config`). Run the dock's `copilot` in the repository and trust the folder. A boat at the trust prompt never fires a hook, so the launch closes it and exits 5 after `LAUNCH_WAIT` seconds (default 90). Run `python3 <teammates>/drivers/admiral/preflight.py <team-dir>` once before launching: it WARNs when no `trustedFolders` entry is the repository root or an ancestor. Commodore's `team-preflight.sh` runs `drivers/copilot/preflight` and not this one.
+- **Settle folder trust once per dock, before the run.** Copilot's interactive folder trust comes from `trustedFolders` in `$COPILOT_HOME/config.json` (default `~/.copilot/config.json`; see `copilot help config`). Run the dock's `copilot` in the repository and trust the folder. A boat at the trust prompt never fires a hook, so the launch closes it and exits 5 after `LAUNCH_WAIT` seconds (default 90). Run `python3 <teammates>/drivers/admiral/preflight.py <team-dir>` once before launching: it WARNs when no `trustedFolders` entry is the repository root or an ancestor. Commodore's `team-preflight.sh` runs `drivers/copilot/preflight.py` and not this one.
 - **Hooks are unconfirmed.** Admiral loads Copilot's hooks from `--plugin-dir`, and its own source says that is unconfirmed against a real Copilot (`bundle.go:106-107`). If they don't load, no boat ever fires a hook and every Copilot writer launch exits 5 after `LAUNCH_WAIT`. Report that rather than retrying.
 - **Unallowed URLs.** `-p` denied a URL that wasn't allowed. A crew boat prompts instead and shows as `needs_you`, which the watchdog reports as BLOCKED. This driver adds no URL allows; board the boat with `admiral attach <ship> <crew>` and answer, or re-task it around the URL.
 - **A missing dock** fails the launch with Admiral's exit 1 and its message (`fleet <f> has no copilot dock`). Report it.
