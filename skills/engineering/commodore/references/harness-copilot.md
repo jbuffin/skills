@@ -30,7 +30,7 @@ There is no advisor on Copilot. The preflight prints `ADVISOR n/a (copilot)`, an
 
 ## Who is live
 
-Run `<teammates>/drivers/copilot/status <run>` when you resume and before any push, stack submit or close. agent-teammates' reference says how to read its lines. There's no dashboard. `python3 <teammates>/teammate-tail.py <run> <name>` shows what one teammate is doing.
+Run `python3 <teammates>/drivers/copilot/status.py <run>` when you resume and before any push, stack submit or close. agent-teammates' reference says how to read its lines. There's no dashboard. `python3 <teammates>/teammate-tail.py <run> <name>` shows what one teammate is doing.
 
 ## Fix rounds
 
