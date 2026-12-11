@@ -56,7 +56,7 @@ def find_skills_dir():
 def target_dir(target, repo):
     if target == "user":
         return os.path.join(
-            os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.environ["HOME"], ".config"), "commodore", "crew"
+            os.environ.get("XDG_CONFIG_HOME") or os.path.join(os.path.expanduser("~"), ".config"), "commodore", "crew"
         )
     if target == "repo":
         if not repo:
@@ -99,7 +99,7 @@ def init(args, sk):
         bad_call()
     repo = git_top()
     d = target_dir(args[0], repo)
-    harness = args[1] if len(args) == 2 else detect_harness(sk)  # noqa: PLR2004
+    harness = (args[1] if len(args) == 2 else "") or detect_harness(sk)  # noqa: PLR2004
     if not re.fullmatch(r"[a-z0-9-]+", harness):
         said = harness.replace("\n", ", ")
         raise Exit(
@@ -110,18 +110,18 @@ def init(args, sk):
     if "'" in repo or "\n" in repo:
         raise Exit(USAGE, f"the repo path has a quote or a line break in it: {repo}")
     try:
-        run = tempfile.mkdtemp(prefix="setup-commodore.", dir=os.environ.get("TMPDIR") or "/tmp")
+        run = tempfile.mkdtemp(prefix="setup-commodore.")
         with open(os.path.join(run, "team.env"), "w") as f:
             f.write(f"HARNESS='{harness}'\nREPO='{repo}'\nTARGET='{args[0]}'\n")
         os.mkdir(os.path.join(run, "draft"))
-    except OSError:
-        raise Exit(FAILED) from None
+    except OSError as e:
+        raise Exit(FAILED, str(e)) from None
     for role in ROLES:
         f = os.path.join(d, f"{role}.md")
         if os.path.islink(f):
             print(f"WARN  {f} is a symlink; not copied", file=sys.stderr)
         elif os.path.isfile(f):
-            if not os.path.realpath(f).startswith(os.path.realpath(d) + "/"):
+            if not os.path.realpath(f).startswith(os.path.realpath(d) + os.sep):
                 print(f"WARN  {f} resolves outside {d}; not copied", file=sys.stderr)
             else:
                 shutil.copy(f, os.path.join(run, "draft", f"{role}.md"))
@@ -203,10 +203,10 @@ def run_crew(sk, *args, **kw):
 
 def outranking(sk, repo):
     """Resolved members of the repo crew as (role, name), or none when resolve fails."""
-    done = run_crew(sk, "resolve", "--layer", f"repo={repo}/.commodore/crew", capture_output=True, text=True)
+    done = run_crew(sk, "resolve", "--layer", f"repo={repo}/.commodore/crew", stdout=subprocess.PIPE, text=True)
     try:
         members = json.loads(done.stdout)["members"]
-        return [(m["role"], m["name"]) for m in members if isinstance(m.get("name"), str)]
+        return [(m.get("role"), m["name"]) for m in members if isinstance(m.get("name"), str)]
     except (ValueError, KeyError, TypeError, AttributeError):
         return []
 
@@ -288,8 +288,8 @@ def save(args, _sk):
             if os.path.isfile(member) and f"{r}.md" not in names:
                 os.unlink(member)
                 print(f"REMOVED {member}")
-    except OSError:
-        raise Exit(FAILED) from None
+    except OSError as e:
+        raise Exit(FAILED, str(e)) from None
     return 0
 
 

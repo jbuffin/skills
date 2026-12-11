@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 Write Commodore crew members with the engineer, one role at a time. Each member is a Markdown file named after its role, so it replaces the built-in one. Its `skills` list is the installed skills in run order, and its body is the instructions for combining them. The file format is in commodore's [`references/crew-members.md`](../commodore/references/crew-members.md); follow it rather than restating it here.
 
-Run every script by its absolute path: this skill's base directory (shown when the skill loads) plus the relative path below. `<skill>` below stands for the base directory. Run each as `python3 <skill>/scripts/<name>.py <args>`; on Windows, run `python` in place of `python3`.
+Run every script by its absolute path: this skill's base directory (shown when the skill loads) plus the relative path below. `<skill>` below stands for the base directory. Run each as `python3 <skill>/scripts/<name>.py <args>`. On Windows, run `python` in place of `python3`.
 
 `crew-draft.py` does every file and harness lookup. Run it from the repo. `<run>` below is the scratch directory its `init` prints, and the draft is the directory `<run>/draft/`.
 
