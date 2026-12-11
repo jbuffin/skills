@@ -1,20 +1,18 @@
-"""What crew's context.sh prints and exits with for a repo, a fence, a ship and an autopilot setting."""
+"""What crew's context.py prints and exits with for a repo, a fence, a ship and an autopilot setting."""
 
 import os
-import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-SCRIPT = REPO / "skills" / "engineering" / "crew" / "scripts" / "context.sh"
+SCRIPT = REPO / "skills" / "engineering" / "crew" / "scripts" / "context.py"
 KEYS = ["fenced", "teammate", "ship", "autopilot", "top"]
 OK, USAGE = 0, 5
-PORT = "#279 ports crew and setup-commodore to Python"
 
 
-@unittest.skipIf(shutil.which("zsh") is None, f"needs zsh until {PORT}")
 class ContextCase(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory()
@@ -42,7 +40,7 @@ class ContextCase(unittest.TestCase):
             extra["ADMIRAL_SHIP"] = ship
         self.assertTrue(SCRIPT.is_file(), f"missing {SCRIPT}")
         return subprocess.run(
-            [str(SCRIPT), *args],
+            [sys.executable, str(SCRIPT), *args],
             cwd=cwd or self.repo,
             env=self.env(**extra),
             capture_output=True,

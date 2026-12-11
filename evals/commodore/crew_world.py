@@ -34,7 +34,6 @@ grep -qxF -- "$2" "$1/installed.txt" 2>/dev/null
 
 
 PORT_COMMODORE = "#278 ports commodore's scripts to Python"
-PORT_SETUP = "#279 ports crew and setup-commodore to Python"
 
 
 def needs_zsh(port):
