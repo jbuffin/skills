@@ -313,7 +313,8 @@ class WatchCiCase(unittest.TestCase):
         stub = self.tmp / "stub"
         stub.mkdir()
         (stub / "world.json").write_text(json.dumps(world))
-        env = {k: v for k, v in self.git_env.items() if k not in ("REPO", "CI_WORKFLOW", "WORKTREE", "WATCH_CI_CEILING")}
+        inherited = ("REPO", "CI_WORKFLOW", "WORKTREE", "WATCH_CI_CEILING")
+        env = {k: v for k, v in self.git_env.items() if k not in inherited}
         env.update(
             PATH=f"{self.bin}{os.pathsep}{env['PATH']}",
             ZDOTDIR=str(self.tmp),
