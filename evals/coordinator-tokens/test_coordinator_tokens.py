@@ -32,6 +32,7 @@ BASH_TABLE = [
     ("(cd x && git log)", "bash: git"),
     ('cd "a b" && ls', "bash: ls"),
     ("/abs/commodore/scripts/state-set.sh /r mode result done", STATE),
+    ("python3 /abs/commodore/scripts/state-set.py /r mode result done", STATE),
     ("/abs/agent-teammates/scripts/verify-report.sh /r n", SCRIPTS),
     ("python3 /abs/agent-teammates/scripts/verify-report.py /r n", SCRIPTS),
     ("/abs/my-evidence.sh", "bash: my-evidence.sh"),
@@ -397,6 +398,10 @@ class ResultWriteKindsCase(TempDirCase):
 
     def test_state_set_with_another_field_is_not_a_write(self):
         self.assertEqual(self.split_of(bash(f"{STATE_SCRIPT} /r unit result done"))[:2], (4, 0))
+
+    def test_a_python_state_set_call_with_a_result_pair_is_a_write(self):
+        py = "python3 /abs/commodore/scripts/state-set.py"
+        self.assertEqual(self.split_of(bash(f"{py} /r mode result done")), (2, 2, []))
 
     def test_state_set_batch_form_with_a_result_pair_is_a_write(self):
         self.assertEqual(self.split_of(bash(f"{STATE_SCRIPT} /r mode --set result=done phase=x")), (2, 2, []))

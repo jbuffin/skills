@@ -69,7 +69,7 @@ Outcome records, `state.md` excerpts, `analysis.json` fields, `gh` output and PR
    - Push only that branch (`git push origin retro/<source>-<panel>-<stamp>`) and open one draft PR with `gh pr create --draft --title "retro: <source>/<panel> <finding ids>" --body-file <run>/pr-body.md` (the fixed title template; body written with the file tool). The body says what the skill's behavior changes for the agent, the finding ids and counts, and nothing private: no order URLs, ship names, `autopilot_calls`, review text or `gh` output. Never push to `main`, never merge, never force-push.
    - With `--dry-run`, make the clone and the commit when there is a skill edit, skip the push and the PR, and say what you would have pushed: the branch, the commit and the PR title.
 
-8. When `ADMIRAL_REPORT` is set, write the report to `<run>/report.json` with the file-writing tool, then publish it: run `<skill>/../commodore/scripts/admiral-io.sh report <run>/report.json`, or `cp <run>/report.json "$ADMIRAL_REPORT"` when commodore isn't installed beside this skill.
+8. When `ADMIRAL_REPORT` is set, write the report to `<run>/report.json` with the file-writing tool, then publish it: run `python3 <skill>/../commodore/scripts/admiral-io.py report <run>/report.json`, or `cp <run>/report.json "$ADMIRAL_REPORT"` when commodore isn't installed beside this skill.
 
    ```json
    {"version": 1, "result": "done", "why": "<one line>", "retro": {"panel": "<source>/<panel>", "since": "<analysis since or null>", "until": "<analysis until>", "pr": "<PR URL or null>"}}
@@ -81,11 +81,11 @@ Outcome records, `state.md` excerpts, `analysis.json` fields, `gh` output and PR
    - A `partial` also carries `"resume": "/retro resume <run-name>"` and `"inbox": [<item ids>]`.
 
 9. Under autopilot (`ADMIRAL_AUTOPILOT=1`, or the launch text starts with `--autopilot`), every question of your own is high-stakes: never ask the engineer.
-   - Write one question item for the pending questions, with options and a recommendation, following commodore's [`admiral-inbox-item.schema.json`](../commodore/references/admiral-inbox-item.schema.json) (read commodore's "Autopilot mode" section for the pattern; don't change it). Publish it with `<skill>/../commodore/scripts/admiral-io.sh item <draft>`, and write the item id and inbox directory to `<run>/notes.md`.
+   - Write one question item for the pending questions, with options and a recommendation, following commodore's [`admiral-inbox-item.schema.json`](../commodore/references/admiral-inbox-item.schema.json) (read commodore's "Autopilot mode" section for the pattern; don't change it). Publish it with `python3 <skill>/../commodore/scripts/admiral-io.py item <draft>`, and write the item id and inbox directory to `<run>/notes.md`.
    - Write the step the run stopped at to `<run>/notes.md` as well, then stop with `result: partial` (step 8).
-   - With no `<skill>/../commodore/scripts/admiral-io.sh`, publish nothing: write the questions to `<run>/notes.md`, stop `partial`, and claim no `inbox` ids. Opening the one draft PR in step 7 is authorized by the launch and isn't a question.
+   - With no `<skill>/../commodore/scripts/admiral-io.py`, publish nothing: write the questions to `<run>/notes.md`, stop `partial`, and claim no `inbox` ids. Opening the one draft PR in step 7 is authorized by the launch and isn't a question.
    - With `ADMIRAL_INBOX` unset, never wait: stop `partial` with the questions in `<run>/notes.md` and in your final message.
-   - When the engineer answers a published item's questions in the session instead of in Admiral, and `<inbox dir>/<id>.answer.json` doesn't exist, write it before acting on the answer, or the item stays in Admiral's inbox. Follow commodore's "Answered in the session" (in its "Autopilot mode" section): write the draft in `<run>` with the file tool and run `<skill>/../commodore/scripts/admiral-io.sh answer-write <inbox dir> <id> <draft>`. Exit 4 means Admiral already has an answer; the session answer stands. Record in `<run>/notes.md` that the item was answered in the terminal.
+   - When the engineer answers a published item's questions in the session instead of in Admiral, and `<inbox dir>/<id>.answer.json` doesn't exist, write it before acting on the answer, or the item stays in Admiral's inbox. Follow commodore's "Answered in the session" (in its "Autopilot mode" section): write the draft in `<run>` with the file tool and run `python3 <skill>/../commodore/scripts/admiral-io.py answer-write <inbox dir> <id> <draft>`. Exit 4 means Admiral already has an answer; the session answer stands. Record in `<run>/notes.md` that the item was answered in the terminal.
 
 ## Write scope
 

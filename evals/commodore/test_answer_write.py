@@ -1,16 +1,15 @@
-"""Tests for `admiral-io.sh answer-write`: the answer file Commodore writes for a question item."""
+"""Tests for `admiral-io.py answer-write`: the answer file Commodore writes for a question item."""
 
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from crew_world import PORT_COMMODORE, needs_zsh
-
 REPO = Path(__file__).resolve().parents[2]
-SCRIPT = REPO / "skills" / "engineering" / "commodore" / "scripts" / "admiral-io.sh"
+SCRIPT = REPO / "skills" / "engineering" / "commodore" / "scripts" / "admiral-io.py"
 
 OK = 0
 INVALID = 2
@@ -56,7 +55,6 @@ def answer(**changes):
     return value
 
 
-@needs_zsh(PORT_COMMODORE)
 class AnswerWrite(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -71,7 +69,7 @@ class AnswerWrite(unittest.TestCase):
         path.write_text(draft if isinstance(draft, str) else json.dumps(draft))
         env = {k: v for k, v in os.environ.items() if not k.startswith("ADMIRAL_")}
         proc = subprocess.run(
-            [str(SCRIPT), "answer-write", str(self.inbox), item_id, str(path)],
+            [sys.executable, str(SCRIPT), "answer-write", str(self.inbox), item_id, str(path)],
             env=env,
             capture_output=True,
             text=True,

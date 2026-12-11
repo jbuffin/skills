@@ -43,6 +43,7 @@ MIN_TRANSCRIPT_BYTES = 200_000
 MIN_SHARE_SHOWN = 0.002
 ACTIVE_GAP_CAP = 600  # seconds; a longer gap between API calls is idle time
 STATE_SET = "state-set.sh"
+STATE_SET_NAMES = ("state-set.sh", "state-set.py")  # old transcripts still say .sh
 WRAPPERS = ("time", "env", "command", "sudo", "python3", "python")
 SUDO_VALUE_FLAGS = ("-u", "-g")
 COMMAND_NAME = re.compile(r"[A-Za-z0-9._+-]{1,40}")  # anything else is shown as `bash: ?`
@@ -286,7 +287,7 @@ def describe_tool_call(name, inp):
     """Return the tool call's category and whether it writes the run's `result:` line."""
     if name == "Bash":
         cmd, args = parse_bash(inp.get("command", ""))
-        if cmd == STATE_SET:
+        if cmd in STATE_SET_NAMES:
             return STATE_SET, writes_result_via_state_set(args)
         plain = not cmd or COMMAND_NAME.fullmatch(cmd)
         return (CAT_SCRIPTS if SCRIPTS.fullmatch(cmd) else "bash: " + (cmd if plain else "?")), False

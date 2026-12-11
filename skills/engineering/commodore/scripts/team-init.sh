@@ -157,7 +157,7 @@ if [[ ! -f $RUN/team.env ]]; then
 RUN=$RUN
 HARNESS=$HARNESS
 # The repository (any checkout of it). Nobody works here: every unit gets its own worktree
-# (scripts/unit-worktree.sh), and teammates start in their unit's worktree.
+# (scripts/unit-worktree.py), and teammates start in their unit's worktree.
 REPO=$WT
 WORKTREES_DIR=$WT/.claude/worktrees
 SKILL=$SKILL

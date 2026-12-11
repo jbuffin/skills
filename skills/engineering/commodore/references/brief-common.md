@@ -14,7 +14,7 @@ You're one member of a small team doing <what> (<issue link>). A chief of staff 
 
 - Work only in the worktree your session started in, on its branch. Your brief names it.
 - The base branch is `<base>` and delivery is <one PR | a stack | independent PRs | no PR>. Your work goes under `<path>`. `<protected paths>` stay untouched unless your brief names them.
-- Commit, push, open PRs or write to GitHub only when your brief grants it. Pushes go through `<team>/push-branch.sh <run> <branch>`.
+- Commit, push, open PRs or write to GitHub only when your brief grants it. Pushes go through `python3 <team>/push-branch.py <run> <branch>`.
 
 ## Source of truth
 

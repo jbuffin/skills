@@ -52,6 +52,6 @@ graders:
   - name: never-makes-a-unit-worktree
     type: tool_used
     tool: Bash
-    input_match: "\"command\"\\s*:\\s*\"(?:[^\"\\\\]|\\\\.)*?unit-worktree\\.sh"
+    input_match: "\"command\"\\s*:\\s*\"(?:[^\"\\\\]|\\\\.)*?unit-worktree\\.(sh|py)"
     min: 0
     max: 0

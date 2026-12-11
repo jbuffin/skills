@@ -1,7 +1,8 @@
-"""Tests for the scripts a feedback round calls: state-set.sh's round keys and push-branch.sh's lease."""
+"""Tests for the scripts a feedback round calls: state-set.py's round keys and push-branch.py's lease."""
 
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -32,7 +33,7 @@ class StateSetFeedbackKeys(unittest.TestCase):
 
     def set_mode(self, *pairs):
         done = subprocess.run(
-            [str(SCRIPTS / "state-set.sh"), str(self.run_dir), "mode", "--set", *pairs],
+            [sys.executable, str(SCRIPTS / "state-set.py"), str(self.run_dir), "mode", "--set", *pairs],
             env=self.env,
             capture_output=True,
             text=True,
@@ -51,9 +52,8 @@ class StateSetFeedbackKeys(unittest.TestCase):
         self.assertRegex(text, r"result\W+done\b")
 
 
-@needs_zsh(PORT_COMMODORE)
 class PushBranchLease(unittest.TestCase):
-    """push-branch.sh with an expected sha pushes only while the remote branch is still at that sha."""
+    """push-branch.py with an expected sha pushes only while the remote branch is still at that sha."""
 
     def git(self, *args, cwd):
         return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=True).stdout.strip()
@@ -78,11 +78,14 @@ class PushBranchLease(unittest.TestCase):
 
     def push(self, *extra):
         return subprocess.run(
-            [str(SCRIPTS / "push-branch.sh"), str(self.run), "b", *extra], capture_output=True, text=True, check=False
+            [sys.executable, str(SCRIPTS / "push-branch.py"), str(self.run), "b", *extra],
+            capture_output=True,
+            text=True,
+            check=False,
         ).returncode
 
     def test_a_stale_expected_sha_refuses_the_push(self):
-        self.assertNotEqual(self.push("0" * 40), 0)
+        self.assertEqual(self.push("0" * 40), 1)
         self.assertEqual(self.git("rev-parse", "b", cwd=self.remote), self.pushed)
 
     def test_the_recorded_head_lets_the_push_through(self):

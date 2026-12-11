@@ -5,7 +5,7 @@
 ## Run directory and worktrees
 
 - On the first launch only, run `<skill>/../commodore/scripts/team-init.sh crew-<short-slug> <top>`. It exits 6 when `agent-teammates`, `run-preflight` or `target-evaluation` isn't next to commodore, and 7 when no harness is detected. Use only its `team.env`; leave `MODE` empty.
-- Give each teammate a worktree: `<skill>/../commodore/scripts/unit-worktree.sh <run> new <unit> <branch> <base>`. Always pass `<base>`; `BASE_BRANCH` is empty. For an existing PR: `<skill>/../commodore/scripts/unit-worktree.sh <run> pr <unit> <pr-number>`.
+- Give each teammate a worktree: `python3 <skill>/../commodore/scripts/unit-worktree.py <run> new <unit> <branch> <base>`. Always pass `<base>`; `BASE_BRANCH` is empty. For an existing PR: `python3 <skill>/../commodore/scripts/unit-worktree.py <run> pr <unit> <pr-number>`.
 - A review member launches with `--read-only`.
 
 ## `--member` or `--role`

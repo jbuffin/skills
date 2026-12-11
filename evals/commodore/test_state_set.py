@@ -1,8 +1,9 @@
-"""Tests for state-set.sh: the single and batch forms, refusals and bad usage against a seeded run dir."""
+"""Tests for state-set.py: the single and batch forms, refusals and bad usage against a seeded run dir."""
 
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -12,7 +13,7 @@ from crew_world import PORT_COMMODORE, needs_zsh
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 COMMODORE = REPO / "skills" / "engineering" / "commodore"
-SCRIPT = COMMODORE / "scripts" / "state-set.sh"
+SCRIPT = COMMODORE / "scripts" / "state-set.py"
 TEAM_INIT = COMMODORE / "scripts" / "team-init.sh"
 
 OK = 0
@@ -30,7 +31,7 @@ ENV = {**os.environ, "HARNESS": "claude"}
 
 
 def row(*cells):
-    """A table row as state-set.sh writes it."""
+    """A table row as state-set.py writes it."""
     return "|" + "".join(f" {c} |" for c in cells)
 
 
@@ -73,7 +74,9 @@ class Result:
 
 
 def call(script, run, *args):
-    proc = subprocess.run([str(script), str(run), *args], env=ENV, capture_output=True, text=True, check=False)
+    proc = subprocess.run(
+        [sys.executable, str(script), str(run), *args], env=ENV, capture_output=True, text=True, check=False
+    )
     return Result(proc)
 
 
@@ -248,6 +251,15 @@ class UsageTest(StateSetCase):
         for label, args in BAD_USAGE:
             with self.subTest(label):
                 self.refused(self.fresh(), USAGE, *args)
+
+
+class FileModeTest(StateSetCase):
+    @unittest.skipIf(sys.platform == "win32", "Windows has no POSIX permission bits")
+    def test_an_edit_leaves_state_md_private(self):
+        run = self.fresh()
+        (run / "state.md").chmod(0o644)
+        self.ok(run, "mode", "phase", "build")
+        self.assertEqual((run / "state.md").stat().st_mode & 0o777, 0o600)
 
 
 class SingleFormTest(StateSetCase):
