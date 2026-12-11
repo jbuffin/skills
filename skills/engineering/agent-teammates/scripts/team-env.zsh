@@ -1,4 +1,4 @@
-# Sourced by the Codex and Copilot driver operations, with D set to the team directory: team_env.py's rules.
+# Sourced by the Copilot driver operations, with D set to the team directory: team_env.py's rules.
 # The variables and their defaults are in the team.env table in SKILL.md.
 source ${0:A:h}/advisor-family.zsh
 unset HARNESS   # HARNESS comes from team.env alone, never from the caller's environment

@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from admiral_world import PORT_CODEX, SCRIPTS, SHIP, WorldCase, needs_zsh
+from admiral_world import SCRIPTS, SHIP, WorldCase
 
 LAUNCH = SCRIPTS / "launch-teammate.py"
 RETASK = SCRIPTS / "retask.py"
@@ -86,7 +86,6 @@ class TestOtherHarnessesInsideAdmiral(SelectionCase):
     def forget_admiral_calls(self):
         (self.w.ctl / "admiral.log").unlink(missing_ok=True)
 
-    @needs_zsh(PORT_CODEX)
     def test_codex_outside_a_ship_keeps_its_own_driver(self):
         self.w.write_team_env(harness="codex")
         self.assertAdmiral(self.retask())  # inside the ship the same team goes through Admiral
@@ -96,7 +95,6 @@ class TestOtherHarnessesInsideAdmiral(SelectionCase):
         self.assertIn("codex", done.text.lower())
         self.assertEqual(self.w.admiral(), [])
 
-    @needs_zsh(PORT_CODEX)
     def test_autopilot_keeps_the_harness_driver_for_codex(self):
         self.w.write_team_env(harness="codex")
         self.assertAdmiral(self.retask())  # without autopilot the same team goes through Admiral
