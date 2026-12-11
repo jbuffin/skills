@@ -179,15 +179,6 @@ class TestCopilotWriterLaunch(LaunchCase):
         self.assertIn(str(SCRIPTS), dirs)
         self.assertIn(str(extra), dirs)
 
-    def test_a_failing_extra_dirs_exits_1_before_any_launch(self):
-        shim = self.w.bin / "python3"
-        shim.write_text(f'#!/bin/sh\n[ "$2" = extra-dirs ] && exit 1\nexec {sys.executable} "$@"\n')
-        shim.chmod(0o755)
-        done = self.launch("--role", "test-writer")
-        self.assertEqual(done.code, 1, done.text)
-        self.assertIn("extra-dirs failed", done.text)
-        self.assertEqual(self.w.crew_calls("launch"), [])
-
     def test_an_effort_with_the_wrong_shape_exits_5_before_any_launch(self):
         self.w.write_team_env(harness="copilot", extra=["EFFORT_TEST_WRITER='hi gh'"])
         done = self.launch("--role", "test-writer")

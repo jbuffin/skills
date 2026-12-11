@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""usage: copilot_lib.py supervise <team-dir> <session-id> <prompt> | extra-dirs <team.env>"""
+"""usage: copilot_lib.py supervise <team-dir> <session-id> <prompt>"""
 
 import contextlib
 import glob
@@ -23,7 +23,6 @@ REPORT_NAME = re.compile(r"[A-Za-z0-9._-]+")
 SKILL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 START_WAIT = 10
 SUPERVISE_ARGS = 4
-EXTRA_DIRS_ARGS = 2
 
 
 def setting(team, key):
@@ -304,9 +303,6 @@ def skill_list(team, repo):
 def run(argv):
     if len(argv) == SUPERVISE_ARGS and argv[0] == "supervise":
         return supervise(argv[1], argv[2], argv[3])
-    if len(argv) == EXTRA_DIRS_ARGS and argv[0] == "extra-dirs":
-        print("\n".join(extra_dirs(argv[1])))
-        return 0
     return usage(__doc__)
 
 
