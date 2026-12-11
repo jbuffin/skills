@@ -55,6 +55,13 @@ class TestLogin(PreflightCase):
         for name in ("claude setup-token", "secret-store.py", ITEM, "/login"):
             self.assertIn(name, line)
 
+    def test_with_no_secret_backend_only_login_is_offered(self):
+        self.log_out()
+        done = self.preflight(AGENT_SECRET_BACKEND="none-here")
+        [line] = fails(done.out)
+        self.assertIn("/login", line)
+        self.assertNotIn("secret-store.py", line)
+
     def test_an_unapproved_api_key_is_named_in_the_fix(self):
         self.log_out()
         done = self.preflight(ANTHROPIC_API_KEY="sk-dummy")

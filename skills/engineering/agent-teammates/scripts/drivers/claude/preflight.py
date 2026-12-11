@@ -90,8 +90,12 @@ def daemon_pid(team):
 
 
 def login_fixes():
-    store = f"python3 {PREFLIGHT_SCRIPTS / 'secret-store.py'} {TOKEN_ITEM}"
-    fixes = f"run `claude setup-token` and store the token with `{store}`, or run `claude` over `ssh -t` and /login"
+    login = "run `claude` over `ssh -t` and /login"
+    if quiet([sys.executable, str(PREFLIGHT_SCRIPTS / "secret-backend.py")]) == 0:
+        store = f"python3 {PREFLIGHT_SCRIPTS / 'secret-store.py'} {TOKEN_ITEM}"
+        fixes = f"run `claude setup-token` and store the token with `{store}`, or {login}"
+    else:
+        fixes = f"{login} (no secret backend here to store a token in)"
     if os.environ.get("ANTHROPIC_API_KEY"):
         fixes += "; ANTHROPIC_API_KEY is set but unused: approve it in /config (Use custom API key) or use the token"
     return fixes
