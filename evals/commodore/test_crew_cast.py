@@ -6,7 +6,7 @@ import os
 import re
 import unittest
 
-from crew_world import NINE, WorldCase, parse_table, zsh_value, needs_zsh, PORT_CORE, PORT_COMMODORE
+from crew_world import NINE, PORT_COMMODORE, PORT_CORE, WorldCase, needs_zsh, parse_table, zsh_value
 
 
 class CastCase(WorldCase):

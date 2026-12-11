@@ -7,16 +7,16 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from admiral_world import (
+    PORT_ADMIRAL,
+    PORT_COMMODORE,
+    PORT_CORE,
     REPO,
     SCRIPTS,
     WorldCase,
     boat,
+    needs_zsh,
     rfc3339,
     split_launch,
-    needs_zsh,
-    PORT_ADMIRAL,
-    PORT_CORE,
-    PORT_COMMODORE,
 )
 
 LAUNCH = SCRIPTS / "launch-teammate.sh"

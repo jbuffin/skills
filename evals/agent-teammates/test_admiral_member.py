@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from admiral_world import USAGE_NO_MEMBER, needs_zsh, PORT_ADMIRAL, PORT_CORE
+from admiral_world import PORT_ADMIRAL, PORT_CORE, USAGE_NO_MEMBER, needs_zsh
 from test_admiral_driver import FAILED, LAUNCH, OK, USAGE, LaunchCase
 
 # Admiral puts the last --arg right before the prompt, so a flag that takes several values must not end the list.

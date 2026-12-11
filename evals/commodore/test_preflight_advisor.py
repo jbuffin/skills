@@ -2,7 +2,7 @@
 
 import unittest
 
-from crew_world import PreflightCase, needs_zsh, PORT_COMMODORE
+from crew_world import PORT_COMMODORE, PreflightCase, needs_zsh
 
 OPUS_ROLES = ["brief-checker", "reviewer", "security-reviewer", "triager"]
 

@@ -7,7 +7,8 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-from crew_world import needs_zsh, PORT_COMMODORE
+
+from crew_world import PORT_COMMODORE, needs_zsh
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]

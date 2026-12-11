@@ -2,7 +2,7 @@
 
 import unittest
 
-from crew_world import PreflightCase, WorldCase, parse_table, zsh_value, needs_zsh, PORT_COMMODORE
+from crew_world import PORT_COMMODORE, PreflightCase, WorldCase, needs_zsh, parse_table, zsh_value
 
 
 @needs_zsh(PORT_COMMODORE)

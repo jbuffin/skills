@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from admiral_world import SCRIPTS, SHIP, WorldCase, needs_zsh, PORT_ADMIRAL, PORT_CORE, PORT_CODEX
+from admiral_world import PORT_ADMIRAL, PORT_CODEX, PORT_CORE, SCRIPTS, SHIP, WorldCase, needs_zsh
 
 AVAILABLE = SCRIPTS / "harness-available.sh"
 

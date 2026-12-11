@@ -3,7 +3,7 @@
 import unittest
 from pathlib import Path
 
-from crew_world import WorldCase, member_text, parse_table, needs_zsh, PORT_SETUP
+from crew_world import PORT_SETUP, WorldCase, member_text, needs_zsh, parse_table
 
 
 class DraftCase(WorldCase):

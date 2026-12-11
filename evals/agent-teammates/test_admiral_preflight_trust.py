@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from admiral_world import ADMIRAL_DRIVER, SHIP, WorldCase, needs_zsh, PORT_ADMIRAL
+from admiral_world import ADMIRAL_DRIVER, PORT_ADMIRAL, SHIP, WorldCase, needs_zsh
 
 OK = 0
 

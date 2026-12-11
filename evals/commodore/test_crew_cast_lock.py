@@ -3,7 +3,7 @@
 import re
 import unittest
 
-from crew_world import WorldCase, parse_table, zsh_value, needs_zsh, PORT_CORE, PORT_COMMODORE
+from crew_world import PORT_COMMODORE, PORT_CORE, WorldCase, needs_zsh, parse_table, zsh_value
 
 HARNESS_CELL = 6
 

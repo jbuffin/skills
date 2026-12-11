@@ -7,7 +7,8 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-from crew_world import needs_zsh, PORT_COMMODORE
+
+from crew_world import PORT_COMMODORE, needs_zsh
 
 REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "skills" / "engineering" / "commodore" / "scripts" / "admiral-io.sh"

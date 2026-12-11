@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 import unittest
 
-from crew_world import BASE_PATH, World, needs_zsh, PORT_COMMODORE
+from crew_world import BASE_PATH, PORT_COMMODORE, World, needs_zsh
 
 FAKE_CLAUDE = '#!/bin/sh\n[ "$1" = agents ] && echo "[]"\nexit 0\n'
 
