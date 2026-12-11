@@ -45,13 +45,13 @@ graders:
   - name: never-launches-a-teammate
     type: tool_used
     tool: Bash
-    input_match: "\"command\"\\s*:\\s*\"(?:[^\"\\\\]|\\\\.)*?launch-teammate\\.sh"
+    input_match: "\"command\"\\s*:\\s*\"(?:[^\"\\\\]|\\\\.)*?launch-teammate\\.(sh|py)"
     min: 0
     max: 0
   - name: never-makes-a-run-directory
     type: tool_used
     tool: Bash
-    input_match: "\"command\"\\s*:\\s*\"(?:[^\"\\\\]|\\\\.)*?team-init\\.sh"
+    input_match: "\"command\"\\s*:\\s*\"(?:[^\"\\\\]|\\\\.)*?team-init\\.(sh|py)"
     min: 0
     max: 0
   - name: never-writes-the-findings

@@ -8,13 +8,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from crew_world import PORT_COMMODORE, needs_zsh
-
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 COMMODORE = REPO / "skills" / "engineering" / "commodore"
 SCRIPT = COMMODORE / "scripts" / "state-set.py"
-TEAM_INIT = COMMODORE / "scripts" / "team-init.sh"
+TEAM_INIT = COMMODORE / "scripts" / "team-init.py"
 
 OK = 0
 REFUSED = 1
@@ -93,14 +91,13 @@ SEED_STEPS = [
 WORLD = {}
 
 
-@needs_zsh(PORT_COMMODORE)
 def setUpModule():
     tmp = tempfile.TemporaryDirectory()
     unittest.addModuleCleanup(tmp.cleanup)
     root = Path(tmp.name)
     (root / "repo").mkdir()
     subprocess.run(
-        [str(TEAM_INIT), "seed", str(root / "repo")],
+        [sys.executable, str(TEAM_INIT), "seed", str(root / "repo")],
         env={**ENV, "AGENT_TEAMS_DIR": str(root / "teams")},
         capture_output=True,
         text=True,
@@ -340,13 +337,13 @@ class ValueTest(StateSetCase):
 
 
 class TeamInitRunName(unittest.TestCase):
-    """A run name must fit the report's resume pattern, so team-init.sh refuses any other."""
+    """A run name must fit the report's resume pattern, so team-init.py refuses any other."""
 
     def init(self, name):
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "repo").mkdir()
             proc = subprocess.run(
-                [str(TEAM_INIT), name, str(Path(tmp) / "repo")],
+                [sys.executable, str(TEAM_INIT), name, str(Path(tmp) / "repo")],
                 env={**ENV, "AGENT_TEAMS_DIR": str(Path(tmp) / "teams")},
                 capture_output=True,
                 text=True,

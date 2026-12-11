@@ -7,14 +7,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from crew_world import PORT_COMMODORE, needs_zsh
-
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 SCRIPTS = REPO / "skills" / "engineering" / "commodore" / "scripts"
 
 
-@needs_zsh(PORT_COMMODORE)
 class StateSetFeedbackKeys(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -23,7 +20,7 @@ class StateSetFeedbackKeys(unittest.TestCase):
         (root / "repo").mkdir()
         self.env = {**os.environ, "HARNESS": "claude", "AGENT_TEAMS_DIR": str(root / "teams")}
         subprocess.run(
-            [str(SCRIPTS / "team-init.sh"), "seed", str(root / "repo")],
+            [sys.executable, str(SCRIPTS / "team-init.py"), "seed", str(root / "repo")],
             env=self.env,
             capture_output=True,
             text=True,

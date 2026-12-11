@@ -3,7 +3,7 @@
 import re
 import unittest
 
-from crew_world import PORT_COMMODORE, WorldCase, needs_zsh, parse_table, zsh_value
+from crew_world import WorldCase, env_values, parse_table
 
 HARNESS_CELL = 6
 
@@ -141,7 +141,6 @@ class TestUnlock(LockCase):
 
 
 class TestSave(LockCase):
-    @needs_zsh(PORT_COMMODORE)
     def test_save_writes_harness_lines_after_the_model_lines_and_leaves_harness_alone(self):
         self.member("implementer", "lock-impl", model="gpt-5.5")
         self.member("reviewer", "lock-rev", harness="copilot", model="gpt-5")
@@ -153,7 +152,7 @@ class TestSave(LockCase):
         self.assertIn("HARNESS_REVIEWER='copilot'\n", text)
         self.assertLess(text.index("MODEL_FIX_CHECKER="), text.index("HARNESS_IMPLEMENTER="))
         self.assertEqual(
-            zsh_value(self.w.run / "team.env", "HARNESS", "HARNESS_IMPLEMENTER", "HARNESS_FIX_CHECKER"),
+            env_values(self.w.run / "team.env", "HARNESS", "HARNESS_IMPLEMENTER", "HARNESS_FIX_CHECKER"),
             ["claude", "codex", "codex"],
         )
         self.assertEqual(text.count("HARNESS=claude"), 1)

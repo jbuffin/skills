@@ -1,11 +1,11 @@
-"""team-preflight.sh passing crew.py cast's warnings and errors through, and team-init.sh's Admiral variables."""
+"""team-preflight.py passing crew.py cast's warnings and errors through, and team-init.py's Admiral variables."""
 
+import sys
 import unittest
 
-from crew_world import PORT_COMMODORE, PreflightCase, WorldCase, needs_zsh, parse_table, zsh_value
+from crew_world import PreflightCase, WorldCase, env_values, parse_table
 
 
-@needs_zsh(PORT_COMMODORE)
 class TestPreflightPassThrough(PreflightCase):
     def setUp(self):
         super().setUp()
@@ -53,12 +53,11 @@ class TestPreflightPassThrough(PreflightCase):
         self.assertIn("pin-a, pin-b", done.stdout)
 
 
-@needs_zsh(PORT_COMMODORE)
 class TestTeamInitAdmiralVars(WorldCase):
     def setUp(self):
         super().setUp()
         self.teams = self.w.root / "teams"
-        self.init_sh = self.w.scripts / "team-init.sh"
+        self.init_py = self.w.scripts / "team-init.py"
         self.fleet = self.w.root / "fleet dir"
         self.run_crew = self.w.root / "run crew"
         self.w.layer_dirs.update({"fleet": self.fleet, "admiral-run": self.run_crew})  # where write_member puts them
@@ -67,7 +66,7 @@ class TestTeamInitAdmiralVars(WorldCase):
         env = self.w.env(
             AGENT_TEAMS_DIR=str(self.teams), HARNESS="claude", CMUX_BUNDLED_CLI_PATH="/nonexistent", **extra
         )
-        done = self.w.sh([self.init_sh, name, self.w.repo], env=env)
+        done = self.w.sh([sys.executable, self.init_py, name, self.w.repo], env=env)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         return done, self.teams / name / "team.env"
 
@@ -78,13 +77,6 @@ class TestTeamInitAdmiralVars(WorldCase):
             "ADMIRAL_RUN_CREW": str(self.run_crew),
             **extra,
         }
-
-    def test_zsh_reads_the_same_values_back(self):
-        _, team_env = self.init(**self.ship_env())
-        self.assertEqual(
-            zsh_value(team_env, "ADMIRAL_SHIP", "ADMIRAL_CREW_DIR", "ADMIRAL_RUN_CREW", "HARNESS"),
-            ["ship-1", str(self.fleet), str(self.run_crew), "claude"],
-        )
 
     def test_outside_a_ship_none_of_them_is_written(self):
         for ship in (None, ""):
@@ -119,6 +111,16 @@ class TestTeamInitAdmiralVars(WorldCase):
         _, _, rows, _ = parse_table(done.stdout)
         self.assertEqual((rows["reviewer"][1], rows["reviewer"][7]), ("fleet-rev", "fleet"))
         self.assertEqual((rows["scribe"][1], rows["scribe"][7]), ("pinned-scribe", "run (pinned)"))
+
+
+class TestTeamInitRequiredTools(WorldCase):
+    def test_team_env_requires_git_gh_python3_and_security_but_not_jq_or_curl(self):
+        teams = self.w.root / "teams"
+        env = self.w.env(AGENT_TEAMS_DIR=str(teams), HARNESS="claude", CMUX_BUNDLED_CLI_PATH="/nonexistent")
+        done = self.w.sh([sys.executable, self.w.scripts / "team-init.py", "tools-run", self.w.repo], env=env)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        (tools,) = env_values(teams / "tools-run" / "team.env", "REQUIRED_TOOLS")
+        self.assertEqual(set(tools.split()), {"git", "gh", "python3", "security"})
 
 
 if __name__ == "__main__":

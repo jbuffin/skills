@@ -1,11 +1,12 @@
-"""team-preflight.sh with a harness lock: the locked harness's preflight, the advisor skip and the cast failure."""
+"""team-preflight.py with a harness lock: the locked harness's preflight, the advisor skip and the cast failure."""
 
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
-from crew_world import BASE_PATH, PORT_COMMODORE, World, needs_zsh
+from crew_world import BASE_PATH, World
 
 FAKE_CLAUDE = '#!/bin/sh\n[ "$1" = agents ] && echo "[]"\nexit 0\n'
 
@@ -61,13 +62,12 @@ class LockWorld:
 
     def preflight(self, **extra):
         env = self.w.env(PATH=f"{self.bin}:{BASE_PATH}", CLAUDECODE="1", ADVISOR_PROBE=str(self.probe), **extra)
-        return self.w.sh([self.w.scripts / "team-preflight.sh", self.w.run], env=env)
+        return self.w.sh([sys.executable, self.w.scripts / "team-preflight.py", self.w.run], env=env)
 
     def calls(self):
         return self.log.read_text().splitlines() if self.log.exists() else []
 
 
-@needs_zsh(PORT_COMMODORE)
 class TestPassingLock(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -95,7 +95,6 @@ class TestPassingLock(unittest.TestCase):
         self.assertIn("ADVISOR n/a (fix-checker locked to codex)", self.done.stdout)
 
 
-@needs_zsh(PORT_COMMODORE)
 class TestOtherRuns(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.mkdtemp(prefix="crew-world-")
