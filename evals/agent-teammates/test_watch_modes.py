@@ -4,15 +4,15 @@ import os
 import time
 import unittest
 
-from admiral_world import PORT_CORE, SCRIPTS, WorldCase, boat, needs_zsh
+from admiral_world import PORT_ADMIRAL, SCRIPTS, WorldCase, boat, needs_zsh
 
-WATCH = SCRIPTS / "watch-teammates.sh"
+WATCH = SCRIPTS / "watch-teammates.py"
 # far past the 30-poll cap: only a run that would never end gets here
 RUNAWAY = 40
 PAST_CAP = 31
 
 
-@needs_zsh(PORT_CORE)
+@needs_zsh(PORT_ADMIRAL)
 class WatchCase(WorldCase):
     def setUp(self):
         super().setUp()
