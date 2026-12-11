@@ -92,7 +92,7 @@ and approve every reply before you leave, and the fixes and replies land on the 
   prefix rules in `~/.codex/rules` (see `agent-teammates/references/harness-codex.md`). On Copilot CLI, they run as background `copilot -p`
   turns, one turn at a time. Copilot CLI must be on `PATH` and signed in, and its permission flags are
   guardrails, not a sandbox (see `agent-teammates/references/harness-copilot.md`). A Copilot CLI started from a
-  Claude Code shell inherits `CLAUDECODE=1`, so `team-init.sh` exits 7 with "more than one harness detected":
+  Claude Code shell inherits `CLAUDECODE=1`, so `team-init.py` exits 7 with "more than one harness detected":
   unset it, or start Copilot from a plain shell.
 - **CLI tools on `PATH`:** `git`, `gh` (logged in with `gh auth login`), `python3`, `jq`, `curl`.
 - **`gh-stack` 0.2.0 or later** for stack mode: `gh extension install github/gh-stack`. Also installable
@@ -108,7 +108,7 @@ and approve every reply before you leave, and the fixes and replies land on the 
   The format is in `commodore/references/crew-members.md`, the layers in `commodore/SKILL.md` (Crew members) and
   `docs/adr/0007-crew-members-are-layered-markdown-files.md`.
 
-`commodore/scripts/team-preflight.sh` checks most of this at the start of a run.
+`commodore/scripts/team-preflight.py` checks most of this at the start of a run.
 
 ## Workflow
 

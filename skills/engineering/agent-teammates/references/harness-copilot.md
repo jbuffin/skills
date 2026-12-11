@@ -10,12 +10,12 @@ A teammate is a background `copilot -p` run in its own process group, with a fix
 
 - There is no live messaging. A turn takes no input mid-turn.
 - The coordinator is the only thing that wakes a finished teammate, with `retask.py`.
-- There is no advisor. `team-preflight.sh` prints `ADVISOR n/a (copilot)`, and Copilot teammates aren't told to use a custom agent through `task` as a stand-in. They write `none` under `## Advisor consults`.
+- There is no advisor. `team-preflight.py` prints `ADVISOR n/a (copilot)`, and Copilot teammates aren't told to use a custom agent through `task` as a stand-in. They write `none` under `## Advisor consults`.
 - There are no viewer panes. `VIEWER` is ignored.
 
 ## Setting up a run
 
-1. Create the run from inside Copilot CLI: `<team>/team-init.sh <run-name> <repo>`. Detection sees `COPILOT_CLI=1` and writes the settings in [Settings in `team.env`](#settings-in-teamenv). A shell that also sets `CLAUDECODE=1` (Copilot passes its parent's environment through) makes detection print both harnesses, and `team-init.sh` stops with "more than one harness detected". Start Copilot from a shell with `CLAUDECODE` unset.
+1. Create the run from inside Copilot CLI: `python3 <team>/team-init.py <run-name> <repo>`. Detection sees `COPILOT_CLI=1` and writes the settings in [Settings in `team.env`](#settings-in-teamenv). A shell that also sets `CLAUDECODE=1` (Copilot passes its parent's environment through) makes detection print both harnesses, and `team-init.py` stops with "more than one harness detected". Start Copilot from a shell with `CLAUDECODE` unset.
 2. Change a model only when the engineer names one `copilot --model` accepts.
 3. Run `python3 <teammates>/drivers/copilot/preflight.py <team-dir>`. It runs two headless turns and fails when `copilot` isn't on `PATH` or either turn fails:
    - a read-only turn on `MODEL_REVIEWER` (else `MODEL_IMPLEMENTER`, else `MODEL`), which fails when it exits non-zero or prints nothing;
@@ -26,7 +26,7 @@ A teammate is a background `copilot -p` run in its own process group, with a fix
 
 ## Settings in `team.env`
 
-`team-init.sh` writes a Copilot `team.env` with these lines.
+`team-init.py` writes a Copilot `team.env` with these lines.
 
 | Setting | Value | Meaning |
 | --- | --- | --- |
@@ -53,7 +53,7 @@ What these flags need in order to work, checked on Copilot CLI 1.0.95 (the scrip
 - `--add-dir <team-dir>` on every run. Under `--no-ask-user`, Copilot refuses reads and writes outside the working directory unless the directory is added, even with `--allow-all-tools`. Without it, no teammate can read its brief or write its report.
 - `--add-dir` for each skill script directory, on every writer run (launch and resume). The scripts a writer calls (`evidence.py`, `secret-run.py`, `push-branch.py`) live outside its working directory and the team directory. The path guard refuses them even with `--allow-all-tools`, and an `--allow-tool 'shell(<script>:*)'` doesn't help either. Without the directories, every `evidence.py` call is denied and `verify-report.py` reports `verdict: unverified`. Read-only runs get none of them. The directories are:
   - the agent-teammates `scripts` directory, resolved from the driver's own location;
-  - `PREFLIGHT_SCRIPTS` and `TEAM_SCRIPTS` from the run's `team.env`, each only when its value is an absolute path to an existing directory. The driver reads the literal `KEY=value` line as data, so a quoted value, a `~` or a `$VAR` is skipped without a warning, and `secret-run.py` or `push-branch.py` is then denied later. `team-init.sh` writes plain absolute paths.
+  - `PREFLIGHT_SCRIPTS` and `TEAM_SCRIPTS` from the run's `team.env`, each only when its value is an absolute path to an existing directory. The driver reads the literal `KEY=value` line as data, so a quoted value, a `~` or a `$VAR` is skipped without a warning, and `secret-run.py` or `push-branch.py` is then denied later. `team-init.py` writes plain absolute paths.
 
   Copilot takes several `--add-dir` flags in one run. The driver skips a directory whose path string it has already added.
 - The `:*` suffix on the writer denies. Without it, three-token denies such as `shell(gh pr merge)` never match, and `gh pr merge` and `gh pr create` reach GitHub. The read-only allows match with arguments as written.
@@ -127,7 +127,7 @@ With `ADMIRAL_SHIP` set (caller's environment or `team.env`), the admiral driver
 - **Writers are crew boats.** A teammate launched without `--read-only` is a live interactive Copilot in a tmux window of the ship (`admiral crew launch --harness copilot`), and `retask.py` re-tasks it by typing into it (`admiral crew send`). The `LIVE_MESSAGING=1` lines of the teammate contract apply to it. Admiral appends the prompt as `--interactive=<prompt>`. The launch passes the writer flags that `copilot --help` lists for the interactive command, as `--arg` values: `--no-ask-user`, `--allow-all-tools`, `--reasoning-effort` when the role has an effort, one `--add-dir` each for the team directory, the scripts directory and `PREFLIGHT_SCRIPTS`/`TEAM_SCRIPTS` when set, `--available-tools bash view edit create glob grep`, the five `--deny-tool` values from "Permissions per role", and `--model <model>` last. There is no `-p`, `-s`, `--session-id`, `--resume` or `--trust-folder`.
 - **`--read-only` teammates stay headless.** The admiral driver hands them to `drivers/copilot` (`copilot -p`) and records their id in `<team-dir>/admiral-delegated`. A read-only teammate run as a boat can't write its report without a permission prompt, and headless keeps today's read-only guarantee. They report as in "How a read-only teammate reports", and `retask.py`, `close-teammate.py`, `watch-teammates.py` and `teammate-tail.py` reach them by that id. **Known limit:** if `admiral crew list` fails when you close a read-only teammate, `close-teammate.py` can't tell it from a planted id, so it stops nothing (`stop` prints "can't list crew boats; nothing stopped", and `close-teammate.py` then says "was not running"). The headless turn ends on its own; check `status` once Admiral answers.
 - **Autopilot.** Under `ADMIRAL_AUTOPILOT=1` Admiral refuses Copilot boats, so every teammate stays headless, writers included, and everything on this page applies.
-- **Settle folder trust once per dock, before the run.** Copilot's interactive folder trust comes from `trustedFolders` in `$COPILOT_HOME/config.json` (default `~/.copilot/config.json`; see `copilot help config`). Run the dock's `copilot` in the repository and trust the folder. A boat at the trust prompt never fires a hook, so the launch closes it and exits 5 after `LAUNCH_WAIT` seconds (default 90). Run `python3 <teammates>/drivers/admiral/preflight.py <team-dir>` once before launching: it WARNs when no `trustedFolders` entry is the repository root or an ancestor. Commodore's `team-preflight.sh` runs `drivers/copilot/preflight.py` and not this one.
+- **Settle folder trust once per dock, before the run.** Copilot's interactive folder trust comes from `trustedFolders` in `$COPILOT_HOME/config.json` (default `~/.copilot/config.json`; see `copilot help config`). Run the dock's `copilot` in the repository and trust the folder. A boat at the trust prompt never fires a hook, so the launch closes it and exits 5 after `LAUNCH_WAIT` seconds (default 90). Run `python3 <teammates>/drivers/admiral/preflight.py <team-dir>` once before launching: it WARNs when no `trustedFolders` entry is the repository root or an ancestor. Commodore's `team-preflight.py` runs `drivers/copilot/preflight.py` and not this one.
 - **Hooks are unconfirmed.** Admiral loads Copilot's hooks from `--plugin-dir`, and its own source says that is unconfirmed against a real Copilot (`bundle.go:106-107`). If they don't load, no boat ever fires a hook and every Copilot writer launch exits 5 after `LAUNCH_WAIT`. Report that rather than retrying.
 - **Unallowed URLs.** `-p` denied a URL that wasn't allowed. A crew boat prompts instead and shows as `needs_you`, which the watchdog reports as BLOCKED. This driver adds no URL allows; board the boat with `admiral attach <ship> <crew>` and answer, or re-task it around the URL.
 - **A missing dock** fails the launch with Admiral's exit 1 and its message (`fleet <f> has no copilot dock`). Report it.

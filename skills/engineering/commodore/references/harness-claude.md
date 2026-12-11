@@ -4,7 +4,7 @@ Read this when the run's `HARNESS` is `claude`, which is the default when `team.
 
 ## Default model per role
 
-Launch every teammate with `--role <role>`. A fresh `team.env` from `team-init.sh` holds these defaults, and the profile overrides them:
+Launch every teammate with `--role <role>`. A fresh `team.env` from `team-init.py` holds these defaults, and the profile overrides them:
 
 | `--role` | Default model |
 | --- | --- |
@@ -26,7 +26,7 @@ Three states, kept apart: **off** is a teammate that should have the advisor and
 
 ### When the advisor is off
 
-A `WARN  ADVISOR OFF: <model> (<roles>): <reason>` line from `team-preflight.sh` means those roles would start without the advisor, and nothing else would tell you. A model with no advisor by design gets an `OK` line instead and needs none of this.
+A `WARN  ADVISOR OFF: <model> (<roles>): <reason>` line from `team-preflight.py` means those roles would start without the advisor, and nothing else would tell you. A model with no advisor by design gets an `OK` line instead and needs none of this.
 
 1. Before you launch any teammate, tell the engineer which roles are affected and why. If they've already left, put it in your next update and carry on.
 2. Record it in `state.md` under Decisions and assumptions, and on the unit summary's `Advisor:` line.
