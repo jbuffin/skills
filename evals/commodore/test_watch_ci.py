@@ -97,17 +97,49 @@ def runs_of(workflow):
     return [r for r in world["runs"] if workflow in ("", r["name"], r["file"], str(r["workflow_id"]))]
 
 
+def listings():
+    counter = home / "count-listings"
+    return int(counter.read_text()) if counter.exists() else 0
+
+
+def listed(workflow):
+    (home / "count-listings").write_text(str(listings() + 1))
+    return runs_of(workflow)
+
+
+def busy(r):
+    return listings() <= r["busy_listings"]
+
+
+def state(r):
+    return ("in_progress", None) if busy(r) else ("completed", r["conclusion"])
+
+
+def visible(checks):
+    # A late run has no check run until the runs were listed once, then a running one until it completes.
+    shown = []
+    for c in checks:
+        late = [r for r in world["runs"] if r["busy_listings"] and r["suite"] == c["check_suite"]["id"]]
+        if not late or not busy(late[0]):
+            shown.append(c)
+        elif listings():
+            shown.append({**c, "status": "in_progress", "conclusion": None})
+    return shown
+
+
 def api_run(r):
+    status, conclusion = state(r)
     return {
-        "id": r["id"], "name": r["name"], "head_sha": world["sha"], "status": "completed",
-        "conclusion": r["conclusion"], "check_suite_id": r["suite"], "workflow_id": r["workflow_id"],
+        "id": r["id"], "name": r["name"], "head_sha": world["sha"], "status": status,
+        "conclusion": conclusion, "check_suite_id": r["suite"], "workflow_id": r["workflow_id"],
         "path": ".github/workflows/" + r["file"],
     }
 
 
 def cli_run(r):
+    status, conclusion = state(r)
     return {
-        "databaseId": r["id"], "headSha": world["sha"], "status": "completed", "conclusion": r["conclusion"],
+        "databaseId": r["id"], "headSha": world["sha"], "status": status, "conclusion": conclusion or "",
         "name": r["name"], "workflowName": r["name"], "workflowDatabaseId": r["workflow_id"],
         "jobs": [{"databaseId": j["id"], "name": j["name"], "conclusion": j["conclusion"]} for j in r["jobs"]],
     }
@@ -132,7 +164,7 @@ def api(url):
     path = "/" + parts.path.strip("/")
     commit = "/commits/" + world["sha"]
     if path.endswith(commit + "/check-runs"):
-        checks = served("check_runs")
+        checks = visible(served("check_runs"))
         emit(*[{"total_count": len(checks), "check_runs": page} for page in paged(checks, query)])
     elif path.endswith(commit + "/status"):
         statuses = served("statuses")
@@ -153,7 +185,7 @@ def api(url):
     elif match := re.search(r"/actions(?:/workflows/([^/]+))?/runs$", path):
         if query.get("head_sha", [world["sha"]]) != [world["sha"]]:
             unexpected("runs of another commit")
-        runs = [api_run(r) for r in runs_of(match[1] or "")]
+        runs = [api_run(r) for r in listed(match[1] or "")]
         emit(*[{"total_count": len(runs), "workflow_runs": page} for page in paged(runs, query)])
     else:
         unexpected("unknown api path")
@@ -171,7 +203,7 @@ elif words == ["repo", "view"]:
     emit({"nameWithOwner": "example/fixture", "name": "fixture", "owner": {"login": "example"}})
 elif words == ["run", "list"]:
     if opt("commit") in ("", world["sha"]):
-        emit([cli_run(r) for r in runs_of(opt("workflow"))])
+        emit([cli_run(r) for r in listed(opt("workflow"))])
     else:
         unexpected("runs of another commit")
 elif words[:2] == ["run", "watch"]:
@@ -217,7 +249,7 @@ def commit_status(context, state):
 class Workflow:
     """One workflow run with one job, and the check run GitHub makes for that job."""
 
-    def __init__(self, number, name, job, conclusion="success"):
+    def __init__(self, number, name, job, conclusion="success", *, busy_listings=0):
         run_id, job_id, suite = 7000 + number, 8000 + number, 900 + number
         url = f"https://github.com/example/fixture/actions/runs/{run_id}/job/{job_id}"
         self.check = {**check(job, conclusion, suite=suite, url=url), "id": job_id}
@@ -228,6 +260,7 @@ class Workflow:
             "workflow_id": sum(name.encode()),
             "suite": suite,
             "conclusion": conclusion,
+            "busy_listings": busy_listings,
             "jobs": [{"id": job_id, "name": job, "status": "completed", "conclusion": conclusion}],
         }
 
@@ -302,7 +335,7 @@ class WatchCiCase(unittest.TestCase):
         except subprocess.TimeoutExpired:
             os.killpg(proc.pid, signal.SIGKILL)
             proc.communicate()
-            self.fail(f"still running after {GUARD}s with WATCH_CI_INTERVAL=0 and WATCH_CI_DEADLINE=0")
+            self.fail(f"still running after {GUARD}s with WATCH_CI_INTERVAL=0 and WATCH_CI_DEADLINE={deadline}")
         bad = stub / "unexpected.log"
         self.assertEqual(bad.read_text() if bad.exists() else "", "", out)
         return Result(proc.returncode, out, self.run_dir)
@@ -314,6 +347,8 @@ class WatchCiCase(unittest.TestCase):
 LINT = Workflow(1, "lint", "lint-job")
 TESTS = Workflow(2, "tests", "unit-job")
 RED_TESTS = Workflow(2, "tests", "unit-job", "failure")
+LATE_TESTS = Workflow(2, "tests", "unit-job", busy_listings=2)
+LATE_RED_TESTS = Workflow(2, "tests", "unit-job", "failure", busy_listings=2)
 
 
 class Green(WatchCiCase):
@@ -338,17 +373,26 @@ class Green(WatchCiCase):
         self.assert_code(r, 0)
         self.assertIn("unit-job", r.out)
 
-
     def test_waits_for_checks_that_have_not_appeared_yet(self):
         r = self.watch(workflows=(LINT, TESTS), checks=[[], [LINT.check, TESTS.check]], deadline=60)
         self.assert_code(r, 0)
         for name in ("lint-job", "unit-job"):
             self.assertIn(name, r.out)
 
+    def test_waits_for_a_workflow_run_that_has_no_check_yet(self):
+        r = self.watch(workflows=(LINT, LATE_TESTS))
+        self.assert_code(r, 0)
+        self.assertIn("unit-job", r.out)
+
 
 class Red(WatchCiCase):
     def test_one_red_workflow_among_several_exits_1_and_names_it(self):
         r = self.watch(workflows=(LINT, RED_TESTS))
+        self.assert_code(r, 1)
+        self.assertIn("unit-job", r.out)
+
+    def test_late_workflow_run_that_goes_red_exits_1(self):
+        r = self.watch(workflows=(LINT, LATE_RED_TESTS))
         self.assert_code(r, 1)
         self.assertIn("unit-job", r.out)
 
