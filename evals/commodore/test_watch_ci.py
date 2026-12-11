@@ -266,7 +266,7 @@ class WatchCiCase(unittest.TestCase):
             ["git", *args], cwd=cwd or self.repo, env=self.git_env, capture_output=True, text=True, check=True
         ).stdout
 
-    def watch(self, *extra, workflows=(), checks=None, statuses=((),)):
+    def watch(self, *extra, workflows=(), checks=None, statuses=((),), deadline=0):
         """Run the script; `checks` and `statuses` are the answers to successive reads, the last one repeating."""
         if checks is None:
             checks = [[w.check for w in workflows]]
@@ -286,7 +286,7 @@ class WatchCiCase(unittest.TestCase):
             ZDOTDIR=str(self.tmp),
             GH_STUB=str(stub),
             WATCH_CI_INTERVAL="0",
-            WATCH_CI_DEADLINE="0",
+            WATCH_CI_DEADLINE=str(deadline),
         )
         proc = subprocess.Popen(
             [str(SCRIPT), str(self.run_dir), BRANCH, *extra],
@@ -337,6 +337,13 @@ class Green(WatchCiCase):
         )
         self.assert_code(r, 0)
         self.assertIn("unit-job", r.out)
+
+
+    def test_waits_for_checks_that_have_not_appeared_yet(self):
+        r = self.watch(workflows=(LINT, TESTS), checks=[[], [LINT.check, TESTS.check]], deadline=60)
+        self.assert_code(r, 0)
+        for name in ("lint-job", "unit-job"):
+            self.assertIn(name, r.out)
 
 
 class Red(WatchCiCase):
