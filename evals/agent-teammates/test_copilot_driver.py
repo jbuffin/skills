@@ -586,6 +586,15 @@ class TestSend(CopilotCase):
         self.assertEqual(self.calls(), [])
         self.assertEqual(self.state_path().read_text(), before)
 
+    def test_a_session_whose_workdir_is_gone_fails_and_keeps_its_last_output(self):
+        gone = self.w.root / "removed"
+        self.write_state(workdir=gone, pid=self.dead_pid(), pgid=1)
+        Path(f"{self.state_path()}.out").write_text("last turn\n")
+        done = self.op("send.py", self.w.team, SESSION, self.message_file())
+        self.assertCode(1, done)
+        self.assertEqual(self.calls(), [])
+        self.assertEqual(Path(f"{self.state_path()}.out").read_text(), "last turn\n")
+
     def test_a_turn_that_ends_while_send_waits_lets_it_go_ahead(self):
         pid, _ = self.leader()
         self.write_state(pid=pid, pgid=pid, started=1700000000)

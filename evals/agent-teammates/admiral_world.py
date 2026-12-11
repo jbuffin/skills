@@ -412,9 +412,20 @@ class World:
         return False
 
     def open_turns(self):
-        """Copilot state files whose supervisor hasn't written its .rc yet, so it may still write into the team dir."""
-        states = (p for p in self.team.glob("copilot-*") if "." not in p.name)
-        return [p for p in states if not Path(f"{p}.rc").exists()]
+        """Copilot supervisors still running: each may yet write its .rc into the team dir."""
+        return [p for p in self.team.glob("copilot-*") if self.supervisor_alive(p)]
+
+    @staticmethod
+    def supervisor_alive(state):
+        keys = dict(line.partition("=")[::2] for line in state.read_text(errors="replace").splitlines())
+        pid, pgid = keys.get("pid", ""), keys.get("pgid", "")
+        if not (pid.isdigit() and pgid.isdigit() and int(pid) > 1):
+            return False
+        try:
+            os.kill(int(pid), 0)
+            return os.getpgid(int(pid)) == int(pgid)
+        except (OSError, OverflowError):
+            return False
 
     def reap_fakes(self, timeout=10):
         """Wait for every fake codex and copilot still running in the background, then kill the stragglers."""
