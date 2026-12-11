@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """usage: secret-store.py <service>
-Stores a secret, one line of ASCII, typed without echo at a terminal or else read from stdin. An existing item for
-the service is replaced and keeps its account.
+Stores a secret, one line of printable ASCII (no tab or carriage return), typed without echo at a terminal or else
+read from stdin. An existing item for the service is replaced and keeps its account.
 """
 
 from __future__ import annotations
@@ -17,6 +17,8 @@ BACKEND = Path(__file__).resolve().with_name("secret-backend.py")
 # `security -i` splits its command line on these.
 SPLITS_A_LINE = re.compile(r"[\s\"'\\]")
 ACCOUNT = re.compile(rb'^    "acct"<blob>="(.*)"$', re.M)
+# `find-generic-password -w` prints anything else as hex.
+PRINTABLE = re.compile(rb"[ -~]+")
 # A longer line risks being cut short, and -U would store the stump over a good item.
 MAX_LINE = 4095
 
@@ -37,11 +39,24 @@ def existing_account(service: str) -> str | None:
     return os.fsdecode(match[1]) if match else None
 
 
+def read_back_error(service: str, account: str, value: bytes) -> str:
+    """Return why the value just stored can't be used, or an empty string."""
+    find = ["security", "find-generic-password", "-s", service]
+    written = subprocess.run([*find, "-a", account, "-w"], capture_output=True, check=False)
+    if written.returncode or written.stdout.rstrip(b"\n") != value:
+        return f"{service} does not read back as typed, so don't use it"
+    # secret-run.py looks up by service only, which can land on another item.
+    served = subprocess.run([*find, "-w"], capture_output=True, check=False)
+    if served.returncode or served.stdout.rstrip(b"\n") != value:
+        return f"{service} has more than one item; delete the extra ones, then store again"
+    return ""
+
+
 def store(service: str, value: bytes) -> int:
     try:
         account = existing_account(service)
         # Adding under any other account would leave the old item in place for reads to find.
-        if account is None or SPLITS_A_LINE.search(account):
+        if not account or SPLITS_A_LINE.search(account):
             print(f"can't reuse the account of the item {service}; delete it, then store again", file=sys.stderr)
             return 1
         line = os.fsencode(f"add-generic-password -U -s {service} -a {account} -X {value.hex()}\n")
@@ -53,14 +68,12 @@ def store(service: str, value: bytes) -> int:
         if added.returncode:
             print(f"security could not store {service} (exit {added.returncode})", file=sys.stderr)
             return 1
-        read = subprocess.run(
-            ["security", "find-generic-password", "-s", service, "-a", account, "-w"], capture_output=True, check=False
-        )
+        problem = read_back_error(service, account, value)
     except OSError as error:
         print(f"could not run security: {error.strerror}", file=sys.stderr)
         return 1
-    if read.returncode or read.stdout.rstrip(b"\n") != value:
-        print(f"{service} does not read back as typed, so don't use it", file=sys.stderr)
+    if problem:
+        print(problem, file=sys.stderr)
         return 1
     return 0
 
@@ -79,8 +92,8 @@ def main() -> int:
     if not value or b"\n" in value:
         print("the secret must be one line and not empty; nothing was stored", file=sys.stderr)
         return 5
-    if not value.isascii():
-        print("the Keychain reads non-ASCII back as hex; nothing was stored", file=sys.stderr)
+    if not PRINTABLE.fullmatch(value):
+        print("the Keychain reads all but printable ASCII back as hex; nothing was stored", file=sys.stderr)
         return 5
     return store(args[0], value)
 

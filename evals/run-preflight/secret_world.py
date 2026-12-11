@@ -62,6 +62,9 @@ def run(args):
         value += "-mangled"
     if found:
         found[0]["value"] = value
+        # The real one can serve another item to a service-only find after an update.
+        store.remove(found[0])
+        store.append(found[0])
     else:
         store.append({"service": service, "account": account, "value": value})
     with open(os.environ["FAKE_STORE"], "w") as fh:

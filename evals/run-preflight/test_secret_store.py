@@ -82,6 +82,23 @@ class TestSecretStore(SecretCase):
         self.assertEqual(self.stored(), [item("old dummy", account="two words")])
         self.assert_hidden(done)
 
+    def test_empty_existing_account_is_refused(self):
+        self.put(SERVICE, "dummy val old", account="")
+        done = self.store(SERVICE)
+        self.assert_exit(done, 1)
+        self.assertEqual(self.stored(), [item("dummy val old", account="")])
+        self.assertEqual(self.calls("add-generic-password"), [])
+        self.assert_hidden(done)
+
+    def test_second_item_that_reads_would_serve_instead_is_a_failure(self):
+        self.put(SERVICE, "dummy val old", account="probe")
+        self.put(SERVICE, "dummy val older")
+        done = self.store(SERVICE)
+        self.assert_exit(done, 1)
+        self.assertIn(SERVICE, done.stderr)
+        self.assertCountEqual(self.stored(), [item(account="probe"), item("dummy val older")])
+        self.assert_hidden(done)
+
     def test_value_longer_than_128_characters_is_stored_whole(self):
         value = "d" * 200
         done = self.store(SERVICE, stdin=value)
@@ -96,6 +113,14 @@ class TestSecretStore(SecretCase):
         self.assert_refused(done, 5)
         self.assertEqual(self.calls(), [])
         self.assertTrue(done.stderr.strip())
+
+    def test_control_character_is_refused_before_security_runs(self):
+        for stdin in (VALUE + "\tx", VALUE + "\r\n"):
+            with self.subTest(stdin=stdin):
+                done = self.store(SERVICE, stdin=stdin)
+                self.assert_refused(done, 5)
+                self.assertEqual(self.calls(), [])
+                self.assertTrue(done.stderr.strip())
 
     def test_service_that_would_split_a_command_line_is_refused(self):
         for service in ("two words", 'quo"te', "quo'te", "back\\slash"):
