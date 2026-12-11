@@ -65,7 +65,7 @@ python3 <teammates>/launch-teammate.py [--read-only] --role <role> <run> <name> 
 
 On every `DONE`, run `python3 <teammates>/verify-report.py <run> <name>` before you act on the report. It checks that the report and marker are from this tasking, that each declared proof ran in the teammate's worktree on its current HEAD with nothing uncommitted and exited 0, and that the report's `commit:` line names that HEAD. `verdict: unverified` means the work isn't done, whatever the report says; re-task the teammate with the FAIL lines in a [job file](#re-task-job-files), the way the re-tasking paragraph under "Launch, re-task, close" in agent-teammates' `SKILL.md` says.
 
-Keep at most two teammates that write (edit files or commit) working at once, plus the steward. Read-only teammates (the reviewer, the security reviewer, the brief checker, the fix checker) do not count, and neither does a teammate between jobs (agent-teammates explains the limit). Keep agent-teammates' watchdog running for as long as anyone is live, and act on its events the way that skill says.
+Keep at most two teammates that write (edit files or commit) working at once, plus the steward. Read-only teammates (the reviewer, the security reviewer, the brief checker, the fix checker) do not count, and neither does a teammate between jobs (agent-teammates explains the limit). Keep agent-teammates' watchdog running for as long as anyone is live, with the tool and mode that "Run the watchdog" in its `references/harness-<HARNESS>.md` names, and act on its events the way that skill says.
 
 ## Crew members
 
