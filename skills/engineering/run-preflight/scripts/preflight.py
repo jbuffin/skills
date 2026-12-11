@@ -30,7 +30,7 @@ HERE = Path(__file__).resolve().parent
 SETTINGS_NAMES = ("team.env", "preflight.env")
 ASSIGNMENT = re.compile(r"\s*(?:export\s+)?([A-Za-z_]\w*)=(.*)")
 SECRET_LITERAL = re.compile(rb"(password|passwd|secret|token)\s*[=:]\s*[^\s<$]{6,}")
-NO_PR_TRIGGER = 2  # ci-branch-check.py's exit code
+NO_PR_TRIGGER = 2
 failures: list[str] = []
 
 

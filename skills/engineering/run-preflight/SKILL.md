@@ -9,7 +9,9 @@ An unattended run fails at the first thing only the engineer can give it, like a
 
 A requirement counts as settled only once it has actually been exercised. Someone saying yes isn't enough.
 
-`<skill-dir>` is this skill's folder; write it as a literal absolute path in every command and rule. On Windows, run `python` in place of `python3`.
+`<skill-dir>` is this skill's folder; write it as a literal absolute path in every command and rule.
+
+On Windows, run `python` in place of `python3`.
 
 ## 1. Requirements manifest
 
@@ -60,7 +62,7 @@ Bash(<a push wrapper that pins the refspec> <run>:*)
 
 Pin each `secret-run.py` rule to one service, one variable and one consumer command, and add one rule per consumer. A prefix rule on the helper alone, `Bash(python3 <skill-dir>/scripts/secret-run.py:*)`, is the one to refuse. The command runs from the tail of the helper's arguments, so it approves any command with the secret already exported (`… -- sh -c 'echo $STAGE_PASS'` would print it). The same goes for any helper that runs the command after its `--`.
 
-A skill's other scripts get one prefix rule each, `Bash(python3 <skill-dir>/scripts/<name>.py:*)`, never a rule for bare `python` or `python3`. Copilot CLI has no per-script rule. An unattended Copilot lead gets `shell(python)` (`shell(python3)` on macOS and Linux), which lets any Python code run, so say that when you propose it.
+A skill's other scripts get one prefix rule each, `Bash(python3 <skill-dir>/scripts/<name>.py:*)`, never a rule for bare `python` or `python3`. Copilot CLI has no per-script rule. An unattended Copilot lead gets `shell(python)`, which lets any Python code run, so say that when you propose it. On macOS and Linux, `python3` replaces `python`.
 
 Force-pushes go through a wrapper that pins the refspec to the run's own branches, such as commodore's `push-branch.sh`. A prefix rule on `git push --force-with-lease origin <branch-prefix>*` also matches `origin <branch-prefix>x:main`, which force-pushes main.
 

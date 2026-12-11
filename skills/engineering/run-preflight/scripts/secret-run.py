@@ -10,7 +10,7 @@ import sys
 from pathlib import Path
 
 BACKEND = Path(__file__).resolve().with_name("secret-backend.py")
-MIN_ARGS = 3  # service, variable, command
+MIN_ARGS = 3
 
 
 def main() -> int:
