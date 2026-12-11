@@ -14,7 +14,7 @@ import sys
 from admiral_lib import OLD_ADMIRAL, Team, crew_list, crew_takes, hop, main, on_path
 
 FLEET_COLUMNS = 3
-BG_LINES = re.compile(r"(OK|FAIL) +claude (agents|background sessions)")
+BG_LINES = re.compile(r"(OK|FAIL) +(claude (agents|background sessions)|a claude daemon)")
 
 
 def say(status, text):
@@ -153,7 +153,7 @@ def run(argv):
         return 5
     team = Team(argv[0])
     failed = False
-    # the claude driver exits on its own FAIL lines, so drop the two about `claude agents` and count what is left
+    # the claude driver exits on its own FAIL lines, so drop those about `claude --bg` and count what is left
     _, text = hop(team.driver.own, "preflight", [team.dir], merge=True)
     kept = [line for line in text.split("\n") if not BG_LINES.match(line)]
     out = "\n".join(kept).rstrip("\n")

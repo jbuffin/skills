@@ -218,9 +218,10 @@ DEFAULT_ROLES = [
     "MODEL_TARGET_STEWARD=sonnet",
     "MODEL_SCRIBE=sonnet",
 ]
-# The claude driver's own preflight needs `claude` on PATH and `claude agents --json` to succeed.
+# The claude driver's own preflight needs `claude agents --json` to succeed, a login and a trusted repo.
 FAKE_CLAUDE = """#!/bin/sh
 [ "$1" = agents ] && echo "[]"
+[ "$1" = auth ] && echo '{"loggedIn": true}'
 exit 0
 """
 PROBE_STUB = """#!/bin/sh
@@ -255,6 +256,8 @@ class PreflightCase(unittest.TestCase):
         fake = self.bin / "claude"
         fake.write_text(FAKE_CLAUDE)
         fake.chmod(0o755)
+        trusted = {"projects": {str(self.repo): {"hasTrustDialogAccepted": True}}}
+        (self.home / ".claude.json").write_text(json.dumps(trusted))
 
     def team_env(self, *lines, model="sonnet", advisor="opus", roles=DEFAULT_ROLES, harness="claude"):
         body = [

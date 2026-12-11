@@ -7,9 +7,11 @@ import shutil
 import subprocess
 
 from claude_lib import (
+    TOKEN,
     Team,
     advisor_same_family,
     bg_id,
+    credential,
     list_agents,
     live_named,
     main,
@@ -104,7 +106,9 @@ class Launch:
         refused = self.refused()
         if refused is not None:
             return refused
-        rc, out = run_claude(self.team, self.argv(), cwd=self.workdir)
+        # the launch that starts the daemon hands it the token; every later teammate inherits the daemon's environment
+        token = credential(self.team) == TOKEN
+        rc, out = run_claude(self.team, self.argv(), cwd=self.workdir, token=token)
         clean = strip_ansi(out).rstrip("\n")
         session_id = bg_id(clean)
         if rc != 0:

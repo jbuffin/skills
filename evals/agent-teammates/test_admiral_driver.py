@@ -538,15 +538,25 @@ class TestPreflight(WorldCase):
         self.assertNotIn("claude found", done.out)
         self.assertRegex(done.out, r"(?m)^OK +admiral found")
 
-    def test_all_checks_pass_and_claudes_trust_warning_is_kept(self):
+    def test_all_checks_pass_on_a_trusted_checkout(self):
+        self.w.trust_checkout()
         done = self.preflight()
         self.assertEqual(done.code, OK, done.text)
         self.assertNotIn("FAIL", done.out)
         self.assertRegex(done.out, r"(?m)^OK +claude found")
-        self.assertRegex(done.out, r"(?m)^WARN .*not marked trusted")
 
-    def test_claudes_agents_failure_is_not_reported(self):
+    def test_claudes_trust_failure_is_kept(self):
+        done = self.preflight()
+        self.assertEqual(done.code, FAILED, done.text)
+        self.assertRegex(done.out, r"(?m)^FAIL .*trust")
+
+    def test_claudes_background_session_failures_are_not_reported(self):
+        self.w.trust_checkout()
         self.w.ctl_write("claude-agents.rc", "1")
+        self.w.ctl_write("claude-logged-out", "")
+        self.w.ctl_write("claude-token", "tok")
+        self.w.ctl_write("keychain.json", '{"agent-team/claude/oauth-token": "tok"}')
+        self.w.ctl_write("claude-daemon", "running (pid 4242)")
         done = self.preflight()
         self.assertEqual(done.code, OK, done.text)
         self.assertNotIn("FAIL", done.out)

@@ -40,6 +40,12 @@ BUILTIN = (
     "fewer-permission-prompts",
 )
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
+TOKEN_ITEM = "agent-team/claude/oauth-token"
+TOKEN_VAR = "CLAUDE_CODE_OAUTH_TOKEN"
+PREFLIGHT_SCRIPTS = Path(__file__).resolve().parents[4] / "run-preflight" / "scripts"
+SECRET_RUN = PREFLIGHT_SCRIPTS / "secret-run.py"
+LOGIN = "login"
+TOKEN = "token"
 
 
 def config_dir(team):
@@ -83,11 +89,45 @@ def live_named(listing, name):
         return re.search(r'"name": *"' + re.escape(name) + '"', listing) is not None
 
 
-def run_claude(team, args, cwd=None):
+def claude_argv(args, token=False):
+    """`claude <args>`, or with token, the same call run by secret-run.py with the stored token in its environment."""
+    if token:
+        return [sys.executable, str(SECRET_RUN), TOKEN_ITEM, TOKEN_VAR, "--", "claude", *args]
+    return ["claude", *args]
+
+
+def logged_in(team, token=False):
+    """Does `claude auth status --json` say logged in, with the stored token when `token`?"""
+    if token and not SECRET_RUN.is_file():
+        return False
+    try:
+        done = subprocess.run(
+            claude_argv(["auth", "status", "--json"], token),
+            env=claude_env(team),
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            check=False,
+        )
+        status = json.loads(done.stdout)
+    except (OSError, ValueError):
+        return False
+    return isinstance(status, dict) and status.get("loggedIn") is True
+
+
+def credential(team):
+    """LOGIN when Claude Code's own login works, else TOKEN when the stored token logs in, else None."""
+    if logged_in(team):
+        return LOGIN
+    return TOKEN if logged_in(team, token=True) else None
+
+
+def run_claude(team, args, cwd=None, token=False):
     """(exit code, stdout and stderr together) of a `claude` call; 127 with the reason when it can't start."""
     try:
         done = subprocess.run(
-            ["claude", *args],
+            claude_argv(args, token),
             cwd=cwd,
             env=claude_env(team),
             stdin=subprocess.DEVNULL,

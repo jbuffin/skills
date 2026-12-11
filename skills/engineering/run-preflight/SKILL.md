@@ -19,7 +19,7 @@ Walk through the plan step by step, including every agent's actions within each 
 
 | Kind | Examples | Settled by |
 | --- | --- | --- |
-| Secrets | a stage test user's password, API tokens | the engineer storing them (section 2) |
+| Secrets | a stage test user's password, API tokens; `agent-team/claude/oauth-token` when Claude Code teammates have no login of their own | the engineer storing them (section 2) |
 | Accounts and data | a test user with several tenants, or enough records for the scenarios | the engineer confirming, or choosing scenarios the data supports |
 | Shared data the run writes | stage records a test changes, uploads, sent messages | named test records, a way to reset them, and the engineer's OK |
 | Target | the device, browser or environment the work is evaluated on, who else uses it, what must not be touched | the `target-evaluation` skill, and telling other sessions to stay off it |
