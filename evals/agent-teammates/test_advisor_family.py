@@ -7,7 +7,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from admiral_world import (
-    PORT_ADMIRAL,
     PORT_COMMODORE,
     REPO,
     SCRIPTS,
@@ -107,7 +106,6 @@ class AdmiralLaunchCase(WorldCase):
         return split_launch(self, calls[0], "alpha")
 
 
-@needs_zsh(PORT_ADMIRAL)
 class TestAdmiralClaudeArmFamilyRule(AdmiralLaunchCase):
     def test_opus_teammate_with_advisor_opus_gets_no_advisor_args(self):
         flags, args = self.launch("opus", "opus")

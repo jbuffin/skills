@@ -8,7 +8,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from admiral_world import (
-    PORT_ADMIRAL,
     PORT_CODEX,
     PORT_COPILOT,
     SCRIPTS,
@@ -107,7 +106,6 @@ class TestLaunchOutsideAdmiral(LockCase):
         self.assertTrue(self.w.wait_finished("codex"), self.w.calls("codex"))
 
 
-@needs_zsh(PORT_ADMIRAL)
 class TestLaunchInsideAdmiral(LockCase):
     def test_a_locked_writer_goes_through_crew_launch_with_the_harness(self):
         done = self.launch("impl", ship=SHIP)
@@ -129,6 +127,7 @@ class TestLaunchInsideAdmiral(LockCase):
         self.assertEqual(args[0], "--no-ask-user")
         self.assertEqual(self.row("impl")[5], "copilot")
 
+    @needs_zsh(PORT_CODEX)
     def test_a_locked_read_only_reviewer_is_delegated_headless(self):
         self.w.write_team_env(extra=["HARNESS_REVIEWER=codex", "MODEL_REVIEWER=gpt-5.5"])
         done = self.launch("rev", "--read-only", role="reviewer", ship=SHIP)
@@ -137,6 +136,7 @@ class TestLaunchInsideAdmiral(LockCase):
         self.assertTrue(self.w.wait_finished("codex"), self.w.calls("codex"))
         self.assertEqual(self.row("rev")[5], "codex")
 
+    @needs_zsh(PORT_CODEX)
     def test_autopilot_runs_a_locked_codex_teammate_headless_and_keeps_claude_on_crew_launch(self):
         done = self.launch("impl", ship=SHIP, ADMIRAL_AUTOPILOT="1")
         self.assertEqual(done.code, 0, done.text)
@@ -205,7 +205,6 @@ class TestCloseRetaskTail(LockCase):
         self.assertIn("claude", done.text)
         self.assertEqual(self.w.calls("codex"), [])
 
-    @needs_zsh(PORT_ADMIRAL)
     def test_retask_of_a_codex_row_in_a_claude_ship_uses_crew_send_and_keeps_the_column(self):
         self.six_column_row("impl", "codex")
         done = self.w.run(RETASK, self.w.team, "impl", self.w.message(), ship=SHIP)
@@ -223,7 +222,6 @@ class TestCloseRetaskTail(LockCase):
         self.assertEqual(done.code, 0, done.text)
         self.assertIn("SAID  codex report text", done.out)
 
-    @needs_zsh(PORT_ADMIRAL)
     def test_tail_of_a_locked_codex_boat_in_a_claude_ship_takes_the_raw_transcript_path(self):
         transcript = self.w.root / "boat.jsonl"
         transcript.write_text("line one\nline two\nline three\n")

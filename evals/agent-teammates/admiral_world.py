@@ -1,5 +1,6 @@
 """A temp world for the agent-teammates driver tests: fake harness CLIs on PATH, a team dir and a scratch HOME."""
 
+import atexit
 import contextlib
 import json
 import os
@@ -17,7 +18,33 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
-SCRIPTS = REPO / "skills" / "engineering" / "agent-teammates" / "scripts"
+SCRIPTS_SOURCE = REPO / "skills" / "engineering" / "agent-teammates" / "scripts"
+ADMIRAL_OPS = (
+    "advisor-probe",
+    "available",
+    "has-skill",
+    "launch",
+    "list-skills",
+    "preflight",
+    "send",
+    "status",
+    "stop",
+    "tail",
+)
+
+
+def scripts_without_legacy_admiral_ops():
+    """A copy of the scripts tree with no zsh admiral ops, so only a Python op can answer for the admiral driver."""
+    root = Path(tempfile.mkdtemp(prefix="agent-teammates-scripts-"))
+    atexit.register(shutil.rmtree, root, ignore_errors=True)
+    dest = root / "scripts"
+    shutil.copytree(SCRIPTS_SOURCE, dest, ignore=shutil.ignore_patterns("__pycache__"))
+    for name in (*ADMIRAL_OPS, "lib.zsh"):
+        (dest / "drivers" / "admiral" / name).unlink(missing_ok=True)
+    return dest
+
+
+SCRIPTS = scripts_without_legacy_admiral_ops()
 ADMIRAL_DRIVER = SCRIPTS / "drivers" / "admiral"
 CLAUDE_DRIVER = SCRIPTS / "drivers" / "claude"
 
@@ -200,7 +227,6 @@ time.sleep = sleep
 
 PORT_CODEX = "#275 ports the Codex driver to Python"
 PORT_COPILOT = "#276 ports the Copilot driver to Python"
-PORT_ADMIRAL = "#277 ports the Admiral driver to Python"
 PORT_COMMODORE = "#278 ports commodore's scripts to Python"
 
 

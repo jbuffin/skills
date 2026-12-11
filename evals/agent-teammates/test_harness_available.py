@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from admiral_world import PORT_ADMIRAL, PORT_CODEX, SCRIPTS, SHIP, WorldCase, needs_zsh
+from admiral_world import PORT_CODEX, SCRIPTS, SHIP, WorldCase, needs_zsh
 
 AVAILABLE = SCRIPTS / "harness-available.py"
 
@@ -40,7 +40,6 @@ class TestCliOnPath(AvailableCase):
         self.assertIn("codex", done.out)
 
 
-@needs_zsh(PORT_ADMIRAL)
 class TestCantDrive(AvailableCase):
     def test_a_codex_lead_cannot_message_a_claude_teammate_outside_admiral(self):
         self.w.write_team_env(harness="codex")
@@ -54,7 +53,6 @@ class TestCantDrive(AvailableCase):
         self.assertEqual(self.check("claude", ship=None).code, 0)
 
 
-@needs_zsh(PORT_ADMIRAL)
 class TestInsideAdmiral(AvailableCase):
     def test_codex_needs_the_fleets_codex_key(self):
         self.config({"work": {}})

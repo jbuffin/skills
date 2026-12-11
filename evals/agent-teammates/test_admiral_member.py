@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from admiral_world import PORT_ADMIRAL, USAGE_NO_MEMBER, needs_zsh
+from admiral_world import USAGE_NO_MEMBER
 from test_admiral_driver import FAILED, LAUNCH, OK, USAGE, LaunchCase
 
 # Admiral puts the last --arg right before the prompt, so a flag that takes several values must not end the list.
@@ -32,7 +32,6 @@ class MemberCase(LaunchCase):
         self.assertNotIn(args[flags[-1]], MULTI_VALUE_FLAGS, args)
 
 
-@needs_zsh(PORT_ADMIRAL)
 class TestMemberArgv(MemberCase):
     def test_the_member_is_passed_to_admiral_and_no_model_is_named(self):
         _, _, flags, args = self.launched("--member", "crew-lead")
@@ -113,7 +112,6 @@ class TestMemberRefusals(MemberCase):
             self.assertIn("usage:", done.out)
         self.assertEqual(self.w.admiral(), [])
 
-    @needs_zsh(PORT_ADMIRAL)
     def test_a_member_name_outside_admirals_rule_exits_5_before_any_launch(self):
         # a trailing '-' is fine for a role and not for a member
         for member in ("Lead_X", "lead-"):
@@ -140,19 +138,16 @@ class TestMemberRefusals(MemberCase):
                 self.assertIn("--member", done.out)
         self.assertFalse((self.w.team / "admiral-delegated").exists())
 
-    @needs_zsh(PORT_ADMIRAL)
     def test_an_admiral_without_member_exits_5_naming_the_flag_before_any_launch(self):
         self.w.ctl_write("usage.txt", USAGE_NO_MEMBER)
         done = self.refused("--member", "crew-lead")
         self.assertIn("--member", done.out)
 
-    @needs_zsh(PORT_ADMIRAL)
     def test_an_admiral_without_member_still_launches_without_one(self):
         self.w.ctl_write("usage.txt", USAGE_NO_MEMBER)
         done = self.launch("--role", "test-writer")
         self.assertEqual((done.code, done.err), (OK, ""), done.text)
 
-    @needs_zsh(PORT_ADMIRAL)
     def test_an_admiral_refusal_exits_1_with_admirals_message(self):
         self.w.ctl_write("launch.rc", "1")
         self.w.ctl_write("launch.msg", "admiral: crew member nobody not found\n")
