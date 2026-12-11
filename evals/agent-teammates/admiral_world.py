@@ -86,7 +86,7 @@ import json, os, sys
 ctl = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ctl")
 args = sys.argv[1:]
 with open(os.path.join(ctl, "claude.log"), "a") as log:
-    log.write(json.dumps({{"argv": args, "stdin": ""}}) + "\\n")
+    log.write(json.dumps({{"argv": args, "stdin": "", "config": os.environ.get("CLAUDE_CONFIG_DIR")}}) + "\\n")
 if args[:2] == ["agents", "--json"] or args[:1] == ["agents"]:
     try:
         rc = int(open(os.path.join(ctl, "claude-agents.rc")).read() or 0)

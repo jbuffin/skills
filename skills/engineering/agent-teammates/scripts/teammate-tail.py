@@ -8,13 +8,14 @@ import drv
 from team_env import Team, main, usage
 
 ARGS = 2
+MAX_ARGS = 3
 
 
 def run(argv):
-    if len(argv) < ARGS or not all(argv[:ARGS]):
+    count = argv[2] if len(argv) > ARGS and argv[2] else "8"
+    if not ARGS <= len(argv) <= MAX_ARGS or not all(argv[:ARGS]) or not (count.isascii() and count.isdigit()):
         return usage(__doc__)
     who = argv[1]
-    count = argv[2] if len(argv) > ARGS and argv[2] else "8"
     team = Team(argv[0])
     session_id = team.field(who, 2) or who
     h, _, driver = team.reg_harness(who)

@@ -7,7 +7,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from claude_lib import Team, config_dir, quiet, run_repo
+from claude_lib import Team, claude_env, config_dir, quiet, run_repo
 
 ARGS = 2
 
@@ -44,7 +44,7 @@ def main():
         line("OK", "claude found")
     else:
         line("FAIL", "claude not on PATH")
-    if quiet(["claude", "agents", "--json"]) == 0:
+    if quiet(["claude", "agents", "--json"], env=claude_env(team)) == 0:
         line("OK", "claude background sessions available (claude agents)")
     else:
         line(

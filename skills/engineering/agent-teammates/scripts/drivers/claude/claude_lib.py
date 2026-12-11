@@ -11,9 +11,19 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from advisor_family import advisor_same_family
-from team_env import Team, column, git_toplevel, quiet, read_env_file, rows_of
+from team_env import Team, column, git_toplevel, main, quiet, read_env_file, rows_of, usage
 
-__all__ = ["Team", "advisor_same_family", "column", "git_toplevel", "quiet", "read_env_file", "rows_of"]
+__all__ = [
+    "Team",
+    "advisor_same_family",
+    "column",
+    "git_toplevel",
+    "main",
+    "quiet",
+    "read_env_file",
+    "rows_of",
+    "usage",
+]
 
 # The CLI's built-in skills have no SKILL.md; this list is from Claude Code 2.x, October 2026.
 BUILTIN = (
@@ -34,6 +44,13 @@ ANSI = re.compile(r"\x1b\[[0-9;]*m")
 
 def config_dir(team):
     return team.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
+
+
+def claude_env(team):
+    """A `claude` call's environment: as sourcing did, team.env replaces a CLAUDE_CONFIG_DIR the caller exports."""
+    # never export one the caller didn't: even ~/.claude moves where claude keeps .claude.json
+    key = "CLAUDE_CONFIG_DIR"
+    return dict(os.environ, **{key: team.values[key]}) if key in team.values and key in os.environ else None
 
 
 def transcript_of(team, session_id):
@@ -66,12 +83,13 @@ def live_named(listing, name):
         return re.search(r'"name": *"' + re.escape(name) + '"', listing) is not None
 
 
-def run_claude(args, cwd=None):
+def run_claude(team, args, cwd=None):
     """(exit code, stdout and stderr together) of a `claude` call; 127 with the reason when it can't start."""
     try:
         done = subprocess.run(
             ["claude", *args],
             cwd=cwd,
+            env=claude_env(team),
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
@@ -84,11 +102,12 @@ def run_claude(args, cwd=None):
     return done.returncode, done.stdout
 
 
-def list_agents(*extra):
+def list_agents(team, *extra):
     """`claude agents --json` stdout, or None when it fails."""
     try:
         done = subprocess.run(
             ["claude", "agents", "--json", *extra],
+            env=claude_env(team),
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
@@ -129,7 +148,7 @@ def plugin_dirs(cfg, plugin, repo):
             if not isinstance(item, dict) or (plugin and item.get("name") != plugin):
                 continue
             generation = item.get("generation")
-            suffix = f"~g{generation}" if generation not in (None, False) else ""
+            suffix = f"~g{generation}" if generation is not None and generation is not False else ""
             dirs.append(os.path.join(os.path.dirname(manifest), f"{item.get('name')}{suffix}"))
     return dirs
 

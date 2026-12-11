@@ -42,7 +42,10 @@ def parse(argv):
             opts[flag] = rest.pop(0)
         else:
             return None, None
-    if len(rest) < POSITIONALS or not all(rest[:POSITIONALS]):
+    # a flag after a positional would otherwise be dropped, and a dropped --read-only launches a writer
+    if not POSITIONALS <= len(rest) <= POSITIONALS + 1 or not all(rest[:POSITIONALS]):
+        return None, None
+    if any(arg.startswith("--") for arg in rest):
         return None, None
     return opts, rest
 

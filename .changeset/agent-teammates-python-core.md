@@ -20,4 +20,6 @@ agent-teammates: the core scripts and the Claude driver are Python 3.9 stdlib, s
 | `scripts/advisor-family.zsh` (sourced) | `scripts/advisor_family.py` (module; the `.zsh` stays for commodore's `team-preflight.sh`) |
 | `scripts/drivers/claude/<op>` | `python3 scripts/drivers/claude/<op>.py` (`advisor-probe`, `available`, `has-skill`, `launch`, `list-skills`, `preflight`, `status`, `stop`, `tail`) |
 
+`team.env` values are read literally, so `$HOME`, `~` and `export` are no longer expanded.
+
 `evidence.py` runs a declared proof with the first of `zsh`, `bash` and `sh` on `PATH`, where `evidence.sh` always used `zsh`.

@@ -15,7 +15,7 @@ SEND_IS_A_TOOL = 4
 
 
 def run(argv):
-    if len(argv) < ARGS or not all(argv[:ARGS]):
+    if len(argv) != ARGS or not all(argv):
         return usage(__doc__)
     name, message = argv[1], os.path.abspath(argv[2])
     team = Team(argv[0])

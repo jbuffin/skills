@@ -31,7 +31,6 @@ MAX_BYTES = 65536
 SIDECAR_PATH = re.compile(r"crew/([^/.][^/]*\.md)")
 HEX40 = re.compile(r"[0-9a-f]{40}")
 HEX64 = re.compile(r"[0-9a-f]{64}")
-MIN_QUOTED = 2
 MIN_PRINTABLE = 32
 DEL = 127
 SLUG = re.compile(r"^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$")
@@ -39,6 +38,8 @@ KEY = re.compile(r"^([a-z][a-z0-9-]*):(.*)$")
 ITEM = re.compile(r"^ +-( .*)?$")
 SKILL = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]*$")
 ENV_LINE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$")
+QUOTED_VALUE = re.compile(r"""\s*(["'])(.*?)\1(?:\s+#.*)?""")
+COMMENT = re.compile(r"(?:^|(?<=\s))#")
 MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@\[\]-]{0,127}")
 HARNESS_NAME = re.compile(r"[a-z0-9-]+")
 MODELS_MARK = "# crew models (crew.py cast)"
@@ -820,12 +821,9 @@ def read_team_env(run_dir):
         match = ENV_LINE.match(line.strip())
         if not match:
             continue
-        key, value = match.group(1), match.group(2).strip()
-        if len(value) >= MIN_QUOTED and value[0] == value[-1] and value[0] in ('"', "'"):
-            value = value[1:-1]
-        else:
-            value = value.split(" #", 1)[0].strip()
-        values[key] = value
+        key, raw = match.groups()
+        quoted = QUOTED_VALUE.fullmatch(raw)
+        values[key] = quoted.group(2) if quoted else COMMENT.split(raw, maxsplit=1)[0].strip()
     return values
 
 

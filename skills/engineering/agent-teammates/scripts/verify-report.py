@@ -137,14 +137,19 @@ def run(argv):
     team, name, rest = Path(os.path.realpath(argv[0])), argv[1], argv[2:]
     workdir = ""
     if rest[:1] == ["--workdir"]:
-        workdir, rest = os.path.realpath(rest[1] if len(rest) > 1 else "."), rest[2:]
+        if len(rest) == 1 or not rest[1]:
+            return usage(__doc__)
+        workdir, rest = os.path.realpath(rest[1]), rest[2:]
+    if any(label.startswith("--") for label in rest):
+        return usage(__doc__)
     reports = team / "reports"
     report, proof = reports / f"{name}.md", team / "prompts" / f"{name}.proof"
     c = Check()
 
     # The latest tasking: launch or retasked.py. Anything older belongs to an earlier round.
     rows = [f for f in rows_of(team / "teammates.tsv") if column(f, 1) == name]
-    c.tasked = next((int(column(f, 3)) for f in reversed(rows) if column(f, 3).isdigit()), 0)
+    times = (column(f, 3) for f in reversed(rows))
+    c.tasked = next((int(t) for t in times if t.isascii() and t.isdigit()), 0)
     workdir = workdir or next((column(f, 5) for f in reversed(rows) if column(f, 5)), "")
     if not c.tasked:
         print(f"NOTE {name} isn't in teammates.tsv (an in-process teammate?); freshness can't be checked")

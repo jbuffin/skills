@@ -67,7 +67,7 @@ def lock(handle):
 def bad_call(argv):
     if len(argv) < ARGS or not all(argv[:ARGS]):
         return True
-    if len(argv) > ARGS and argv[ARGS]:
+    if any(argv[ARGS:]):
         return argv[ARGS] != "--" or len(argv) <= EXTRA_AT or not argv[EXTRA_AT]
     return False
 

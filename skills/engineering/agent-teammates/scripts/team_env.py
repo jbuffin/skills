@@ -12,10 +12,11 @@ import drv
 SCRIPTS = Path(__file__).resolve().parent
 DRIVERS = SCRIPTS / "drivers"
 USAGE = 5
-MIN_QUOTED = 2
 ENV_LINE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$")
-HARNESS_NAME = re.compile(r"^[a-z0-9-]+$")
-TEAMMATE_NAME = re.compile(r"^[A-Za-z0-9._-]+$")
+QUOTED_VALUE = re.compile(r"""\s*(["'])(.*?)\1(?:\s+#.*)?""")
+COMMENT = re.compile(r"(?:^|(?<=\s))#")
+HARNESS_NAME = re.compile(r"[a-z0-9-]+")
+TEAMMATE_NAME = re.compile(r"[A-Za-z0-9._-]+")
 CMUX_DEFAULT = "/Applications/cmux.app/Contents/Resources/bin/cmux"
 # The defaults of the team.env table in SKILL.md.
 DEFAULTS = {
@@ -37,8 +38,14 @@ class Refusal(Exception):
         self.code = code
 
 
+def env_value(raw):
+    """The text after `KEY=`, without a `#` comment that starts it or follows whitespace, or its outer quotes."""
+    quoted = QUOTED_VALUE.fullmatch(raw)
+    return quoted.group(2) if quoted else COMMENT.split(raw, maxsplit=1)[0].strip()
+
+
 def read_env_file(path):
-    """`KEY=value` lines, parsed and never sourced: no expansion; outer quotes and a ` #` comment are dropped."""
+    """`KEY=value` lines, parsed and never sourced: no expansion."""
     values = {}
     try:
         text = Path(path).read_text(encoding="utf-8", errors="replace")
@@ -48,12 +55,7 @@ def read_env_file(path):
         match = ENV_LINE.match(line.strip())
         if not match:
             continue
-        key, value = match.group(1), match.group(2).strip()
-        if len(value) >= MIN_QUOTED and value[0] == value[-1] and value[0] in ('"', "'"):
-            value = value[1:-1]
-        else:
-            value = value.split(" #", 1)[0].strip()
-        values[key] = value
+        values[match.group(1)] = env_value(match.group(2))
     return values
 
 
@@ -70,7 +72,7 @@ def driver_value(driver_dir, key):
 
 
 def valid_name(name):
-    if not TEAMMATE_NAME.match(name) or name.startswith("."):
+    if not TEAMMATE_NAME.fullmatch(name) or name.startswith("."):
         raise Refusal(f"invalid name '{name}': use letters, digits, '.', '_' and '-', not starting with '.'")
 
 
@@ -171,7 +173,7 @@ class Team:
 
     def select(self, h, what="harness", where=""):
         """The Driver for harness `h`; a bad name raises a Refusal that says why."""
-        if not HARNESS_NAME.match(h):
+        if not HARNESS_NAME.fullmatch(h):
             place = f" in {where}" if where else ""
             raise Refusal(f"invalid {what} '{h}'{place}: use lowercase letters, digits and '-'")
         if h == "admiral":

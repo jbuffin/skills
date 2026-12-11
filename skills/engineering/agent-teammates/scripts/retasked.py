@@ -10,7 +10,7 @@ ARGS = 2
 
 
 def run(argv):
-    if len(argv) < ARGS or not all(argv[:ARGS]):
+    if len(argv) != ARGS or not all(argv):
         return usage(__doc__)
     team = Team(argv[0])
     team.retasked(team.open(argv[1]))

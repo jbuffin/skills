@@ -3,11 +3,11 @@
 
 import json
 import os
-import sys
 import time
 
-from claude_lib import Team, config_dir, transcript_of
+from claude_lib import Team, config_dir, main, transcript_of, usage
 
+ARGS = 4
 NOT_FOUND = 3
 TOOL_WIDTH = 160
 SAID_WIDTH = 240
@@ -35,7 +35,9 @@ def lines_of(path):
                     continue
                 if part.get("type") == "tool_use":
                     given = part.get("input") if isinstance(part.get("input"), dict) else {}
-                    value = next((given[k] for k in INPUT_KEYS if given.get(k) not in (None, False)), "")
+                    value = next(
+                        (given[k] for k in INPUT_KEYS if given.get(k) is not None and given.get(k) is not False), ""
+                    )
                     shown = text_of(value).replace("\n", " ")[:TOOL_WIDTH]
                     out.append(f"TOOL  {text_of(part.get('name'))}: {shown}")
                 elif part.get("type") == "text":
@@ -43,22 +45,23 @@ def lines_of(path):
     return out
 
 
-if len(sys.argv) != 5:  # noqa: PLR2004
-    print(__doc__)
-    sys.exit(5)
-team = Team(sys.argv[1])
-label, session_id = sys.argv[2], sys.argv[3]
-try:
-    count = max(int(sys.argv[4]), 0)
-except ValueError:
-    count = 8
-path = transcript_of(team, session_id)
-if not path:
-    print(f"no transcript for {label} ({session_id}) under {config_dir(team)}/projects")
-    sys.exit(NOT_FOUND)
-print(f"transcript: {path}  (last write {int((time.time() - os.path.getmtime(path)) / 60)} min ago)")
-lines = lines_of(path)
-tools = [line for line in lines if line.startswith("TOOL")]
-said = [line for line in lines if line.startswith("SAID")]
-for line in (tools[-count:] if count else []) + said[-1:]:
-    print(line)
+def run(argv):
+    if len(argv) != ARGS or not (argv[3].isascii() and argv[3].isdigit()):
+        return usage(__doc__)
+    team = Team(argv[0])
+    label, session_id, count = argv[1], argv[2], int(argv[3])
+    path = transcript_of(team, session_id)
+    if not path:
+        print(f"no transcript for {label} ({session_id}) under {config_dir(team)}/projects")
+        return NOT_FOUND
+    print(f"transcript: {path}  (last write {int((time.time() - os.path.getmtime(path)) / 60)} min ago)")
+    lines = lines_of(path)
+    tools = [line for line in lines if line.startswith("TOOL")]
+    said = [line for line in lines if line.startswith("SAID")]
+    for line in (tools[-count:] if count else []) + said[-1:]:
+        print(line)
+    return 0
+
+
+if __name__ == "__main__":
+    main(run)

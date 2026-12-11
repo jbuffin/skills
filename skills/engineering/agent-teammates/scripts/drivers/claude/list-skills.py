@@ -13,7 +13,7 @@ if len(sys.argv) != 2:  # noqa: PLR2004
 team = Team(sys.argv[1], prepare=False)
 first = {}
 for name, path in skill_list(team, run_repo(team)):
-    if re.match(r"^[A-Za-z0-9][A-Za-z0-9._-]*$", name):
+    if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", name):
         first.setdefault(name, path)
 for name in sorted(first, key=lambda n: n.encode()):
     print(f"{name}\t{first[name]}")

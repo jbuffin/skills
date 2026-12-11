@@ -15,18 +15,21 @@ from claude_lib import (
     Team,
     advisor_same_family,
     bg_id,
+    claude_env,
     column,
     git_toplevel,
     list_agents,
     live_named,
+    main,
     quiet,
     rows_of,
     run_claude,
     strip_ansi,
     transcript_of,
+    usage,
 )
 
-ARGS = 3
+ARGS = 2
 ATTEMPTS = 2
 INTERRUPTED = 143
 BG_WARNING = "warning: --bg manages the session id"
@@ -73,7 +76,7 @@ class Probe:
 
     def stop_session(self):
         if self.session:
-            quiet(["claude", "stop", self.session])
+            quiet(["claude", "stop", self.session], env=claude_env(self.team))
         self.session = ""
 
     def cleanup(self):
@@ -135,7 +138,7 @@ class Probe:
         adv = ["--advisor", self.advisor] if self.advisor != "none" else []
         args = ["--bg", "-n", self.name, "--model", self.model, *adv]
         args += ["--permission-mode", self.team.get("PERMISSION_MODE"), prompt]
-        _, out = run_claude(args, cwd=workdir)
+        _, out = run_claude(self.team, args, cwd=workdir)
         clean = strip_ansi(out).rstrip("\n")
         self.session = bg_id(clean)
         if not self.session:
@@ -158,7 +161,7 @@ class Probe:
         if advisor_same_family(self.model, self.advisor):
             raise Done(f"ADVISOR SAME-FAMILY {self.model}")
         workdir = self.workdir()
-        live = list_agents()
+        live = list_agents(self.team)
         if live is None:
             self.off("probe session couldn't start (claude agents --json failed)")
         if live_named(live, self.name):
@@ -179,11 +182,10 @@ class Probe:
         self.off("no advisor call seen")
 
 
-def main():
-    if len(sys.argv) != ARGS or not sys.argv[1] or not sys.argv[2] or not os.path.isdir(sys.argv[1]):
-        print(__doc__.strip())
-        return 5
-    probe = Probe(sys.argv[1], sys.argv[2])
+def run(argv):
+    if len(argv) != ARGS or not argv[0] or not argv[1] or not os.path.isdir(argv[0]):
+        return usage(__doc__)
+    probe = Probe(argv[0], argv[1])
 
     def interrupted(*_):
         probe.cleanup()
@@ -204,4 +206,4 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main(run)

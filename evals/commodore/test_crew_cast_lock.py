@@ -63,6 +63,15 @@ class TestSkillsAndCell(LockCase):
         self.assertEqual(rows["reviewer"][HARNESS_CELL], "-")
 
 
+class TestTeamEnvValues(LockCase):
+    def test_a_comment_after_a_quoted_repo_is_not_part_of_it(self):
+        self.w.team_env(repo=False, lines=[f'REPO="{self.w.repo}"  # checkout'])
+        self.w.write_member("repo", "repo-only", "reviewer")
+        done = self.w.cast()
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("repo-only", done.stdout)
+
+
 class TestAvailability(LockCase):
     def test_an_unavailable_lock_exits_4_after_the_table_and_saves_nothing(self):
         self.driver("codex", "$", reason="codex CLI not found on PATH")

@@ -14,6 +14,7 @@ The BLOCKED counts and alert times persist in <team-dir>/.watch-state, so a reru
 two-polls-in-a-row and 10-minute rules. Without the flag nothing changes and no state file is written.
 """
 
+import os
 import re
 import sys
 import time
@@ -27,7 +28,7 @@ STALE_EVERY = 2700
 GONE_STATES = ("stopped", "failed", "missing")
 BLOCKED_POLLS = 2
 BOUND_ARGS = 2
-STATE_KEY = re.compile(r"^[A-Za-z0-9._:-]+$")
+STATE_KEY = re.compile(r"[A-Za-z0-9._:-]+")
 
 
 def number(text, default=0):
@@ -65,7 +66,7 @@ class Watch:
         for line in self.state_file.read_text(encoding="utf-8", errors="replace").splitlines():
             fields = line.split()
             kind, key, value = [*fields, "", "", ""][:3]
-            if not STATE_KEY.match(key) or not value.isdigit():
+            if not STATE_KEY.fullmatch(key) or not (value.isascii() and value.isdigit()):
                 continue
             if kind == "blocked":
                 self.blocked[key] = int(value)
@@ -176,10 +177,10 @@ class Watch:
 def run(argv):
     bound = 0
     if argv[:1] == ["--until-event"]:
-        if len(argv) < BOUND_ARGS or not argv[1].isdigit() or int(argv[1]) < 1:
+        if len(argv) < BOUND_ARGS or not (argv[1].isascii() and argv[1].isdigit()) or int(argv[1]) < 1:
             return usage(__doc__)
         bound, argv = int(argv[1]), argv[2:]
-    if not argv or not argv[0]:
+    if len(argv) != 1 or not os.path.isdir(argv[0]):
         return usage(__doc__)
     watch = Watch(Team(argv[0]), bound)
     polls = 0

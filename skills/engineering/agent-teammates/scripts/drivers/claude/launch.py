@@ -5,11 +5,20 @@ import os
 import re
 import shutil
 import subprocess
-import sys
 
-from claude_lib import Team, advisor_same_family, bg_id, list_agents, live_named, run_claude, strip_ansi
+from claude_lib import (
+    Team,
+    advisor_same_family,
+    bg_id,
+    list_agents,
+    live_named,
+    main,
+    run_claude,
+    strip_ansi,
+    usage,
+)
 
-ARGS = 7
+ARGS = 6
 NO_BG = 2
 SHOWN = 5
 BG_WARNING = "warning: --bg manages the session id"
@@ -47,16 +56,16 @@ def viewer(team, session_id):
 
 class Launch:
     def __init__(self, argv):
-        self.team = Team(argv[1])
-        self.name, self.workdir, self.chosen, self.prompt = argv[2:6]
-        self.read_only = argv[6] == "1"
+        self.team = Team(argv[0])
+        self.name, self.workdir, self.chosen, self.prompt = argv[1:5]
+        self.read_only = argv[5] == "1"
 
     def refused(self):
         """The exit code when no session may start, after saying why; None to go ahead."""
         if not shutil.which("claude"):
             print("claude is not on PATH")
             return 1
-        live = list_agents()
+        live = list_agents(self.team)
         if live is None:
             print(f"couldn't list live sessions (claude agents --json failed); retry before launching {self.name}")
             return 1
@@ -95,7 +104,7 @@ class Launch:
         refused = self.refused()
         if refused is not None:
             return refused
-        rc, out = run_claude(self.argv(), cwd=self.workdir)
+        rc, out = run_claude(self.team, self.argv(), cwd=self.workdir)
         clean = strip_ansi(out).rstrip("\n")
         session_id = bg_id(clean)
         if rc != 0:
@@ -113,12 +122,11 @@ class Launch:
         return 0
 
 
-def main():
-    if len(sys.argv) != ARGS:
-        print(__doc__)
-        return 5
-    return Launch(sys.argv).start()
+def run(argv):
+    if len(argv) != ARGS or argv[5] not in ("0", "1"):
+        return usage(__doc__)
+    return Launch(argv).start()
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main(run)
