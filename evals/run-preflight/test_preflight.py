@@ -68,7 +68,7 @@ class TestSecrets(PreflightCase):
         self.assertTrue(os.path.samefile(script, SCRIPTS / "secret-store.py"), script)
 
     def test_present_item_is_ok_and_its_value_is_never_read(self):
-        self.put(SERVICE, VALUE)
+        self.put(SERVICE, VALUE, account="someone-else")
         self.settings(f"SECRETS={SERVICE}")
         done = self.preflight()
         self.assert_passes(done)

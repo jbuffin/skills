@@ -17,16 +17,22 @@ class TestSecretRun(SecretCase):
         self.env["EXPECTED"] = VALUE
 
     def secret_run(self, *args):
-        return self.run_script("secret-run.py", *args)
+        done = self.run_script("secret-run.py", *args)
+        self.assert_hidden(done)
+        return done
 
     def with_child(self, service=SERVICE, code=CHILD):
         return self.secret_run(service, "DEMO_TOKEN", "--", sys.executable, "-c", code)
 
-    def test_child_gets_an_existing_item_in_its_environment_and_nothing_is_printed(self):
+    def test_child_gets_the_value_in_its_environment_and_nothing_is_printed(self):
         done = self.with_child()
         self.assert_exit(done, 0)
         self.assertEqual((done.stdout, done.stderr), ("", ""))
-        self.assert_hidden(done)
+
+    def test_existing_item_stored_under_another_account_is_read(self):
+        self.put(SERVICE, VALUE, account="someone-else")
+        done = self.with_child()
+        self.assert_exit(done, 0)
 
     def test_exit_code_is_the_commands(self):
         done = self.with_child(code="import sys; sys.exit(7)")
@@ -40,12 +46,10 @@ class TestSecretRun(SecretCase):
         self.put(SERVICE, VALUE + "\n\n")
         done = self.with_child()
         self.assert_exit(done, 0)
-        self.assert_hidden(done)
 
     def test_command_not_found_exits_127(self):
         done = self.secret_run(SERVICE, "DEMO_TOKEN", "--", "no-such-command-for-this-test")
         self.assert_exit(done, 127)
-        self.assert_hidden(done)
 
     def test_missing_item_exits_3_without_running_the_command(self):
         done = self.with_child("agent-team/fake-test/missing", "print('child ran')")
@@ -59,7 +63,6 @@ class TestSecretRun(SecretCase):
         self.assert_exit(done, 3)
         self.assertEqual(done.stdout, "")
         self.assertIn(SERVICE, done.stderr)
-        self.assert_hidden(done)
 
     def test_no_backend_exits_4_without_reading_the_store(self):
         self.env["AGENT_SECRET_BACKEND"] = "no-such-backend"
@@ -67,7 +70,6 @@ class TestSecretRun(SecretCase):
         self.assert_exit(done, 4)
         self.assertEqual(done.stdout, "")
         self.assertEqual(self.calls(), [])
-        self.assert_hidden(done)
 
     def test_missing_command_is_a_usage_error(self):
         for args in ([SERVICE, "DEMO_TOKEN"], [SERVICE, "DEMO_TOKEN", "--"]):

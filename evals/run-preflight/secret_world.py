@@ -32,7 +32,8 @@ with open(os.environ["FAKE_STORE"]) as fh:
     store = json.load(fh)
 service = args[args.index("-s") + 1]
 if args[0] == "find-generic-password":
-    if service not in store:
+    account = args[args.index("-a") + 1] if "-a" in args else None
+    if service not in store or account not in (None, store[service]["account"]):
         print("security: The specified item could not be found in the keychain.", file=sys.stderr)
         sys.exit(44)
     print(store[service]["value"] if "-w" in args else 'keychain: "login.keychain-db"')
@@ -127,9 +128,9 @@ class SecretCase(unittest.TestCase):
             check=False,
         )
 
-    def put(self, service, value):
+    def put(self, service, value, account=USER):
         store = self.stored()
-        store[service] = {"value": value, "account": USER}
+        store[service] = {"value": value, "account": account}
         self.store_file.write_text(json.dumps(store))
 
     def stored(self):
