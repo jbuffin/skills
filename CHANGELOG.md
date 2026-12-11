@@ -1,5 +1,71 @@
 # jasonbuffin-skills
 
+## 3.7.0
+
+### Minor Changes
+
+- [#314](https://github.com/jbuffin/skills/pull/314) [`dac13ab`](https://github.com/jbuffin/skills/commit/dac13abc94b2eac6ce58d66709c82bfed0ca6bd4) Thanks [@jbuffin](https://github.com/jbuffin)! - agent-teammates: the Admiral driver is Python 3.9 stdlib, so it runs on Linux without zsh, `jq` or `/usr/bin/python3`. Run each operation as `python3 <teammates>/drivers/admiral/<op>.py`. Update allow rules that name the old paths:
+  
+  | Old | New |
+  | --- | --- |
+  | `scripts/drivers/admiral/advisor-probe` | `python3 scripts/drivers/admiral/advisor-probe.py` |
+  | `scripts/drivers/admiral/available` | `python3 scripts/drivers/admiral/available.py` |
+  | `scripts/drivers/admiral/has-skill` | `python3 scripts/drivers/admiral/has-skill.py` |
+  | `scripts/drivers/admiral/launch` | `python3 scripts/drivers/admiral/launch.py` |
+  | `scripts/drivers/admiral/list-skills` | `python3 scripts/drivers/admiral/list-skills.py` |
+  | `scripts/drivers/admiral/preflight` | `python3 scripts/drivers/admiral/preflight.py` |
+  | `scripts/drivers/admiral/send` | `python3 scripts/drivers/admiral/send.py` |
+  | `scripts/drivers/admiral/status` | `python3 scripts/drivers/admiral/status.py` |
+  | `scripts/drivers/admiral/stop` | `python3 scripts/drivers/admiral/stop.py` |
+  | `scripts/drivers/admiral/tail` | `python3 scripts/drivers/admiral/tail.py` |
+  | `scripts/drivers/admiral/lib.zsh` (sourced) | `scripts/drivers/admiral/admiral_lib.py` (module) |
+  
+  `team-env.zsh` stays for the Codex and Copilot drivers.
+
+- [#310](https://github.com/jbuffin/skills/pull/310) [`bee7835`](https://github.com/jbuffin/skills/commit/bee7835a6b5eb9909d8a050ae24535fe1d1f9c4a) Thanks [@jbuffin](https://github.com/jbuffin)! - agent-teammates: the core scripts and the Claude driver are Python 3.9 stdlib, so they run on Linux without zsh. Run each script as `python3 <teammates>/<name>.py` (`python` on Windows). Update allow rules that name the old paths:
+  
+  | Old | New |
+  | --- | --- |
+  | `scripts/launch-teammate.sh` | `python3 scripts/launch-teammate.py` |
+  | `scripts/close-teammate.sh` | `python3 scripts/close-teammate.py` |
+  | `scripts/retask.sh` | `python3 scripts/retask.py` |
+  | `scripts/retasked.sh` | `python3 scripts/retasked.py` |
+  | `scripts/watch-teammates.sh` | `python3 scripts/watch-teammates.py` |
+  | `scripts/verify-report.sh` | `python3 scripts/verify-report.py` |
+  | `scripts/evidence.sh` | `python3 scripts/evidence.py` |
+  | `scripts/teammate-tail.sh` | `python3 scripts/teammate-tail.py` |
+  | `scripts/detect-harness.sh` | `python3 scripts/detect-harness.py` |
+  | `scripts/harness-available.sh` | `python3 scripts/harness-available.py` |
+  | `scripts/team-env.zsh` (sourced) | `scripts/team_env.py` (module; `team-env.zsh` stays for the Codex and Copilot drivers) |
+  | `scripts/advisor-family.zsh` (sourced) | `scripts/advisor_family.py` (module; the `.zsh` stays for commodore's `team-preflight.sh`) |
+  | `scripts/drivers/claude/<op>` | `python3 scripts/drivers/claude/<op>.py` (`advisor-probe`, `available`, `has-skill`, `launch`, `list-skills`, `preflight`, `status`, `stop`, `tail`) |
+  
+  `team.env` values are read literally, so `$HOME`, `~` and `export` are no longer expanded.
+  
+  `evidence.py` runs a declared proof with the first of `zsh`, `bash` and `sh` on `PATH`, where `evidence.sh` always used `zsh`.
+
+- [#311](https://github.com/jbuffin/skills/pull/311) [`d3d211f`](https://github.com/jbuffin/skills/commit/d3d211f2efa525cf896de1e11541ef08e637e258) Thanks [@jbuffin](https://github.com/jbuffin)! - run-preflight's scripts are now Python, and it gains a secret backend and a command that stores secrets. Allow rules
+  name the script paths, so update yours:
+  
+  - `run-preflight/scripts/preflight.sh` → `run-preflight/scripts/preflight.py`
+  - `run-preflight/scripts/secret-run.sh` → `run-preflight/scripts/secret-run.py`
+  - new: `run-preflight/scripts/secret-backend.py`
+  - new: `run-preflight/scripts/secret-store.py`
+  
+  Run each as `python3 <skill-dir>/scripts/<name>.py` (`python` on Windows). The only secret backend is the macOS
+  Keychain, and existing items keep working. `secret-store.py` replaces an existing item and keeps its account. It
+  stores values longer than 128 characters, and refuses a value that isn't printable ASCII (no tab or carriage return)
+  or is too long for one `security` command (about 2,000 characters), and a service name with spaces, quotes or
+  backslashes. It fails when it can't reuse the existing item's account, or when the service holds more than one item;
+  delete the old items, then store again. Usage and error messages now go to stderr. `preflight.py` reads the settings
+  file as `KEY=value` lines and never runs it, so `$VAR` and `~` in a value stay literal.
+
+- [#312](https://github.com/jbuffin/skills/pull/312) [`f735526`](https://github.com/jbuffin/skills/commit/f73552647009f94b0b9c5f0a753af07cdad45044) Thanks [@jbuffin](https://github.com/jbuffin)! - agent-teammates' watchdog (`watch-teammates.py`) now exits after its first event, or after 30 polls, unless you pass `--stream`, so a coordinator that runs it as a background command is woken. On Claude Code, run it under the Monitor tool with `--stream`.
+
+### Patch Changes
+
+- [#258](https://github.com/jbuffin/skills/pull/258) [`4c401cc`](https://github.com/jbuffin/skills/commit/4c401cc87511125b86247583da4ef9822591ee49) Thanks [@jbuffin](https://github.com/jbuffin)! - Skill text and docs now use American spelling.
+
 ## 3.6.0
 
 ### Minor Changes
