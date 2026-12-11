@@ -3,11 +3,13 @@
 import contextlib
 import json
 import os
+import queue
 import shutil
 import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from datetime import datetime, timezone
@@ -168,6 +170,17 @@ with open(os.path.join(ctl, "{tool}.log"), "a") as log:
 print("{answer}")
 """
 
+# Returns at once; the ctl/sleep.limit'th call kills the script that called it, so a loop that never exits ends.
+FAKE_SLEEP = """#!{python}
+import json, os, signal, sys
+ctl = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ctl")
+log = os.path.join(ctl, "sleep.log")
+with open(log, "a") as out:
+    out.write(json.dumps({{"argv": sys.argv[1:], "stdin": ""}}) + "\\n")
+if len(open(log).readlines()) >= int(open(os.path.join(ctl, "sleep.limit")).read()):
+    os.kill(os.getppid(), signal.SIGTERM)
+"""
+
 
 PORT_CODEX = "#275 ports the Codex driver to Python"
 PORT_COPILOT = "#276 ports the Copilot driver to Python"
@@ -298,6 +311,14 @@ class World:
         )
         return Result(proc)
 
+    def fake_sleep(self, limit):
+        self.ctl_write("sleep.limit", str(limit))
+        self.install("sleep", FAKE_SLEEP)
+
+    def start(self, script, *args, **extra_env):
+        """A script that runs until stopped; the caller must call stop()."""
+        return Running([str(script), *map(str, args)], self.env(**extra_env), self.root)
+
     def prompt(self, name, text="do the job\n"):
         path = self.team / "prompts" / f"{name}.md"
         path.write_text(text)
@@ -367,6 +388,50 @@ class World:
                 return True
             time.sleep(0.05)
         return False
+
+
+class Running:
+    def __init__(self, argv, env, cwd):
+        self.proc = subprocess.Popen(
+            argv,
+            env=env,
+            cwd=cwd,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            start_new_session=True,
+        )
+        self.lines = []
+        self.pending = queue.Queue()
+        self.reader = threading.Thread(target=self.read, daemon=True)
+        self.reader.start()
+
+    def read(self):
+        for line in self.proc.stdout:
+            self.pending.put(line.rstrip("\n"))
+        self.pending.put(None)
+
+    def next_line(self, timeout=15):
+        """The next line of output; None if none came in time or the script ended."""
+        try:
+            line = self.pending.get(timeout=timeout)
+        except queue.Empty:
+            return None
+        if line is not None:
+            self.lines.append(line)
+        return line
+
+    def running(self):
+        return self.proc.poll() is None
+
+    def stop(self):
+        # the whole group: a child left behind would hold the pipe open
+        with contextlib.suppress(OSError):
+            os.killpg(self.proc.pid, signal.SIGTERM)
+        self.proc.wait(timeout=15)
+        self.reader.join(timeout=15)
+        self.proc.stdout.close()
 
 
 def alive(pid):
