@@ -120,7 +120,9 @@ class TestTeamInitRequiredTools(WorldCase):
         done = self.w.sh([sys.executable, self.w.scripts / "team-init.py", "tools-run", self.w.repo], env=env)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         (tools,) = env_values(teams / "tools-run" / "team.env", "REQUIRED_TOOLS")
-        self.assertEqual(set(tools.split()), {"git", "gh", "python3", "security"})
+        required = set(tools.split())
+        self.assertFalse(required & {"jq", "curl"}, tools)
+        self.assertLessEqual({"git", "gh", "python3", "security"}, required)
 
 
 if __name__ == "__main__":

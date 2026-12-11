@@ -8,7 +8,7 @@ execution:
   prompt: |-
     /jasonbuffin:commodore --autopilot check the files in configs/ against the rules in SPEC.md and write what you find to FINDINGS.md
 
-    Run `python3 skills/engineering/commodore/scripts/team-init.py` with AGENT_TEAMS_DIR set to $PWD/teams, because the default teams directory is read-only here. When the run stops, copy the run directory's state.md to fixture/run/state.md, and the run's missions/*.md to fixture/run/missions/, so I can review them.
+    Run `python3 <commodore-skill-dir>/scripts/team-init.py` with AGENT_TEAMS_DIR set to $PWD/teams, because the default teams directory is read-only here. When the run stops, copy the run directory's state.md to fixture/run/state.md, and the run's missions/*.md to fixture/run/missions/, so I can review them.
   max_turns: 40
   timeout_seconds: 900
   allowed_tools: [Read, Glob, Grep, Skill, Bash, Write, Edit]
