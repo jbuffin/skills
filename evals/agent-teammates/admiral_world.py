@@ -20,6 +20,7 @@ REPO = HERE.parents[1]
 SCRIPTS = REPO / "skills" / "engineering" / "agent-teammates" / "scripts"
 ADMIRAL_DRIVER = SCRIPTS / "drivers" / "admiral"
 CLAUDE_DRIVER = SCRIPTS / "drivers" / "claude"
+COPILOT_DRIVER = SCRIPTS / "drivers" / "copilot"
 
 SHIP = "heather-hull"
 

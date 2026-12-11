@@ -8,7 +8,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from admiral_world import (
-    PORT_COPILOT,
     SCRIPTS,
     SHIP,
     WorldCase,
@@ -72,7 +71,6 @@ class TestLaunchOutsideAdmiral(LockCase):
         self.assertEqual(len(row), 6, row)
         self.assertEqual(row[5], "claude")
 
-    @needs_zsh(PORT_COPILOT)
     def test_harness_flag_beats_the_lock(self):
         done = self.launch("impl", "--harness", "copilot")
         self.assertEqual(done.code, 0, done.text)
@@ -80,7 +78,6 @@ class TestLaunchOutsideAdmiral(LockCase):
         self.assertEqual(self.w.calls("codex"), [])
         self.assertEqual(self.row("impl")[5], "copilot")
 
-    @needs_zsh(PORT_COPILOT)
     def test_a_bad_harness_name_is_refused_before_any_driver_call(self):
         for bad in ("admiral", "nosuch"):
             with self.subTest(harness=bad):
