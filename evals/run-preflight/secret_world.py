@@ -15,14 +15,21 @@ USER = "dummy-user"
 VALUE = "dummy val $HOME 'q' \"d\"; `x`"
 HIDDEN = "dummy val"
 
-# Like the real `security`, `add ... -w` asks for the value twice and stores an empty one when it gets one line.
+# Like the real `security`, `add ... -w` asks for the value twice, on the controlling terminal if there is one, and
+# stores an empty one when it gets one line.
 FAKE_SECURITY = """\
 import json
 import os
 import sys
 
 args = sys.argv[1:]
-data = sys.stdin.read() if args[:1] == ["add-generic-password"] else ""
+data = ""
+if args[:1] == ["add-generic-password"]:
+    try:
+        with open("/dev/tty") as tty:
+            data = tty.readline() + tty.readline()
+    except OSError:
+        data = sys.stdin.read()
 with open(os.environ["FAKE_LOG"], "a") as log:
     log.write(json.dumps({"argv": args, "stdin": data}) + "\\n")
 if os.environ.get("FAKE_SECURITY_FAIL"):

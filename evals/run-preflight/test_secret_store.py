@@ -1,8 +1,14 @@
-"""secret-store.py stores a piped value without putting it on argv or in its output."""
+"""secret-store.py stores a piped or typed value without putting it on argv or in its output."""
 
+import os
+import pty
+import select
+import signal
+import sys
+import time
 import unittest
 
-from secret_world import USER, VALUE, SecretCase
+from secret_world import SCRIPTS, USER, VALUE, SecretCase
 
 SERVICE = "agent-team/fake-test/token"
 
@@ -24,6 +30,30 @@ class TestSecretStore(SecretCase):
 
     def test_piped_value_lands_in_the_store_and_never_on_argv(self):
         self.assert_stored(self.store(SERVICE))
+
+    def test_value_typed_at_a_terminal_is_stored_without_echo(self):
+        pid, terminal = pty.fork()
+        if pid == 0:
+            os.execve(sys.executable, [sys.executable, str(SCRIPTS / "secret-store.py"), SERVICE], self.env)
+        self.addCleanup(os.close, terminal)
+        output, typed, deadline = b"", False, time.monotonic() + 30
+        while True:
+            if not select.select([terminal], [], [], max(0, deadline - time.monotonic()))[0]:
+                os.kill(pid, signal.SIGKILL)
+                self.fail(f"secret-store.py waited for more input:\n{output!r}")
+            try:
+                chunk = os.read(terminal, 1024)
+            except OSError:  # Linux reports the closed terminal as an error
+                break
+            if not chunk:
+                break
+            output += chunk
+            if not typed and b":" in output:
+                os.write(terminal, VALUE.encode() + b"\n")
+                typed = True
+        self.assertEqual(os.waitpid(pid, 0)[1], 0, output)
+        self.assertEqual(self.stored(), {SERVICE: {"value": VALUE, "account": USER}})
+        self.assertNotIn(b"dummy val", output)
 
     def test_value_without_a_final_newline_is_stored_whole(self):
         self.assert_stored(self.store(SERVICE, stdin=VALUE))
