@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(os.path.realpath(__file__)).parent.parent.parent / "
 from team_env import CMUX_DEFAULT, read_env_file
 
 USAGE = 5
+ARGS = 2
 MISSING_SKILL = 6
 NO_HARNESS = 7
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
@@ -276,7 +277,7 @@ def admiral_lines():
 
 
 def run(argv):
-    if len(argv) < 2 or not argv[0] or not argv[1]:
+    if len(argv) < ARGS or not argv[0] or not argv[1]:
         return refuse("usage: team-init.py <run-name> <repo>", USAGE)
     name = argv[0]
     repo = os.path.realpath(argv[1])
