@@ -150,7 +150,7 @@ def scan(folder: str, settings_arg: str) -> None:
     for path in sorted(glob.glob(os.path.join(glob.escape(folder), "*.env"))):
         name = os.path.basename(path)
         if name not in SETTINGS_NAMES and os.path.realpath(path) != settings_arg:
-            bad(f"plaintext env file {name} in {folder}; move its secrets to the Keychain and delete it")
+            bad(f"plaintext env file {name} in {folder}; move its secrets to the secret store and delete it")
     for root, dirs, names in os.walk(folder):
         dirs.sort()
         for name in sorted(names):

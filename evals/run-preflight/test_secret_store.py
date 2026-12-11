@@ -11,6 +11,11 @@ import unittest
 from secret_world import SCRIPTS, USER, VALUE, SecretCase
 
 SERVICE = "agent-team/fake-test/token"
+PRINT_GOT = "import os, sys; sys.stdout.write(os.environ['GOT'])"
+
+
+def item(value=VALUE, account=USER):
+    return {"service": SERVICE, "account": account, "value": value}
 
 
 class TestSecretStore(SecretCase):
@@ -19,13 +24,13 @@ class TestSecretStore(SecretCase):
 
     def assert_stored(self, done):
         self.assert_exit(done, 0)
-        self.assertEqual(self.stored(), {SERVICE: {"value": VALUE, "account": USER}})
+        self.assertEqual(self.stored(), [item()])
         self.assert_hidden(done)
 
     def assert_refused(self, done, code):
         self.assert_exit(done, code)
         self.assertEqual(self.calls("add-generic-password"), [])
-        self.assertEqual(self.stored(), {})
+        self.assertEqual(self.stored(), [])
         self.assert_hidden(done)
 
     def test_piped_value_lands_in_the_store_and_never_on_argv(self):
@@ -52,7 +57,7 @@ class TestSecretStore(SecretCase):
                 os.write(terminal, VALUE.encode() + b"\n")
                 typed = True
         self.assertEqual(os.waitpid(pid, 0)[1], 0, output)
-        self.assertEqual(self.stored(), {SERVICE: {"value": VALUE, "account": USER}})
+        self.assertEqual(self.stored(), [item()])
         self.assertNotIn(b"dummy val", output)
 
     def test_value_without_a_final_newline_is_stored_whole(self):
@@ -61,6 +66,42 @@ class TestSecretStore(SecretCase):
     def test_existing_item_is_replaced(self):
         self.put(SERVICE, "old dummy")
         self.assert_stored(self.store(SERVICE))
+
+    def test_item_stored_under_another_account_is_replaced_in_place(self):
+        self.put(SERVICE, "old dummy", account="someone-else")
+        done = self.store(SERVICE)
+        self.assert_exit(done, 0)
+        self.assertEqual(self.stored(), [item(account="someone-else")])
+        read = self.run_script("secret-run.py", SERVICE, "GOT", sys.executable, "-c", PRINT_GOT)
+        self.assertEqual(read.stdout, VALUE, read.stderr)
+
+    def test_existing_account_that_cannot_be_reused_is_refused(self):
+        self.put(SERVICE, "old dummy", account="two words")
+        done = self.store(SERVICE)
+        self.assert_exit(done, 1)
+        self.assertEqual(self.stored(), [item("old dummy", account="two words")])
+        self.assert_hidden(done)
+
+    def test_value_longer_than_128_characters_is_stored_whole(self):
+        value = "d" * 200
+        done = self.store(SERVICE, stdin=value)
+        self.assert_exit(done, 0)
+        self.assertEqual(self.stored(), [item(value)])
+
+    def test_value_that_overflows_a_security_command_line_is_refused(self):
+        self.assert_refused(self.store(SERVICE, stdin="d" * 3000), 5)
+
+    def test_non_ascii_value_is_refused_before_security_runs(self):
+        done = self.store(SERVICE, stdin=VALUE + "\u00fc")
+        self.assert_refused(done, 5)
+        self.assertEqual(self.calls(), [])
+        self.assertTrue(done.stderr.strip())
+
+    def test_service_that_would_split_a_command_line_is_refused(self):
+        for service in ("two words", 'quo"te', "quo'te", "back\\slash"):
+            with self.subTest(service=service):
+                self.assert_refused(self.store(service), 5)
+                self.assertEqual(self.calls(), [])
 
     def test_empty_or_multiline_value_is_refused(self):
         for stdin in ("", "\n", f"{VALUE}\n{VALUE}\n", f"{VALUE}\n\n"):

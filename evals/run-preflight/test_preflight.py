@@ -4,6 +4,7 @@ import os
 import re
 import socket
 import subprocess
+import sys
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -61,7 +62,7 @@ class TestSecrets(PreflightCase):
         done = self.preflight()
         self.assert_exit(done, 1)
         line = self.line(done, "FAIL", service)
-        command = re.search(rf"the engineer runs, in their own terminal: python3 (.+) {service}$", line)
+        command = re.search(rf"python3 (\S+) {re.escape(service)}$", line)
         self.assertIsNotNone(command, line)
         script = command.group(1)
         self.assertTrue(os.path.isabs(script), script)
@@ -157,6 +158,13 @@ class TestSettingsFile(PreflightCase):
         self.assert_exit(done, 1)
         self.line(done, "FAIL", f"repository {gone} missing")
 
+    def test_repo_beats_worktree(self):
+        repo = self.root / "repo"
+        self.settings(f"REPO={repo}", f"WORKTREE={self.root / 'worktree'}")
+        done = self.preflight()
+        self.assert_exit(done, 1)
+        self.line(done, "FAIL", f"repository {repo} missing")
+
     def test_team_env_is_read_before_preflight_env(self):
         self.settings(f"SECRETS={PREFIX}team")
         self.settings(f"SECRETS={PREFIX}preflight", name="preflight.env")
@@ -207,6 +215,38 @@ class TestScan(PreflightCase):
         self.assert_exit(done, 1)
         self.assertEqual(len(self.lines(done, "FAIL")), 1, done.stdout)
         self.line(done, "FAIL", "plaintext env file leak.env")
+
+
+class TestLiteralScan(PreflightCase):
+    LITERAL = b"password: dummyliteral123\n"
+
+    def warned_after_writing(self, name, data=LITERAL):
+        path = self.dir / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        return self.warnings()
+
+    def warnings(self):
+        done = self.preflight()
+        self.assert_passes(done)
+        return self.lines(done, "WARN")
+
+    def test_subfolders_are_scanned(self):
+        warned = self.warned_after_writing("a/b/notes.txt")
+        self.assertEqual(len(warned), 1, warned)
+        self.assertIn("a/b/notes.txt", warned[0])
+
+    def test_other_file_types_are_skipped(self):
+        self.assertEqual(self.warned_after_writing("config.yml"), [])
+
+    def test_file_with_a_nul_byte_is_skipped(self):
+        self.assertEqual(self.warned_after_writing("notes.md", self.LITERAL + b"\0"), [])
+
+    def test_symlink_is_skipped(self):
+        target = self.root / "outside.md"
+        target.write_bytes(self.LITERAL)
+        (self.dir / "link.md").symlink_to(target)
+        self.assertEqual(self.warnings(), [])
 
 
 class TestTools(PreflightCase):
@@ -293,6 +333,19 @@ class TestCiWorkflow(RepoCase):
     def test_branch_check_that_crashes_is_a_fail(self):
         self.workflow(b"name: CI\n# \xff\non: pull_request\n")
         done = self.check("CI_WORKFLOW=ci.yml", "BASE_BRANCH=main")
+        self.assert_exit(done, 1)
+        line = self.line(done, "FAIL", "CI ci.yml:", "the branch check itself failed")
+        self.assertIn("UnicodeDecodeError", line)
+
+    def test_exit_2_without_a_no_trigger_verdict_is_a_fail(self):
+        # A copy with no ci-branch-check.py beside it: Python exits 2 for a script it can't open.
+        copy = self.root / "preflight.py"
+        copy.write_bytes((SCRIPTS / "preflight.py").read_bytes())
+        self.workflow("name: CI\non: pull_request\n")
+        self.settings(f"REPO={self.repo}", "CI_WORKFLOW=CI", "BASE_BRANCH=main")
+        done = subprocess.run(
+            [sys.executable, str(copy), str(self.dir)], capture_output=True, text=True, env=self.env, check=False
+        )
         self.assert_exit(done, 1)
         self.line(done, "FAIL", "CI ci.yml:", "the branch check itself failed")
 

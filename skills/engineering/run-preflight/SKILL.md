@@ -36,10 +36,10 @@ The engineer stores each secret in their own terminal, outside the session. Typi
 
 ```bash
 python3 <skill-dir>/scripts/secret-store.py <service>
-# asks for the value without echo; replaces an existing item
+# asks for the value without echo; replaces an existing item and keeps its account
 ```
 
-Name the services per project and environment, like `agent-team/<project>/stage-test-pass`. Agents use secrets only through this skill's helpers, which read the secret store and hand the value straight to whatever consumes it. Every other skill's secret rule points here. `python3 <skill-dir>/scripts/secret-run.py <service> <ENV_VAR> -- <command…>` runs a command with the secret in one environment variable. That fits a UI-test run that fills a field from the environment, an API script, or a CLI. It exits with the command's code, or 3 when it can't read the item, 4 when there is no secret backend and 5 on bad arguments.
+Name the services per project and environment, like `agent-team/<project>/stage-test-pass`, with no spaces, quotes or backslashes. A value is one line of ASCII; it can be longer than 128 characters. Agents use secrets only through this skill's helpers, which read the secret store and hand the value straight to whatever consumes it. Every other skill's secret rule points here. `python3 <skill-dir>/scripts/secret-run.py <service> <ENV_VAR> -- <command…>` runs a command with the secret in one environment variable. That fits a UI-test run that fills a field from the environment, an API script, or a CLI. It exits with the command's code, or 3 when it can't read the item, 4 when there is no secret backend and 5 on bad arguments.
 
 `python3 <skill-dir>/scripts/secret-backend.py` names the backend. The only one today is the macOS Keychain. Where it exits 4, plan each sign-in as a step the engineer does before leaving.
 
@@ -66,7 +66,7 @@ A skill's other scripts get one prefix rule each, `Bash(python3 <skill-dir>/scri
 
 Force-pushes go through a wrapper that pins the refspec to the run's own branches, such as commodore's `push-branch.sh`. A prefix rule on `git push --force-with-lease origin <branch-prefix>*` also matches `origin <branch-prefix>x:main`, which force-pushes main.
 
-Rules match the literal command, so agents make every call bare: one command, run directly by its literal absolute path, with no `;`, `&&`, pipes, `source` or shell variables. Write the paths exactly the way the agents will type them, because a symlinked skills folder resolves to a different path. Where a permission classifier judges actions by their description, add the plain phrasing the environment accepts, such as "pass the stage test user's password to the UI tests via the secret helper". Rules in this form are Claude Code's. For Codex and Copilot CLI, see agent-teammates' `references/harness-codex.md` (the `~/.codex/rules` lines) and `references/harness-copilot.md` (Permissions per role). Done when every gated action in the manifest has a rule. The engineer approves them in the section 4 batch, and then you write them to settings.
+Rules match the literal command, so agents make every call bare: one command, run directly by its literal absolute path, with no `;`, `&&`, pipes, `source` or shell variables. For a skill's script that is `python3` followed by the path, exactly as the allow rule writes it. Write the paths exactly the way the agents will type them, because a symlinked skills folder resolves to a different path. Where a permission classifier judges actions by their description, add the plain phrasing the environment accepts, such as "pass the stage test user's password to the UI tests via the secret helper". Rules in this form are Claude Code's. For Codex and Copilot CLI, see agent-teammates' `references/harness-codex.md` (the `~/.codex/rules` lines) and `references/harness-copilot.md` (Permissions per role). Done when every gated action in the manifest has a rule. The engineer approves them in the section 4 batch, and then you write them to settings.
 
 ## 4. One batch of decisions
 

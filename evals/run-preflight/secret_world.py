@@ -15,50 +15,73 @@ USER = "dummy-user"
 VALUE = "dummy val $HOME 'q' \"d\"; `x`"
 HIDDEN = "dummy val"
 
-# Like the real `security`, `add ... -w` asks for the value twice, on the controlling terminal if there is one, and
-# stores an empty one when it gets one line.
+# Like the real `security`: items are keyed by service and account, a find without `-a` returns the first match, and
+# `-i` runs the command lines read from stdin. `from_stdin` marks those in the log, since they were never on an argv.
 FAKE_SECURITY = """\
 import json
 import os
+import shlex
 import sys
 
+
+def log(args, from_stdin):
+    with open(os.environ["FAKE_LOG"], "a") as fh:
+        fh.write(json.dumps({"argv": args, "from_stdin": from_stdin}) + "\\n")
+
+
+def option(args, flag):
+    return args[args.index(flag) + 1] if flag in args else None
+
+
+def run(args):
+    with open(os.environ["FAKE_STORE"]) as fh:
+        store = json.load(fh)
+    service, account = option(args, "-s"), option(args, "-a")
+    found = [i for i in store if i["service"] == service and account in (None, i["account"])]
+    if args[0] == "find-generic-password":
+        if not found:
+            print("security: The specified item could not be found in the keychain.", file=sys.stderr)
+            return 44
+        if "-w" in args:
+            print(found[0]["value"])
+        else:
+            print('keychain: "login.keychain-db"')
+            print('class: "genp"')
+            print("attributes:")
+            print('    "acct"<blob>="%s"' % found[0]["account"])
+            print('    "svce"<blob>="%s"' % service)
+        return 0
+    if args[0] != "add-generic-password" or "-X" not in args:
+        print("security: unexpected command " + args[0], file=sys.stderr)
+        return 2
+    if found and "-U" not in args:
+        print("security: The specified item already exists in the keychain.", file=sys.stderr)
+        return 45
+    value = bytes.fromhex(option(args, "-X")).decode()
+    if os.environ.get("FAKE_SECURITY_MANGLE"):
+        value += "-mangled"
+    if found:
+        found[0]["value"] = value
+    else:
+        store.append({"service": service, "account": account, "value": value})
+    with open(os.environ["FAKE_STORE"], "w") as fh:
+        json.dump(store, fh)
+    return 0
+
+
 args = sys.argv[1:]
-data = ""
-if args[:1] == ["add-generic-password"]:
-    try:
-        with open("/dev/tty") as tty:
-            data = tty.readline() + tty.readline()
-    except OSError:
-        data = sys.stdin.read()
-with open(os.environ["FAKE_LOG"], "a") as log:
-    log.write(json.dumps({"argv": args, "stdin": data}) + "\\n")
+log(args, False)
+commands = [shlex.split(line) for line in sys.stdin] if args == ["-i"] else [args]
+if args == ["-i"]:
+    for command in commands:
+        log(command, True)
 if os.environ.get("FAKE_SECURITY_FAIL"):
     print("security: the request was refused", file=sys.stderr)
     sys.exit(int(os.environ["FAKE_SECURITY_FAIL"]))
-with open(os.environ["FAKE_STORE"]) as fh:
-    store = json.load(fh)
-service = args[args.index("-s") + 1]
-if args[0] == "find-generic-password":
-    account = args[args.index("-a") + 1] if "-a" in args else None
-    if service not in store or account not in (None, store[service]["account"]):
-        print("security: The specified item could not be found in the keychain.", file=sys.stderr)
-        sys.exit(44)
-    print(store[service]["value"] if "-w" in args else 'keychain: "login.keychain-db"')
-elif args[0] == "add-generic-password":
-    if args[-1] != "-w":
-        sys.exit("security: expected -w last, with the value on stdin")
-    if service in store and "-U" not in args:
-        print("security: The specified item already exists in the keychain.", file=sys.stderr)
-        sys.exit(45)
-    lines = data.split("\\n")
-    value = lines[0] if len(lines) > 2 else ""
-    if os.environ.get("FAKE_SECURITY_MANGLE"):
-        value += "-mangled"
-    store[service] = {"value": value, "account": args[args.index("-a") + 1]}
-    with open(os.environ["FAKE_STORE"], "w") as fh:
-        json.dump(store, fh)
-else:
-    sys.exit("security: unknown command " + args[0])
+status = 0
+for command in commands:
+    status = run(command)
+sys.exit(status)
 """
 
 CALLER_KEYS = [
@@ -103,7 +126,7 @@ class SecretCase(unittest.TestCase):
         home = self.root / "home"
         home.mkdir()
         self.store_file = self.root / "store.json"
-        self.store_file.write_text("{}")
+        self.store_file.write_text("[]")
         self.log_file = self.root / "security.log"
         self.log_file.write_text("")
         self.env = {
@@ -136,9 +159,8 @@ class SecretCase(unittest.TestCase):
         )
 
     def put(self, service, value, account=USER):
-        store = self.stored()
-        store[service] = {"value": value, "account": account}
-        self.store_file.write_text(json.dumps(store))
+        item = {"service": service, "account": account, "value": value}
+        self.store_file.write_text(json.dumps([*self.stored(), item]))
 
     def stored(self):
         return json.loads(self.store_file.read_text())
@@ -154,4 +176,7 @@ class SecretCase(unittest.TestCase):
         self.assertNotIn(HIDDEN, done.stdout)
         self.assertNotIn(HIDDEN, done.stderr)
         for call in self.calls():
-            self.assertNotIn(HIDDEN, " ".join(call["argv"]))
+            if not call["from_stdin"]:
+                argv = " ".join(call["argv"])
+                self.assertNotIn(HIDDEN, argv)
+                self.assertNotIn(VALUE.encode().hex(), argv)
