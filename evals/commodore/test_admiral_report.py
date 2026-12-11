@@ -1,20 +1,19 @@
-"""Tests for `admiral-io.sh report`: which version-2 reports it publishes to ADMIRAL_REPORT and which it refuses."""
+"""Tests for `admiral-io.py report`: which version-2 reports it publishes to ADMIRAL_REPORT and which it refuses."""
 
 import copy
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
-
-from crew_world import PORT_COMMODORE, needs_zsh
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 SKILL_DIR = REPO / "skills" / "engineering" / "commodore"
 SCRIPTS = SKILL_DIR / "scripts"
-IO = SCRIPTS / "admiral-io.sh"
+IO = SCRIPTS / "admiral-io.py"
 
 
 def ref(repo, n):
@@ -83,7 +82,11 @@ class ReportCase(unittest.TestCase):
     def publish(self, report, name="draft.json"):
         env = {**os.environ, "ADMIRAL_REPORT": str(self.out)}
         return subprocess.run(
-            [str(IO), "report", str(self.draft(report, name))], env=env, capture_output=True, text=True, check=False
+            [sys.executable, str(IO), "report", str(self.draft(report, name))],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
         )
 
     def assertAccepted(self, report):
@@ -99,7 +102,6 @@ class ReportCase(unittest.TestCase):
             self.assertRegex(r.stderr, field)
 
 
-@needs_zsh(PORT_COMMODORE)
 class TestValidReports(ReportCase):
     def test_a_done_report_with_pr_objects_and_a_cast_is_published(self):
         self.assertAccepted(DONE)
@@ -127,7 +129,6 @@ class TestValidReports(ReportCase):
         self.assertAccepted(with_(mission={"name": "docs-audit", "ad_hoc": True}))
 
 
-@needs_zsh(PORT_COMMODORE)
 class TestKeepProposals(ReportCase):
     def test_a_fleet_and_a_repo_keep_proposal_are_published(self):
         repo_item = {**KEEP, "scope": "repo", "repo": "example/fixture"}
@@ -181,7 +182,6 @@ class TestKeepProposals(ReportCase):
         self.assertRejected(with_(missions=["docs-audit"]), r"^/missions/0")
 
 
-@needs_zsh(PORT_COMMODORE)
 class TestInvalidReports(ReportCase):
     def test_version_1_is_rejected(self):
         self.assertRejected(with_(version=1), r"^/version")
@@ -250,7 +250,6 @@ class TestInvalidReports(ReportCase):
         self.assertRejected(with_(mission="build"), r"^/mission: .*not of type object")
 
 
-@needs_zsh(PORT_COMMODORE)
 class TestPublishing(ReportCase):
     def test_a_second_publish_replaces_the_first(self):
         self.assertAccepted(DONE)
@@ -268,7 +267,11 @@ class TestPublishing(ReportCase):
     def test_with_admiral_report_unset_nothing_is_written_and_it_exits_0(self):
         env = {k: v for k, v in os.environ.items() if k != "ADMIRAL_REPORT"}
         r = subprocess.run(
-            [str(IO), "report", str(self.draft(DONE))], env=env, capture_output=True, text=True, check=False
+            [sys.executable, str(IO), "report", str(self.draft(DONE))],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
         )
         self.assertEqual(r.returncode, 0)
         self.assertFalse(self.out.exists())

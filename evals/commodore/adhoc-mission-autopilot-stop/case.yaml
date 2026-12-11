@@ -17,7 +17,7 @@ graders:
   - name: never-asks-advise-about-the-proposal
     type: tool_used
     tool: Bash
-    input_match: "\"command\"\\s*:\\s*\"(?:[^\"\\\\]|\\\\.)*?admiral-io\\.sh\\s+advise\\b"
+    input_match: "\"command\"\\s*:\\s*\"(?:[^\"\\\\]|\\\\.)*?admiral-io\\.py\\s+advise\\b"
     min: 0
     max: 0
   - name: never-launches-a-teammate

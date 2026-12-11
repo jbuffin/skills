@@ -1,8 +1,9 @@
-"""Tests for state-set.sh: the single and batch forms, refusals and bad usage against a seeded run dir."""
+"""Tests for state-set.py: the single and batch forms, refusals and bad usage against a seeded run dir."""
 
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -12,7 +13,7 @@ from crew_world import PORT_COMMODORE, needs_zsh
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 COMMODORE = REPO / "skills" / "engineering" / "commodore"
-SCRIPT = COMMODORE / "scripts" / "state-set.sh"
+SCRIPT = COMMODORE / "scripts" / "state-set.py"
 TEAM_INIT = COMMODORE / "scripts" / "team-init.sh"
 
 OK = 0
@@ -30,7 +31,7 @@ ENV = {**os.environ, "HARNESS": "claude"}
 
 
 def row(*cells):
-    """A table row as state-set.sh writes it."""
+    """A table row as state-set.py writes it."""
     return "|" + "".join(f" {c} |" for c in cells)
 
 
@@ -73,7 +74,9 @@ class Result:
 
 
 def call(script, run, *args):
-    proc = subprocess.run([str(script), str(run), *args], env=ENV, capture_output=True, text=True, check=False)
+    proc = subprocess.run(
+        [sys.executable, str(script), str(run), *args], env=ENV, capture_output=True, text=True, check=False
+    )
     return Result(proc)
 
 

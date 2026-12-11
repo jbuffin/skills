@@ -1,17 +1,16 @@
-"""Tests for pr-ready.sh: it prints the command that marks a unit's PR ready and never writes."""
+"""Tests for pr-ready.py: it prints the command that marks a unit's PR ready and never writes."""
 
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from crew_world import PORT_COMMODORE, needs_zsh
-
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
-SCRIPT = REPO / "skills" / "engineering" / "commodore" / "scripts" / "pr-ready.sh"
+SCRIPT = REPO / "skills" / "engineering" / "commodore" / "scripts" / "pr-ready.py"
 
 URL = "https://github.com/example/fixture/pull/7"
 UNIT = "u1"
@@ -50,7 +49,18 @@ class PrReadyCase(unittest.TestCase):
         self.log = self.tmp / "gh.log"
         self.log.write_text("")
 
-    def go(self, *, on=False, auto_merge=None, unit=UNIT, draft=True, state="OPEN", view_fails=False, pr_cell=URL):  # noqa: PLR0913
+    def go(  # noqa: PLR0913
+        self,
+        *,
+        on=False,
+        auto_merge=None,
+        unit=UNIT,
+        draft=True,
+        state="OPEN",
+        view_fails=False,
+        pr_cell=URL,
+        path=None,
+    ):
         """Run the script on the fixture run; `on` sets ADMIRAL_AUTOPILOT=1 and state.md's `autopilot: on`."""
         self.log.write_text("")
         run = self.tmp / "run"
@@ -70,7 +80,7 @@ class PrReadyCase(unittest.TestCase):
         pr = self.tmp / "pr.json"
         pr.write_text(json.dumps({"isDraft": draft, "state": state}))
         env = {k: v for k, v in os.environ.items() if not k.startswith("ADMIRAL_")}
-        env["PATH"] = f"{self.bin}{os.pathsep}{env['PATH']}"
+        env["PATH"] = path or f"{self.bin}{os.pathsep}{env['PATH']}"
         env["GH_LOG"] = str(self.log)
         env["GH_JSON"] = str(pr)
         env["GH_FAIL"] = "1" if view_fails else ""
@@ -79,7 +89,12 @@ class PrReadyCase(unittest.TestCase):
         if auto_merge is not None:
             env["ADMIRAL_AUTO_MERGE"] = auto_merge
         proc = subprocess.run(
-            [str(SCRIPT), str(run), unit], env=env, capture_output=True, text=True, timeout=60, check=False
+            [sys.executable, str(SCRIPT), str(run), unit],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
         )
         calls = self.log.read_text().splitlines()
         # The script reads the PR and writes nothing, whatever the outcome.
@@ -88,7 +103,6 @@ class PrReadyCase(unittest.TestCase):
         return Result(proc, calls)
 
 
-@needs_zsh(PORT_COMMODORE)
 class MarkReady(PrReadyCase):
     def test_draft_prints_ready_command_only(self):
         r = self.go()
@@ -104,8 +118,15 @@ class MarkReady(PrReadyCase):
         r = self.go(on=True, auto_merge="squash")
         self.assertEqual((r.code, r.out), (0, [READY]))
 
+    def test_needs_no_jq(self):
+        jq = self.bin / "jq"
+        jq.write_text(f'#!/bin/sh\necho called >> "{self.tmp}/jq.log"\nexit 127\n')
+        jq.chmod(0o755)
+        r = self.go(path=f"{self.bin}{os.pathsep}/bin")
+        self.assertEqual((r.code, r.out), (0, [READY]))
+        self.assertFalse((self.tmp / "jq.log").exists())
 
-@needs_zsh(PORT_COMMODORE)
+
 class NotReady(PrReadyCase):
     def test_pr_not_open_exits_1(self):
         r = self.go(state="CLOSED")
@@ -116,7 +137,6 @@ class NotReady(PrReadyCase):
         self.assertEqual((r.code, r.out), (1, [f"not ready: {URL}: gh pr view failed"]))
 
 
-@needs_zsh(PORT_COMMODORE)
 class Preconditions(PrReadyCase):
     def assertRefused(self, r, reason):
         self.assertEqual((r.code, r.out), (5, []))
@@ -135,7 +155,9 @@ class Preconditions(PrReadyCase):
     def test_missing_state_md_exits_5_with_stderr(self):
         run = self.tmp / "empty"
         run.mkdir()
-        proc = subprocess.run([str(SCRIPT), str(run), UNIT], capture_output=True, text=True, timeout=60, check=False)
+        proc = subprocess.run(
+            [sys.executable, str(SCRIPT), str(run), UNIT], capture_output=True, text=True, timeout=60, check=False
+        )
         self.assertEqual((proc.returncode, proc.stdout), (5, ""))
         self.assertNotEqual(proc.stderr, "")
 

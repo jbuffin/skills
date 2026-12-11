@@ -1,4 +1,4 @@
-"""Tests for the fix check: review-round.sh's round order, team-init.sh's fix-checker model and its launch."""
+"""Tests for the fix check: review-round.py's round order, team-init.sh's fix-checker model and its launch."""
 
 import re
 import subprocess
@@ -16,7 +16,7 @@ from admiral_world import WorldCase  # noqa: E402
 from crew_world import BASE_PATH, PORT_COMMODORE, needs_zsh  # noqa: E402
 
 CO_SCRIPTS = REPO / "skills" / "engineering" / "commodore" / "scripts"
-REVIEW_ROUND = CO_SCRIPTS / "review-round.sh"
+REVIEW_ROUND = CO_SCRIPTS / "review-round.py"
 TEAM_INIT = CO_SCRIPTS / "team-init.sh"
 LAUNCH = AT_SCRIPTS / "launch-teammate.py"
 
@@ -64,7 +64,6 @@ class TmpCase(unittest.TestCase):
         self.checkout.mkdir()
 
 
-@needs_zsh(PORT_COMMODORE)
 class TestReviewRound(TmpCase):
     def setUp(self):
         super().setUp()
@@ -73,7 +72,7 @@ class TestReviewRound(TmpCase):
         (self.run_dir / "team.env").write_text("HARNESS=claude\n")
 
     def round(self):
-        return run([REVIEW_ROUND, self.run_dir, "u1"], sh_env(self.home))
+        return run([sys.executable, REVIEW_ROUND, self.run_dir, "u1"], sh_env(self.home))
 
     def test_round_2_is_a_fix_check_and_a_third_round_is_capped(self):
         self.round()
