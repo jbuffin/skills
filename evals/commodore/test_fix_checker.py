@@ -13,7 +13,7 @@ sys.path.insert(0, str(REPO / "evals" / "agent-teammates"))
 
 from admiral_world import SCRIPTS as AT_SCRIPTS  # noqa: E402
 from admiral_world import WorldCase  # noqa: E402
-from crew_world import BASE_PATH  # noqa: E402
+from crew_world import BASE_PATH, PORT_COMMODORE, needs_zsh  # noqa: E402
 
 CO_SCRIPTS = REPO / "skills" / "engineering" / "commodore" / "scripts"
 REVIEW_ROUND = CO_SCRIPTS / "review-round.sh"
@@ -64,6 +64,7 @@ class TmpCase(unittest.TestCase):
         self.checkout.mkdir()
 
 
+@needs_zsh(PORT_COMMODORE)
 class TestReviewRound(TmpCase):
     def setUp(self):
         super().setUp()
@@ -86,6 +87,7 @@ class TestReviewRound(TmpCase):
         self.assertTrue(third.stdout.startswith("CAP u1: 2 review rounds done"), third.stdout)
 
 
+@needs_zsh(PORT_COMMODORE)
 class TestTeamInit(TmpCase):
     def test_fix_checker_model_and_effort_are_the_implementers(self):
         teams = self.root / "teams"
@@ -101,6 +103,7 @@ class TestTeamInit(TmpCase):
         self.assertEqual(env["EFFORT_FIX_CHECKER"], "medium")
 
 
+@needs_zsh(PORT_COMMODORE)
 class TestLaunch(WorldCase):
     def test_read_only_fix_checker_launches_on_a_fresh_team_env(self):
         w = self.w

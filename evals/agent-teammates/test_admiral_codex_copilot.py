@@ -7,7 +7,17 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from admiral_world import ADMIRAL_DRIVER, SCRIPTS, WorldCase, boat, rfc3339, split_launch
+from admiral_world import (
+    ADMIRAL_DRIVER,
+    SCRIPTS,
+    WorldCase,
+    boat,
+    rfc3339,
+    split_launch,
+    needs_zsh,
+    PORT_ADMIRAL,
+    PORT_CORE,
+)
 
 LAUNCH = SCRIPTS / "launch-teammate.sh"
 RETASK = SCRIPTS / "retask.sh"
@@ -76,6 +86,7 @@ class LaunchCase(WorldCase):
         return done, calls[0], flags, args
 
 
+@needs_zsh(PORT_ADMIRAL)
 class TestCodexWriterLaunch(LaunchCase):
     """A Codex writer is a crew boat; the --arg values are the interactive flags, in order."""
 
@@ -125,6 +136,7 @@ class TestCodexWriterLaunch(LaunchCase):
         )
 
 
+@needs_zsh(PORT_ADMIRAL)
 class TestCopilotWriterLaunch(LaunchCase):
     """A Copilot writer is a crew boat; the list ends on --model, a single-value flag, before the prompt."""
 
@@ -254,6 +266,7 @@ class ReadOnlyDelegation:
         self.assert_resumed(self.w.calls(self.tool)[1]["argv"], delegated_id)
 
 
+@needs_zsh(PORT_ADMIRAL)
 class TestCodexReadOnlyDelegation(ReadOnlyDelegation, WorldCase):
     harness = "codex"
 
@@ -388,6 +401,7 @@ class TestCodexReadOnlyDelegation(ReadOnlyDelegation, WorldCase):
         self.assertEqual(self.w.crew_calls("close"), [])
 
 
+@needs_zsh(PORT_ADMIRAL)
 class TestCopilotReadOnlyDelegation(ReadOnlyDelegation, WorldCase):
     harness = "copilot"
 
@@ -413,6 +427,7 @@ class TestCopilotReadOnlyDelegation(ReadOnlyDelegation, WorldCase):
         self.assertEqual(lines[-1], "SAID  all done")
 
 
+@needs_zsh(PORT_CORE)
 class TestReadOnlyWithoutAHarnessDriver(WorldCase):
     def test_an_unknown_harness_read_only_launch_exits_5_with_a_message(self):
         self.w.write_team_env(harness="nosuch", extra=["MODEL_REVIEWER=x"])
@@ -423,6 +438,7 @@ class TestReadOnlyWithoutAHarnessDriver(WorldCase):
         self.assertEqual(self.w.admiral(), [])
 
 
+@needs_zsh(PORT_ADMIRAL)
 class TestCodexRawTail(WorldCase):
     """For a writer boat, tail prints the transcript path and the last <n> lines raw, each cut to 300 characters."""
 

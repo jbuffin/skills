@@ -6,7 +6,7 @@ import os
 import re
 import unittest
 
-from crew_world import NINE, WorldCase, parse_table, zsh_value
+from crew_world import NINE, WorldCase, parse_table, zsh_value, needs_zsh, PORT_CORE, PORT_COMMODORE
 
 
 class CastCase(WorldCase):
@@ -272,6 +272,7 @@ class TestCustomRoles(CastCase):
         done = self.w.cast("--pick", "scribe=docs-writer")
         self.assertEqual((done.returncode, done.stdout), (5, ""))
 
+    @needs_zsh(PORT_CORE)
     def test_a_custom_role_never_writes_team_env(self):
         self.w.stub_driver("codex", prefix="$")
         (self.w.drivers / "codex" / "driver.env").write_text("LIVE_MESSAGING=0\nSEND=script\nSKILL_PREFIX=$\n")
@@ -369,6 +370,7 @@ class TestModels(CastCase):
                 self.assertNotIn("MODEL_IMPLEMENTER", env_text)
                 self.assertNotIn(model, env_text)
 
+    @needs_zsh(PORT_COMMODORE)
     def test_a_valid_model_pattern_is_accepted(self):
         model = "anthropic/claude-opus-5.5@v1:[1m]"
         self.w.write_member("repo", "reviewer", model=model)
@@ -379,6 +381,7 @@ class TestModels(CastCase):
         self.assertEqual(rows["reviewer"][5], model)
         self.assertEqual(zsh_value(self.w.run / "team.env", "MODEL_REVIEWER"), [model])
 
+    @needs_zsh(PORT_COMMODORE)
     def test_the_fix_checker_follows_the_implementers_model_and_ignores_its_own(self):
         self.w.write_member("repo", "implementer", model="claude-opus-5.5")
         self.w.write_member("repo", "fix-checker", model="opus")
@@ -459,6 +462,7 @@ class TestSave(CastCase):
                 _, _, rows, _ = parse_table(done.stdout)
                 self.assertEqual(rows["reviewer"][1], "reviewer")
 
+    @needs_zsh(PORT_COMMODORE)
     def test_save_writes_the_model_block_to_team_env(self):
         self.w.write_member("user", "test-writer", model="m-1")
         self.w.write_member("user", "security-reviewer", model="m-2")
@@ -478,6 +482,7 @@ class TestSave(CastCase):
             ["claude-sonnet-5.5", "claude-sonnet-5.5", "m-1", "m-2", "claude"],
         )
 
+    @needs_zsh(PORT_COMMODORE)
     def test_the_model_block_overrides_an_earlier_default(self):
         self.w.team_env(lines=["MODEL_IMPLEMENTER=sonnet", "MODEL_FIX_CHECKER=sonnet", "MODEL_SCRIBE=sonnet"])
         self.w.write_member("user", "scribe", model="claude-haiku-5.5")
@@ -487,6 +492,7 @@ class TestSave(CastCase):
             ["claude-sonnet-5.5", "claude-sonnet-5.5", "claude-haiku-5.5"],
         )
 
+    @needs_zsh(PORT_COMMODORE)
     def test_a_second_save_rewrites_the_block(self):
         self.w.write_member("user", "scribe", model="claude-haiku-5.5")
         self.w.cast("--pick", "implementer=impl-a", "--save")

@@ -81,10 +81,7 @@ class MissionCase(unittest.TestCase):
 
     def write(self, name, content, directory=None):
         path = (directory or self.dir) / name
-        if isinstance(content, bytes):
-            path.write_bytes(content)
-        else:
-            path.write_text(content, encoding="utf-8", newline="")
+        path.write_bytes(content if isinstance(content, bytes) else content.encode("utf-8"))
         return path
 
     def listed(self):

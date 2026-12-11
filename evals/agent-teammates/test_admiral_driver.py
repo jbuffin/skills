@@ -8,7 +8,19 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from admiral_world import ADMIRAL_DRIVER, SCRIPTS, SHIP, USAGE_OLD, WorldCase, boat, rfc3339, split_launch
+from admiral_world import (
+    ADMIRAL_DRIVER,
+    SCRIPTS,
+    SHIP,
+    USAGE_OLD,
+    WorldCase,
+    boat,
+    rfc3339,
+    split_launch,
+    needs_zsh,
+    PORT_ADMIRAL,
+    PORT_CORE,
+)
 
 LAUNCH = SCRIPTS / "launch-teammate.sh"
 RETASK = SCRIPTS / "retask.sh"
@@ -47,6 +59,7 @@ class LaunchCase(WorldCase):
         return args[args.index(flag) + 1]
 
 
+@needs_zsh(PORT_ADMIRAL)
 class TestLaunchArguments(LaunchCase):
     def test_admiral_flags_carry_name_dir_harness_ship_and_role(self):
         _, _, flags, _ = self.launched("--role", "test-writer")
@@ -103,6 +116,7 @@ class TestLaunchArguments(LaunchCase):
         self.assertNotIn("stale", argv)
 
 
+@needs_zsh(PORT_ADMIRAL)
 class TestLaunchRegistration(LaunchCase):
     def test_registry_row_uses_the_crew_name_as_session_id_and_no_viewer(self):
         self.launched("--role", "test-writer")
@@ -131,6 +145,7 @@ class TestLaunchRegistration(LaunchCase):
         self.assertEqual(self.w.registry(), [])
 
 
+@needs_zsh(PORT_ADMIRAL)
 class TestLaunchExitCodes(LaunchCase):
     def refused(self, admiral_rc, message="admiral: boom\n"):
         self.w.ctl_write("launch.rc", str(admiral_rc))
@@ -167,6 +182,7 @@ class TestLaunchExitCodes(LaunchCase):
         self.assertEqual([a for a in self.w.admiral() if a[:2] == ["crew", "launch"]], [])
 
 
+@needs_zsh(PORT_ADMIRAL)
 class TestLaunchWait(LaunchCase):
     """A launch succeeds only after the boat's first hook, as the claude driver fails fast on an untrusted folder."""
 
@@ -225,6 +241,7 @@ class TestLaunchWait(LaunchCase):
         self.assertIn("exited during startup", done.text)
 
 
+@needs_zsh(PORT_ADMIRAL)
 class TestSend(WorldCase):
     def setUp(self):
         super().setUp()
@@ -263,6 +280,7 @@ class TestSend(WorldCase):
                 self.assertEqual(len(self.w.registry()), 1)
 
 
+@needs_zsh(PORT_ADMIRAL)
 class TestStatus(WorldCase):
     def status_lines(self):
         done = self.w.run(ADMIRAL_DRIVER / "status", self.w.team)
@@ -312,6 +330,7 @@ class TestStatus(WorldCase):
         self.assertEqual((done.code, done.out), (NOT_LISTED, ""))
 
 
+@needs_zsh(PORT_ADMIRAL)
 class TestWatch(WorldCase):
     def watch(self):
         done = self.w.run(WATCH, "--until-event", 1, self.w.team)
@@ -363,6 +382,7 @@ class TestWatch(WorldCase):
         self.assertEqual(self.watch(), ["WATCH timeout 1"])
 
 
+@needs_zsh(PORT_ADMIRAL)
 class TestStop(WorldCase):
     def setUp(self):
         super().setUp()
@@ -411,6 +431,7 @@ class TestStop(WorldCase):
         self.assertEqual(self.closes(), [])
 
 
+@needs_zsh(PORT_ADMIRAL)
 class TestDeferred(WorldCase):
     def transcript(self, lines):
         path = self.w.root / "cfg" / "projects" / "-some-project" / "sess-abc123.jsonl"
@@ -484,15 +505,18 @@ class TestHarnessAdmiral(LaunchCase):
         self.w.write_team_env(harness="admiral")
         self.w.register("alpha")
 
+    @needs_zsh(PORT_CORE)
     def test_launch_refuses(self):
         done = self.launch("--role", "test-writer")
         self.assertEqual(done.code, USAGE, done.text)
         self.assertEqual([a for a in self.w.admiral() if a[:2] == ["crew", "launch"]], [])
 
+    @needs_zsh(PORT_ADMIRAL)
     def test_has_skill_refuses(self):
         self.assertEqual(self.w.run(ADMIRAL_DRIVER / "has-skill", self.w.team, "x", timeout=20).code, USAGE)
 
 
+@needs_zsh(PORT_ADMIRAL)
 class TestPreflight(WorldCase):
     def preflight(self, **env):
         return self.w.run(ADMIRAL_DRIVER / "preflight", self.w.team, **env)

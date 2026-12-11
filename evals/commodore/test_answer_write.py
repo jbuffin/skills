@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from crew_world import needs_zsh, PORT_COMMODORE
 
 REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "skills" / "engineering" / "commodore" / "scripts" / "admiral-io.sh"
@@ -54,6 +55,7 @@ def answer(**changes):
     return value
 
 
+@needs_zsh(PORT_COMMODORE)
 class AnswerWrite(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

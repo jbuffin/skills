@@ -31,6 +31,15 @@ grep -qxF -- "$2" "$1/installed.txt" 2>/dev/null
 """
 
 
+PORT_CORE = "#274 ports the agent-teammates core and Claude driver to Python"
+PORT_COMMODORE = "#278 ports commodore's scripts to Python"
+PORT_SETUP = "#279 ports crew and setup-commodore to Python"
+
+
+def needs_zsh(port):
+    return unittest.skipIf(shutil.which("zsh") is None, f"needs zsh until {port}")
+
+
 def member_text(name, role, *, pick=None, body=None, skills=None, based_on=None, model=None, extra=""):  # noqa: PLR0913
     """A member file. `body` None gives a one-line body, "" gives none; `skills` None leaves the field out."""
     lines = ["---", f"name: {name}", f"role: {role}", f"pick-me-when: {pick if pick is not None else f'Pick {name}.'}"]

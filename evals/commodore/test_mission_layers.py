@@ -70,7 +70,7 @@ class LayerCase(unittest.TestCase):
     def save(self, directory, name, text=None):
         directory.mkdir(parents=True, exist_ok=True)
         path = directory / f"{name}.md"
-        path.write_text(mission_text(name) if text is None else text, encoding="utf-8", newline="")
+        path.write_bytes((mission_text(name) if text is None else text).encode("utf-8"))
         return path
 
     def by_name(self, out):

@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from crew_world import needs_zsh, PORT_COMMODORE
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
@@ -86,6 +87,7 @@ class PrReadyCase(unittest.TestCase):
         return Result(proc, calls)
 
 
+@needs_zsh(PORT_COMMODORE)
 class MarkReady(PrReadyCase):
     def test_draft_prints_ready_command_only(self):
         r = self.go()
@@ -102,6 +104,7 @@ class MarkReady(PrReadyCase):
         self.assertEqual((r.code, r.out), (0, [READY]))
 
 
+@needs_zsh(PORT_COMMODORE)
 class NotReady(PrReadyCase):
     def test_pr_not_open_exits_1(self):
         r = self.go(state="CLOSED")
@@ -112,6 +115,7 @@ class NotReady(PrReadyCase):
         self.assertEqual((r.code, r.out), (1, [f"not ready: {URL}: gh pr view failed"]))
 
 
+@needs_zsh(PORT_COMMODORE)
 class Preconditions(PrReadyCase):
     def assertRefused(self, r, reason):
         self.assertEqual((r.code, r.out), (5, []))

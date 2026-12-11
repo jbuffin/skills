@@ -2,9 +2,10 @@
 
 import unittest
 
-from crew_world import PreflightCase, WorldCase, parse_table, zsh_value
+from crew_world import PreflightCase, WorldCase, parse_table, zsh_value, needs_zsh, PORT_COMMODORE
 
 
+@needs_zsh(PORT_COMMODORE)
 class TestPreflightPassThrough(PreflightCase):
     def setUp(self):
         super().setUp()
@@ -52,6 +53,7 @@ class TestPreflightPassThrough(PreflightCase):
         self.assertIn("pin-a, pin-b", done.stdout)
 
 
+@needs_zsh(PORT_COMMODORE)
 class TestTeamInitAdmiralVars(WorldCase):
     def setUp(self):
         super().setUp()

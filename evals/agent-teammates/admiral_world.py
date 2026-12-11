@@ -3,6 +3,7 @@
 import contextlib
 import json
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -166,6 +167,17 @@ with open(os.path.join(ctl, "{tool}.log"), "a") as log:
     log.write(json.dumps({{"argv": sys.argv[1:], "stdin": ""}}) + "\\n")
 print("{answer}")
 """
+
+
+PORT_CORE = "#274 ports the agent-teammates core and Claude driver to Python"
+PORT_CODEX = "#275 ports the Codex driver to Python"
+PORT_COPILOT = "#276 ports the Copilot driver to Python"
+PORT_ADMIRAL = "#277 ports the Admiral driver to Python"
+PORT_COMMODORE = "#278 ports commodore's scripts to Python"
+
+
+def needs_zsh(port):
+    return unittest.skipIf(shutil.which("zsh") is None, f"needs zsh until {port}")
 
 
 def rfc3339(epoch):

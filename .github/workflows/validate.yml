@@ -45,10 +45,28 @@ jobs:
       - run: pipx run ruff==0.16.10 format --check .
 
   evals:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get install -y -qq zsh >/dev/null
+      - if: runner.os == 'Linux'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.9"
+      - name: Check that zsh is absent
+        if: runner.os == 'Linux'
+        run: "! command -v zsh"
+      - name: Put the stock bash first on PATH
+        if: runner.os == 'macOS'
+        run: echo /bin >> "$GITHUB_PATH"
+      - name: Show the versions the tests run on
+        if: runner.os == 'macOS'
+        run: |
+          bash --version
+          python3 --version
       - run: for d in evals/*/; do python3 -m unittest discover -s "$d" -t "$d" -p 'test_*.py' || exit 1; done
 
   workflows:

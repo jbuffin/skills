@@ -3,7 +3,7 @@
 import unittest
 from pathlib import Path
 
-from crew_world import WorldCase, member_text, parse_table
+from crew_world import WorldCase, member_text, parse_table, needs_zsh, PORT_SETUP
 
 
 class DraftCase(WorldCase):
@@ -35,6 +35,7 @@ class DraftCase(WorldCase):
         return (done.stdout + done.stderr).splitlines()
 
 
+@needs_zsh(PORT_SETUP)
 class TestInit(DraftCase):
     def test_a_new_target_prints_the_run_dir_new_and_roles(self):
         run, lines = self.init("user")
@@ -84,6 +85,7 @@ class TestInit(DraftCase):
         self.assertEqual(done.returncode, 5, done.stderr)
 
 
+@needs_zsh(PORT_SETUP)
 class TestSkills(DraftCase):
     def test_lists_the_harnesss_skills_with_their_descriptions(self):
         skill_file = self.w.root / "alpha" / "SKILL.md"
@@ -101,6 +103,7 @@ class TestSkills(DraftCase):
         self.assertEqual(self.draft("skills", run).returncode, 3)
 
 
+@needs_zsh(PORT_SETUP)
 class TestCheck(DraftCase):
     def test_the_table_comes_from_cast_with_the_draft_as_the_run_layer(self):
         run, _ = self.init("user")
@@ -223,6 +226,7 @@ class TestCheck(DraftCase):
         self.assertNotIn("CLEAN", self.lines(done))
 
 
+@needs_zsh(PORT_SETUP)
 class TestSave(DraftCase):
     def test_writes_each_draft_file_and_removes_the_ones_the_draft_left_out(self):
         self.put(self.user_dir, "implementer", skills=["tdd"])

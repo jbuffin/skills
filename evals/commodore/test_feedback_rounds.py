@@ -5,12 +5,14 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from crew_world import needs_zsh, PORT_COMMODORE
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 SCRIPTS = REPO / "skills" / "engineering" / "commodore" / "scripts"
 
 
+@needs_zsh(PORT_COMMODORE)
 class StateSetFeedbackKeys(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -48,6 +50,7 @@ class StateSetFeedbackKeys(unittest.TestCase):
         self.assertRegex(text, r"result\W+done\b")
 
 
+@needs_zsh(PORT_COMMODORE)
 class PushBranchLease(unittest.TestCase):
     """push-branch.sh with an expected sha pushes only while the remote branch is still at that sha."""
 
