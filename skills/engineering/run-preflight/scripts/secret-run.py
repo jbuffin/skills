@@ -10,13 +10,14 @@ import sys
 from pathlib import Path
 
 BACKEND = Path(__file__).resolve().with_name("secret-backend.py")
+MIN_ARGS = 3  # service, variable, command
 
 
 def main() -> int:
     args = sys.argv[1:]
     if args[2:3] == ["--"]:
         del args[2]
-    if len(args) < 3 or not args[0] or not args[1] or "=" in args[1]:
+    if len(args) < MIN_ARGS or not args[0] or not args[1] or "=" in args[1]:
         print(__doc__, end="", file=sys.stderr)
         return 5
     service, var, *command = args

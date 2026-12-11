@@ -15,6 +15,8 @@ Settings (all optional; set what the run needs):
   SCAN_DIR        a directory to scan for plaintext secrets (defaults to the settings dir)
 """
 
+from __future__ import annotations
+
 import glob
 import os
 import re
@@ -28,7 +30,8 @@ HERE = Path(__file__).resolve().parent
 SETTINGS_NAMES = ("team.env", "preflight.env")
 ASSIGNMENT = re.compile(r"\s*(?:export\s+)?([A-Za-z_]\w*)=(.*)")
 SECRET_LITERAL = re.compile(rb"(password|passwd|secret|token)\s*[=:]\s*[^\s<$]{6,}")
-failed = False
+NO_PR_TRIGGER = 2  # ci-branch-check.py's exit code
+failures: list[str] = []
 
 
 def ok(message: str) -> None:
@@ -40,8 +43,7 @@ def warn(message: str) -> None:
 
 
 def bad(message: str) -> None:
-    global failed
-    failed = True
+    failures.append(message)
     print(f"FAIL  {message}")
 
 
@@ -116,7 +118,7 @@ def check_ci(folder: str, wanted: str, base: str, mode: str, prefix: str) -> Non
         ok(f"CI {name}: {message}")
     elif done.returncode == 1 and message.startswith("NOT covered"):
         bad(f"CI {name}: {message}; PRs based on {on} would get no CI; fix the triggers first")
-    elif done.returncode == 2 and message.startswith("no pull_request trigger"):
+    elif done.returncode == NO_PR_TRIGGER and message.startswith("no pull_request trigger"):
         warn(f"CI {name}: {message}; check that its push trigger covers the run's branches")
     else:
         last = message.split("\n")[-1]
@@ -163,24 +165,17 @@ def scan(folder: str, settings_arg: str) -> None:
                 warn(f"possible secret literal in {os.path.relpath(path, folder)}; check it")
 
 
-def main() -> int:
-    arg = sys.argv[1] if len(sys.argv) > 1 else ""
-    target = os.path.realpath(arg) if arg else ""
+def load(target: str) -> tuple[dict[str, str], str] | None:
+    """Return the settings and the default scan folder, or None when `target` doesn't exist."""
     if os.path.isdir(target):
         found = [p for p in (os.path.join(target, n) for n in SETTINGS_NAMES) if os.path.isfile(p)]
-        settings = read_settings(found[0]) if found else {}
-        default_scan = target
-    elif os.path.isfile(target):
-        settings = read_settings(target)
-        default_scan = os.path.dirname(target)
-    else:
-        print(__doc__, end="", file=sys.stderr)
-        return 5
+        return read_settings(found[0]) if found else {}, target
+    if os.path.isfile(target):
+        return read_settings(target), os.path.dirname(target)
+    return None
 
-    def setting(key: str) -> str:
-        return settings.get(key, os.environ.get(key, ""))
 
-    tools = setting("REQUIRED_TOOLS").split() or ["git"]
+def check_tools(tools: list[str]) -> None:
     for tool in tools:
         if shutil.which(tool):
             ok(f"{tool} found")
@@ -191,6 +186,21 @@ def main() -> int:
             bad("gh not authenticated (gh auth login)")
         else:
             ok("gh authenticated")
+
+
+def main() -> int:
+    arg = sys.argv[1] if len(sys.argv) > 1 else ""
+    target = os.path.realpath(arg) if arg else ""
+    loaded = load(target)
+    if loaded is None:
+        print(__doc__, end="", file=sys.stderr)
+        return 5
+    settings, default_scan = loaded
+
+    def setting(key: str) -> str:
+        return settings.get(key, os.environ.get(key, ""))
+
+    check_tools(setting("REQUIRED_TOOLS").split() or ["git"])
     repo, base = setting("REPO") or setting("WORKTREE"), setting("BASE_BRANCH")
     if repo:
         check_repo(repo, base)
@@ -202,7 +212,7 @@ def main() -> int:
     if setting("SECRETS").split():
         check_secrets(setting("SECRETS").split())
     scan(setting("SCAN_DIR") or default_scan, target)
-    return 1 if failed else 0
+    return 1 if failures else 0
 
 
 if __name__ == "__main__":

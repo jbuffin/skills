@@ -19,17 +19,7 @@ def read_value() -> bytes:
     return data[:-1] if data.endswith(b"\n") else data
 
 
-def main() -> int:
-    if len(sys.argv) != 2 or not sys.argv[1]:
-        print(__doc__, end="", file=sys.stderr)
-        return 5
-    service = sys.argv[1]
-    if subprocess.run([sys.executable, str(BACKEND)], stdout=subprocess.DEVNULL, check=False).returncode:
-        return 4
-    value = read_value()
-    if not value or b"\n" in value:
-        print("the secret must be one line and not empty; nothing was stored", file=sys.stderr)
-        return 5
+def store(service: str, value: bytes) -> int:
     try:
         added = subprocess.run(
             ["security", "add-generic-password", "-U", "-s", service, "-a", getpass.getuser(), "-w"],
@@ -52,6 +42,20 @@ def main() -> int:
         print(f"{service} does not read back as typed, so don't use it", file=sys.stderr)
         return 1
     return 0
+
+
+def main() -> int:
+    args = sys.argv[1:]
+    if len(args) != 1 or not args[0]:
+        print(__doc__, end="", file=sys.stderr)
+        return 5
+    if subprocess.run([sys.executable, str(BACKEND)], stdout=subprocess.DEVNULL, check=False).returncode:
+        return 4
+    value = read_value()
+    if not value or b"\n" in value:
+        print("the secret must be one line and not empty; nothing was stored", file=sys.stderr)
+        return 5
+    return store(args[0], value)
 
 
 if __name__ == "__main__":
