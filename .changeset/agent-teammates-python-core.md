@@ -16,7 +16,7 @@ agent-teammates: the core scripts and the Claude driver are Python 3.9 stdlib, s
 | `scripts/teammate-tail.sh` | `python3 scripts/teammate-tail.py` |
 | `scripts/detect-harness.sh` | `python3 scripts/detect-harness.py` |
 | `scripts/harness-available.sh` | `python3 scripts/harness-available.py` |
-| `scripts/team-env.zsh` (sourced) | `scripts/team_env.py` (module; `team-env.zsh` stays for the Codex, Copilot and Admiral drivers) |
+| `scripts/team-env.zsh` (sourced) | `scripts/team_env.py` (module; `team-env.zsh` stays for the Codex and Copilot drivers) |
 | `scripts/advisor-family.zsh` (sourced) | `scripts/advisor_family.py` (module; the `.zsh` stays for commodore's `team-preflight.sh`) |
 | `scripts/drivers/claude/<op>` | `python3 scripts/drivers/claude/<op>.py` (`advisor-probe`, `available`, `has-skill`, `launch`, `list-skills`, `preflight`, `status`, `stop`, `tail`) |
 

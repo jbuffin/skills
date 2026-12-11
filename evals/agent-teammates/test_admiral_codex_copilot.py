@@ -9,7 +9,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from admiral_world import (
     ADMIRAL_DRIVER,
-    PORT_ADMIRAL,
+    PORT_CODEX,
+    PORT_COPILOT,
     SCRIPTS,
     WorldCase,
     boat,
@@ -85,7 +86,6 @@ class LaunchCase(WorldCase):
         return done, calls[0], flags, args
 
 
-@needs_zsh(PORT_ADMIRAL)
 class TestCodexWriterLaunch(LaunchCase):
     """A Codex writer is a crew boat; the --arg values are the interactive flags, in order."""
 
@@ -135,7 +135,6 @@ class TestCodexWriterLaunch(LaunchCase):
         )
 
 
-@needs_zsh(PORT_ADMIRAL)
 class TestCopilotWriterLaunch(LaunchCase):
     """A Copilot writer is a crew boat; the list ends on --model, a single-value flag, before the prompt."""
 
@@ -232,7 +231,7 @@ class ReadOnlyDelegation:
             time.sleep(0.05)
 
     def status_rows(self):
-        done = self.w.run(ADMIRAL_DRIVER / "status", self.w.team)
+        done = self.w.run(ADMIRAL_DRIVER / "status.py", self.w.team)
         self.assertEqual((done.code, done.err), (OK, ""), done.text)
         return {line.split()[0]: line.split() for line in done.out.splitlines()}
 
@@ -265,7 +264,7 @@ class ReadOnlyDelegation:
         self.assert_resumed(self.w.calls(self.tool)[1]["argv"], delegated_id)
 
 
-@needs_zsh(PORT_ADMIRAL)
+@needs_zsh(PORT_CODEX)
 class TestCodexReadOnlyDelegation(ReadOnlyDelegation, WorldCase):
     harness = "codex"
 
@@ -314,7 +313,7 @@ class TestCodexReadOnlyDelegation(ReadOnlyDelegation, WorldCase):
     def test_stop_and_close_go_to_the_harness_driver_and_close_no_boat(self):
         self.w.ctl_write(f"{self.tool}.sleep", "20")
         _, delegated_id = self.delegate()
-        done = self.w.run(ADMIRAL_DRIVER / "stop", self.w.team, delegated_id)
+        done = self.w.run(ADMIRAL_DRIVER / "stop.py", self.w.team, delegated_id)
         self.assertEqual(done.code, OK, done.text)
         self.assertEqual(self.status_rows()[delegated_id][2], "stopped")
         done = self.w.run(CLOSE, self.w.team, "alpha")
@@ -330,7 +329,7 @@ class TestCodexReadOnlyDelegation(ReadOnlyDelegation, WorldCase):
         self.assertEqual(rows["beta"][2:], ["working", "1792922400"])
         self.assertEqual(rows[delegated_id][2], "done", rows)
         self.assertTrue(all(len(r) == FIELDS for r in rows.values()), rows)
-        out = self.w.run(ADMIRAL_DRIVER / "status", self.w.team).out.splitlines()
+        out = self.w.run(ADMIRAL_DRIVER / "status.py", self.w.team).out.splitlines()
         self.assertEqual(len([line for line in out if line.startswith(delegated_id)]), 1, out)
 
     def test_a_working_delegated_teammate_reads_as_working(self):
@@ -355,14 +354,14 @@ class TestCodexReadOnlyDelegation(ReadOnlyDelegation, WorldCase):
     def test_status_with_a_failed_listing_exits_3_even_if_every_teammate_is_delegated(self):
         self.delegate()
         self.w.ctl_write("list.rc", "1")
-        done = self.w.run(ADMIRAL_DRIVER / "status", self.w.team)
+        done = self.w.run(ADMIRAL_DRIVER / "status.py", self.w.team)
         self.assertEqual((done.code, done.out), (NOT_LISTED, ""))
 
     def test_stop_says_why_when_the_listing_is_down_and_stops_nothing(self):
         _, delegated_id = self.delegate()
         self.assertTrue(self.w.wait_finished(self.tool))
         self.w.ctl_write("list.rc", "1")
-        done = self.w.run(ADMIRAL_DRIVER / "stop", self.w.team, delegated_id)
+        done = self.w.run(ADMIRAL_DRIVER / "stop.py", self.w.team, delegated_id)
         self.assertNotEqual(done.code, OK)
         self.assertIn("nothing stopped", done.text)
         self.assertEqual(self.w.crew_calls("close"), [])
@@ -373,7 +372,7 @@ class TestCodexReadOnlyDelegation(ReadOnlyDelegation, WorldCase):
         self.assertTrue(self.w.wait_finished(self.tool))
         before = len(self.w.calls(self.tool))
         self.w.boats(boat(delegated_id, "underway"))
-        done = self.w.run(ADMIRAL_DRIVER / "stop", self.w.team, delegated_id)
+        done = self.w.run(ADMIRAL_DRIVER / "stop.py", self.w.team, delegated_id)
         self.assertEqual(done.code, OK, done.text)
         self.assertEqual([c[:3] for c in self.w.crew_calls("close")], [["crew", "close", delegated_id]])
         self.assertEqual(len(self.w.calls(self.tool)), before)
@@ -385,7 +384,7 @@ class TestCodexReadOnlyDelegation(ReadOnlyDelegation, WorldCase):
         self.w.register("beta")
         msg = self.w.message()
         before = len(self.w.calls(self.tool))
-        self.w.run(ADMIRAL_DRIVER / "send", self.w.team, delegated_id, msg)
+        self.w.run(ADMIRAL_DRIVER / "send.py", self.w.team, delegated_id, msg)
         self.assertEqual(len(self.w.calls(self.tool)), before)
         self.assertEqual([c[:3] for c in self.w.crew_calls("send")], [["crew", "send", delegated_id]])
 
@@ -400,7 +399,7 @@ class TestCodexReadOnlyDelegation(ReadOnlyDelegation, WorldCase):
         self.assertEqual(self.w.crew_calls("close"), [])
 
 
-@needs_zsh(PORT_ADMIRAL)
+@needs_zsh(PORT_COPILOT)
 class TestCopilotReadOnlyDelegation(ReadOnlyDelegation, WorldCase):
     harness = "copilot"
 
@@ -436,7 +435,6 @@ class TestReadOnlyWithoutAHarnessDriver(WorldCase):
         self.assertEqual(self.w.admiral(), [])
 
 
-@needs_zsh(PORT_ADMIRAL)
 class TestCodexRawTail(WorldCase):
     """For a writer boat, tail prints the transcript path and the last <n> lines raw, each cut to 300 characters."""
 

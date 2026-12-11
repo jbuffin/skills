@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from admiral_world import ADMIRAL_DRIVER, PORT_ADMIRAL, SHIP, WorldCase, needs_zsh
+from admiral_world import ADMIRAL_DRIVER, PORT_CODEX, PORT_COPILOT, SHIP, WorldCase, needs_zsh
 
 OK = 0
 
@@ -44,7 +44,7 @@ class PreflightCase(WorldCase):
         self.w.write_team_env(harness=self.harness)
 
     def preflight(self, **kw):
-        return self.w.run(ADMIRAL_DRIVER / "preflight", self.w.team, **kw)
+        return self.w.run(ADMIRAL_DRIVER / "preflight.py", self.w.team, **kw)
 
     def assertWarnsThenSettles(self, settle, **kw):
         """Nothing settled warns once about folder trust; after `settle()` it doesn't."""
@@ -66,7 +66,7 @@ class PreflightCase(WorldCase):
         return main, tree
 
 
-@needs_zsh(PORT_ADMIRAL)
+@needs_zsh(PORT_CODEX)
 class TestCodexTrustWarns(PreflightCase):
     harness = "codex"
 
@@ -218,7 +218,7 @@ class TestCodexTrustWarns(PreflightCase):
         self.assertRegex(done.out, r"(?m)^FAIL .*codex")
 
 
-@needs_zsh(PORT_ADMIRAL)
+@needs_zsh(PORT_COPILOT)
 class TestCopilotTrustWarns(PreflightCase):
     harness = "copilot"
     HEADER = "// User settings belong in settings.json.\n// This file is managed automatically.\n"

@@ -1,0 +1,222 @@
+"""Shared by the Admiral driver's operations: the `admiral` CLI, harness delegation and the launch helpers."""
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+import drv
+from advisor_family import advisor_same_family
+from team_env import DRIVERS, HARNESS_NAME, SCRIPTS, Refusal, Team, column, main, usage
+
+__all__ = [
+    "MEMBER_RULE",
+    "NAME_RULE",
+    "NO_MEMBER_ADMIRAL",
+    "OLD_ADMIRAL",
+    "Refusal",
+    "Team",
+    "advisor_same_family",
+    "column",
+    "main",
+    "usage",
+]
+
+USAGE = 5
+MISSING_OP = 127
+NAME_RULE = "lowercase letters and digits, with '-' inside (not first)"
+MEMBER_RULE = "lowercase letters and digits, with '-' inside (not first or last), up to 64 characters"
+OLD_ADMIRAL = "admiral crew launch has no --arg: Admiral newer than 0.3.0 is needed (main at 992f678 or later)"
+NO_MEMBER_ADMIRAL = "admiral crew launch has no --member: a newer Admiral is needed to launch a crew member"
+UNSAFE_QUOTE = re.compile(r"[^A-Za-z0-9_.,/:+=%@~\u0080-\U0010ffff-]")
+
+
+def on_path():
+    return shutil.which("admiral") is not None
+
+
+def ship_arg(team):
+    """`--ship` for an `admiral` call. Under autopilot Admiral refuses it unless the caller's own env has the ship."""
+    if team.ship and (os.environ.get("ADMIRAL_SHIP") or team.get("ADMIRAL_AUTOPILOT") != "1"):
+        return ["--ship", team.ship]
+    return []
+
+
+def admiral_text(args):
+    """(exit code, stdout and stderr together) of an `admiral` call; 127 when it can't start."""
+    try:
+        done = subprocess.run(
+            ["admiral", *args],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            errors="replace",
+            check=False,
+        )
+    except OSError:
+        return MISSING_OP, ""
+    return done.returncode, done.stdout
+
+
+def crew_list(team):
+    """`admiral crew list --json` stdout for the ship, or None when the call fails."""
+    try:
+        done = subprocess.run(
+            ["admiral", "crew", "list", "--json", *ship_arg(team)],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            check=False,
+        )
+    except OSError:
+        return None
+    return done.stdout if done.returncode == 0 else None
+
+
+def crew_usage():
+    """Admiral has no version flag and 0.3.0 lacks --arg, so the undocumented usage text is what tells."""
+    return admiral_text(["crew"])[1]
+
+
+def crew_takes(flag):
+    """Without a `crew launch` line in the usage text, give Admiral the benefit of the doubt."""
+    text = crew_usage()
+    return "crew launch" not in text or flag in text
+
+
+def boats_named(listing, name):
+    """The boats of a `crew list --json` listing called `name`; ValueError for anything but a list of objects."""
+    boats = json.loads(listing)
+    if not isinstance(boats, list):
+        raise ValueError("not a list")
+    found = []
+    for boat in boats:
+        if boat is None:
+            continue
+        if not isinstance(boat, dict):
+            raise ValueError("not a boat")
+        if boat.get("name") == name:
+            found.append(boat)
+    return found
+
+
+def harness_driver(directory):
+    """The run harness's driver. team.env is read and never prepared, so the run dir is untouched."""
+    h = Team(directory, prepare=False).harness
+    if not HARNESS_NAME.fullmatch(h):
+        print(f"invalid HARNESS '{h}' in {directory}/team.env: use lowercase letters, digits and '-'", file=sys.stderr)
+        sys.exit(USAGE)
+    if h == "admiral":
+        print(
+            "admiral is a host driver, not a harness: set HARNESS to the harness and ADMIRAL_SHIP to the ship",
+            file=sys.stderr,
+        )
+        sys.exit(USAGE)
+    return DRIVERS / h
+
+
+def delegated(team, ident, listing=None):
+    """Is `ident` a headless launch handed to its harness driver? All four checks must hold."""
+    # the boat-listing check alone stops a Copilot writer naming a live boat in the team dir to steer stop or send
+    try:
+        marked = (team.dir / "admiral-delegated").read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return False
+    if not ident or ident not in marked or not any(column(f, 2) == ident for f in team.rows()):
+        return False
+    if not listing:
+        listing = crew_list(team)
+        if not listing:
+            return False
+    try:
+        return not boats_named(listing, ident)
+    except ValueError:
+        return False
+
+
+def hop(driver, op, args, *, capture=False, merge=False, env=None):  # noqa: PLR0913
+    """Run a harness driver's operation; returns (exit code, stdout or ""). 127 when it has neither <op>.py nor <op>."""
+    argv = drv.command(driver, op)
+    if argv is None:
+        return MISSING_OP, ""
+    sys.stdout.flush()
+    done = subprocess.run(
+        [*argv, *map(str, args)],
+        env=env,
+        stdout=subprocess.PIPE if capture or merge else None,
+        stderr=subprocess.STDOUT if merge else None,
+        text=True,
+        errors="replace",
+        check=False,
+    )
+    return done.returncode, done.stdout or ""
+
+
+def hop_exec(driver, op, args):
+    """Replace this process with the harness driver's operation, so its exit code and stderr are the caller's own."""
+    argv = drv.command(driver, op)
+    if argv is None:
+        sys.exit(MISSING_OP)
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os.execv(argv[0], [*argv, *map(str, args)])
+
+
+def delegate_if(team, op, ident, args):
+    """Hand a delegated teammate's `op` to the harness driver; returns when the teammate is a crew boat."""
+    if delegated(team, ident):
+        hop_exec(team.driver.own, op, args)
+
+
+def run_harness_op(op, doc):
+    """has-skill, list-skills and advisor-probe: the crew boats run the run harness in the coordinator's environment."""
+    argv = sys.argv[1:]
+    if not argv or not os.path.isdir(argv[0]):
+        print(doc.strip())
+        sys.exit(USAGE)
+    hd = harness_driver(argv[0])
+    if op == "advisor-probe" and drv.command(hd, op) is None:
+        print(f"ADVISOR n/a ({hd.name})")
+        sys.exit(0)
+    hop_exec(hd, op, argv)
+
+
+def toml_str(value):
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def cp_get(path, key):
+    """The raw value after `=` on the last `key=` line of a team.env, read as data: no quotes or comments stripped."""
+    value = ""
+    try:
+        text = Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return value
+    for line in text.split("\n"):
+        name, sep, rest = line.partition("=")
+        if sep and name == key:
+            value = rest
+    return value
+
+
+def cp_extra_dirs(team_env_file):
+    """The scripts dir, plus PREFLIGHT_SCRIPTS and TEAM_SCRIPTS from team.env when each is an absolute directory."""
+    dirs = [str(SCRIPTS)]
+    for key in ("PREFLIGHT_SCRIPTS", "TEAM_SCRIPTS"):
+        value = cp_get(team_env_file, key)
+        if value.startswith("/") and os.path.isdir(value) and value not in dirs:
+            dirs.append(value)
+    return dirs
+
+
+def zsh_quote(value):
+    """The text as zsh's `${(q-)value}` writes it: single quotes only around what needs them."""
+    parts = value.split("'")
+    return "\\'".join(f"'{p}'" if UNSAFE_QUOTE.search(p) or (not p and len(parts) == 1) else p for p in parts)

@@ -200,7 +200,6 @@ time.sleep = sleep
 
 PORT_CODEX = "#275 ports the Codex driver to Python"
 PORT_COPILOT = "#276 ports the Copilot driver to Python"
-PORT_ADMIRAL = "#277 ports the Admiral driver to Python"
 PORT_COMMODORE = "#278 ports commodore's scripts to Python"
 
 
