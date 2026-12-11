@@ -5,11 +5,11 @@ description: Offers the engineer's crew members (scribe, reviewer, test writer a
 
 # Crew
 
-Run every script by its absolute path: this skill's base directory (shown when the skill loads) plus the relative path below. Run it from the session's own working directory, never after `cd` into the skill directory, and never through a shell variable (`D=…; python3 $D/…`). `<skill>` below stands for the base directory.
+Run every script by its absolute path: this skill's base directory (shown when the skill loads) plus the relative path below. Run it from the session's own working directory, never after `cd` into the skill directory, and never through a shell variable (`D=…; python3 $D/…`). `<skill>` below stands for the base directory. On Windows, run `python` in place of `python3`.
 
 ## Steps
 
-1. **Check context first.** Run `zsh <skill>/scripts/context.sh` before anything else. Do nothing with crew, carry on alone and don't mention crew, when any of these holds:
+1. **Check context first.** Run `python3 <skill>/scripts/context.py` before anything else. Do nothing with crew, carry on alone and don't mention crew, when any of these holds:
    - `fenced: yes`;
    - `teammate: yes`;
    - your prompt names `.admiral/untrusted/event.md`;
