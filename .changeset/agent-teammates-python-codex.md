@@ -18,6 +18,6 @@ agent-teammates: the Codex driver is Python 3.9 stdlib, so it runs on Linux with
 | `scripts/drivers/codex/turn` | `python3 scripts/drivers/codex/turn.py` |
 | `scripts/drivers/codex/lib.zsh`, `skills.zsh` (sourced) | `scripts/drivers/codex/codex_lib.py` (private module) |
 
-`team.env` values are read literally, so `$HOME`, `~` and `export` are no longer expanded. The session state file `codex-<thread>.state` is now JSON and the new scripts don't read the old zsh-written files, so close Codex teammates before upgrading.
+`team.env` values are read literally, so `$HOME`, `~` and `export` are no longer expanded. The session state file `codex-<thread>.state` is now JSON and the new scripts don't read the old zsh-written files, so close Codex teammates before upgrading. `team-env.zsh` now serves only the Copilot driver.
 
 Two behaviors differ for callers: `launch` and `send` leave out `-m` when the teammate has no model (the zsh passed a bare `-m`), `tail` requires a numeric line count, printing its usage and exiting 5 otherwise, and `send` exits 1 and records nothing when the teammate's working directory is gone (the zsh exited 0 and the failure surfaced later as `BLOCKED`).
