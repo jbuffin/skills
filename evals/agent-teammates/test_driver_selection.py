@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from admiral_world import SCRIPTS, SHIP, WorldCase
+from admiral_world import PORT_ADMIRAL, PORT_CORE, SCRIPTS, SHIP, WorldCase, needs_zsh
 
 LAUNCH = SCRIPTS / "launch-teammate.sh"
 RETASK = SCRIPTS / "retask.sh"
@@ -36,6 +36,7 @@ class SelectionCase(WorldCase):
         self.assertEqual(self.w.admiral(), [])
 
 
+@needs_zsh(PORT_ADMIRAL)
 class TestInsideAdmiral(SelectionCase):
     def test_ship_in_the_callers_environment_selects_the_admiral_driver(self):
         self.assertAdmiral(self.retask())
@@ -49,6 +50,7 @@ class TestInsideAdmiral(SelectionCase):
         self.assertAdmiral(self.retask(HARNESS="copilot"))
 
 
+@needs_zsh(PORT_CORE)
 class TestOutsideAdmiral(SelectionCase):
     def test_unset_ship_selects_the_harness_driver(self):
         self.assertNotAdmiral(self.retask(ship=None))
@@ -76,6 +78,7 @@ class TestOutsideAdmiral(SelectionCase):
         self.assertEqual(self.w.admiral(), [])
 
 
+@needs_zsh(PORT_ADMIRAL)
 class TestOtherHarnessesInsideAdmiral(SelectionCase):
     """Inside a ship every HARNESS goes through Admiral, except codex and copilot under ADMIRAL_AUTOPILOT=1."""
 

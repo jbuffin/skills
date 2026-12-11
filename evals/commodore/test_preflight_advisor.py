@@ -2,7 +2,7 @@
 
 import unittest
 
-from crew_world import PreflightCase
+from crew_world import PORT_COMMODORE, PreflightCase, needs_zsh
 
 OPUS_ROLES = ["brief-checker", "reviewer", "security-reviewer", "triager"]
 
@@ -19,6 +19,7 @@ class AdvisorCase(PreflightCase):
             self.assertIn(role, found[0])
 
 
+@needs_zsh(PORT_COMMODORE)
 class TestSameFamily(AdvisorCase):
     def test_default_team_env_probes_sonnet_once_and_opus_never(self):
         self.team_env()
@@ -48,6 +49,7 @@ class TestSameFamily(AdvisorCase):
         self.assertTrue(self.lines(done, "OK    git found"), done.stdout)
 
 
+@needs_zsh(PORT_COMMODORE)
 class TestStillProbed(AdvisorCase):
     def test_off_result_for_a_probed_model_still_warns(self):
         self.stub.write_text(

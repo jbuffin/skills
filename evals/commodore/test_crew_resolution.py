@@ -90,10 +90,7 @@ class ResolverCase(unittest.TestCase):
         for name, content in files.items():
             path = d / name
             path.parent.mkdir(parents=True, exist_ok=True)
-            if isinstance(content, bytes):
-                path.write_bytes(content)
-            else:
-                path.write_text(content, encoding="utf-8", newline="")
+            path.write_bytes(content if isinstance(content, bytes) else content.encode("utf-8"))
         return d
 
 

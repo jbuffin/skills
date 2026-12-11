@@ -7,6 +7,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from crew_world import PORT_COMMODORE, needs_zsh
+
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 COMMODORE = REPO / "skills" / "engineering" / "commodore"
@@ -88,6 +90,7 @@ SEED_STEPS = [
 WORLD = {}
 
 
+@needs_zsh(PORT_COMMODORE)
 def setUpModule():
     tmp = tempfile.TemporaryDirectory()
     unittest.addModuleCleanup(tmp.cleanup)

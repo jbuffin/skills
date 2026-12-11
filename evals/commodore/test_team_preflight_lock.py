@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 import unittest
 
-from crew_world import BASE_PATH, World
+from crew_world import BASE_PATH, PORT_COMMODORE, World, needs_zsh
 
 FAKE_CLAUDE = '#!/bin/sh\n[ "$1" = agents ] && echo "[]"\nexit 0\n'
 
@@ -67,6 +67,7 @@ class LockWorld:
         return self.log.read_text().splitlines() if self.log.exists() else []
 
 
+@needs_zsh(PORT_COMMODORE)
 class TestPassingLock(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -94,6 +95,7 @@ class TestPassingLock(unittest.TestCase):
         self.assertIn("ADVISOR n/a (fix-checker locked to codex)", self.done.stdout)
 
 
+@needs_zsh(PORT_COMMODORE)
 class TestOtherRuns(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.mkdtemp(prefix="crew-world-")

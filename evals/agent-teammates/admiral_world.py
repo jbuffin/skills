@@ -3,6 +3,7 @@
 import contextlib
 import json
 import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -168,6 +169,17 @@ print("{answer}")
 """
 
 
+PORT_CORE = "#274 ports the agent-teammates core and Claude driver to Python"
+PORT_CODEX = "#275 ports the Codex driver to Python"
+PORT_COPILOT = "#276 ports the Copilot driver to Python"
+PORT_ADMIRAL = "#277 ports the Admiral driver to Python"
+PORT_COMMODORE = "#278 ports commodore's scripts to Python"
+
+
+def needs_zsh(port):
+    return unittest.skipIf(shutil.which("zsh") is None, f"needs zsh until {port}")
+
+
 def rfc3339(epoch):
     return datetime.fromtimestamp(epoch, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -257,8 +269,10 @@ class World:
 
     def env(self, ship=SHIP, **extra):
         """An environment from scratch: no ADMIRAL_*, TMUX, CMUX_* or CLAUDE_CONFIG_DIR unless a test sets them."""
+        # scripts' `env python3` shebang must find the interpreter running the tests, not the system's
+        python = Path(sys.executable).parent
         env = {
-            "PATH": f"{self.bin}:/usr/bin:/bin:/usr/sbin:/sbin",
+            "PATH": f"{self.bin}:{python}:/usr/bin:/bin:/usr/sbin:/sbin",
             "HOME": str(self.home),
             "LANG": "C.UTF-8",
         }

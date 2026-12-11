@@ -45,10 +45,31 @@ jobs:
       - run: pipx run ruff==0.16.10 format --check .
 
   evals:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get install -y -qq zsh >/dev/null
+      # setup-python has no 3.9 build for the newest Ubuntu runner; uv's builds don't depend on the release.
+      - name: Put Python 3.9 first on PATH
+        if: runner.os == 'Linux'
+        run: |
+          uv() { pipx run uv==0.13.14 "$@"; }
+          uv python install --managed-python --no-bin 3.9
+          python=$(uv python find --managed-python --resolve-links 3.9)
+          dirname "$python" >> "$GITHUB_PATH"
+      - name: Check that zsh is absent
+        if: runner.os == 'Linux'
+        run: "! command -v zsh"
+      - name: Put the stock bash first on PATH
+        if: runner.os == 'macOS'
+        run: echo /bin >> "$GITHUB_PATH"
+      - name: Show the versions the tests run on
+        run: |
+          bash --version
+          python3 --version
       - run: for d in evals/*/; do python3 -m unittest discover -s "$d" -t "$d" -p 'test_*.py' || exit 1; done
 
   workflows:

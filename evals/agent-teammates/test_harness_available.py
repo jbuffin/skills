@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from admiral_world import SCRIPTS, SHIP, WorldCase
+from admiral_world import PORT_ADMIRAL, PORT_CODEX, PORT_CORE, SCRIPTS, SHIP, WorldCase, needs_zsh
 
 AVAILABLE = SCRIPTS / "harness-available.sh"
 
@@ -29,6 +29,7 @@ class AvailableCase(WorldCase):
         return done.out.strip().splitlines()
 
 
+@needs_zsh(PORT_CODEX)
 class TestCliOnPath(AvailableCase):
     def test_a_missing_cli_is_unavailable_and_a_present_one_is_available(self):
         self.assertEqual(self.check("codex", ship=None).code, 0)
@@ -39,6 +40,7 @@ class TestCliOnPath(AvailableCase):
         self.assertIn("codex", done.out)
 
 
+@needs_zsh(PORT_ADMIRAL)
 class TestCantDrive(AvailableCase):
     def test_a_codex_lead_cannot_message_a_claude_teammate_outside_admiral(self):
         self.w.write_team_env(harness="codex")
@@ -52,6 +54,7 @@ class TestCantDrive(AvailableCase):
         self.assertEqual(self.check("claude", ship=None).code, 0)
 
 
+@needs_zsh(PORT_ADMIRAL)
 class TestInsideAdmiral(AvailableCase):
     def test_codex_needs_the_fleets_codex_key(self):
         self.config({"work": {}})
@@ -87,6 +90,7 @@ class TestInsideAdmiral(AvailableCase):
 
 
 class TestDriversAndBadCalls(AvailableCase):
+    @needs_zsh(PORT_CORE)
     def test_a_driver_without_available_counts_as_available_with_a_warning(self):
         scripts = self.w.root / "scripts"
         shutil.copytree(SCRIPTS, scripts, ignore=shutil.ignore_patterns("__pycache__"))
@@ -97,6 +101,7 @@ class TestDriversAndBadCalls(AvailableCase):
         self.assertEqual(done.code, 0, done.text)
         self.assertTrue(warns(done), done.out)
 
+    @needs_zsh(PORT_CODEX)
     def test_a_bad_call_exits_5(self):
         self.assertEqual(self.check("codex", ship=None).code, 0)  # control
         self.assertEqual(self.w.run(AVAILABLE, ship=None).code, 5)
@@ -105,6 +110,7 @@ class TestDriversAndBadCalls(AvailableCase):
             with self.subTest(harness=bad):
                 self.assertEqual(self.check(bad, ship=None).code, 5)
 
+    @needs_zsh(PORT_CODEX)
     def test_it_writes_nothing_beyond_what_team_env_creates(self):
         before = {p.name for p in self.w.team.iterdir()}
         self.assertEqual(self.check("codex", ship=None).code, 0)

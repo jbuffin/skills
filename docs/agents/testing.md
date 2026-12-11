@@ -45,4 +45,5 @@ for d in evals/*/; do python3 -m unittest discover -s "$d" -t "$d" -p 'test_*.py
 ```
 
 While you work on one file, run only that file: `python3 -m unittest discover -s evals/<skill> -t evals/<skill> -p 'test_<name>.py'`.
-The scripts are zsh and run on macOS; keep them portable to Linux (`zstat`, not `stat -f`).
+Every script a skill ships is Python 3.9 stdlib, thin wrappers included, run with `python3` on macOS and Linux and with
+`python` on Windows ([ADR 0013](../adr/0013-only-python-scripts-ship.md)).

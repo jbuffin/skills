@@ -7,7 +7,19 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from admiral_world import SCRIPTS, SHIP, WorldCase, boat, rfc3339, split_launch
+from admiral_world import (
+    PORT_ADMIRAL,
+    PORT_CODEX,
+    PORT_COPILOT,
+    PORT_CORE,
+    SCRIPTS,
+    SHIP,
+    WorldCase,
+    boat,
+    needs_zsh,
+    rfc3339,
+    split_launch,
+)
 
 LAUNCH = SCRIPTS / "launch-teammate.sh"
 CLOSE = SCRIPTS / "close-teammate.sh"
@@ -43,6 +55,7 @@ class LockCase(WorldCase):
 
 
 class TestLaunchOutsideAdmiral(LockCase):
+    @needs_zsh(PORT_CODEX)
     def test_a_locked_role_launches_on_its_own_harness(self):
         done = self.launch("impl")
         self.assertEqual(done.code, 0, done.text)
@@ -54,6 +67,7 @@ class TestLaunchOutsideAdmiral(LockCase):
         self.assertEqual(len(row), 6, row)
         self.assertEqual(row[5], "codex")
 
+    @needs_zsh(PORT_CORE)
     def test_an_unlocked_role_launches_on_the_run_harness_and_records_it(self):
         done = self.launch("tw", role="test-writer")
         self.assertEqual(done.code, 0, done.text)
@@ -63,6 +77,7 @@ class TestLaunchOutsideAdmiral(LockCase):
         self.assertEqual(len(row), 6, row)
         self.assertEqual(row[5], "claude")
 
+    @needs_zsh(PORT_COPILOT)
     def test_harness_flag_beats_the_lock(self):
         done = self.launch("impl", "--harness", "copilot")
         self.assertEqual(done.code, 0, done.text)
@@ -70,6 +85,7 @@ class TestLaunchOutsideAdmiral(LockCase):
         self.assertEqual(self.w.calls("codex"), [])
         self.assertEqual(self.row("impl")[5], "copilot")
 
+    @needs_zsh(PORT_COPILOT)
     def test_a_bad_harness_name_is_refused_before_any_driver_call(self):
         for bad in ("admiral", "nosuch"):
             with self.subTest(harness=bad):
@@ -82,6 +98,7 @@ class TestLaunchOutsideAdmiral(LockCase):
         self.assertEqual(control.code, 0, control.text)
         self.assertTrue(self.w.wait_finished("copilot"), self.w.calls("copilot"))
 
+    @needs_zsh(PORT_CODEX)
     def test_a_locked_admiral_in_team_env_is_refused(self):
         self.w.write_team_env(extra=["HARNESS_IMPLEMENTER=admiral", "MODEL_IMPLEMENTER=sonnet"])
         done = self.launch("impl")
@@ -92,6 +109,7 @@ class TestLaunchOutsideAdmiral(LockCase):
         self.assertTrue(self.w.wait_finished("codex"), self.w.calls("codex"))
 
 
+@needs_zsh(PORT_ADMIRAL)
 class TestLaunchInsideAdmiral(LockCase):
     def test_a_locked_writer_goes_through_crew_launch_with_the_harness(self):
         done = self.launch("impl", ship=SHIP)
@@ -135,6 +153,7 @@ class TestLaunchInsideAdmiral(LockCase):
 
 
 class TestCloseRetaskTail(LockCase):
+    @needs_zsh(PORT_CODEX)
     def test_close_stops_a_codex_teammate_on_codex_and_keeps_its_harness(self):
         self.w.ctl_write("codex.sleep", "30")
         self.assertEqual(self.launch("impl").code, 0)
@@ -147,6 +166,7 @@ class TestCloseRetaskTail(LockCase):
         self.assertEqual(len(row), 6, row)
         self.assertEqual(row[5], "codex")
 
+    @needs_zsh(PORT_CORE)
     def test_close_of_a_legacy_five_column_row_uses_the_run_harness_and_records_it(self):
         self.w.register("old")
         done = self.w.run(CLOSE, self.w.team, "old", ship=None)
@@ -156,6 +176,7 @@ class TestCloseRetaskTail(LockCase):
         self.assertEqual(row[2], "closed")
         self.assertEqual(row[5:], ["claude"])
 
+    @needs_zsh(PORT_CODEX)
     def test_a_name_beats_an_id_when_both_match_a_registry_row(self):
         self.six_column_row("dup", "codex", session_id="sess-dup")
         self.six_column_row("other", "claude", session_id="dup")  # its id is the first row's name, and it comes last
@@ -163,6 +184,7 @@ class TestCloseRetaskTail(LockCase):
         self.assertEqual(done.code, 0, done.text)
         self.assertEqual(self.row("dup")[5], "codex")
 
+    @needs_zsh(PORT_CODEX)
     def test_retask_of_a_codex_row_resumes_the_codex_thread_and_keeps_the_harness(self):
         self.assertEqual(self.launch("impl").code, 0)
         self.assertTrue(self.w.wait_finished("codex"))
@@ -178,6 +200,7 @@ class TestCloseRetaskTail(LockCase):
         self.assertEqual(len(row), 6, row)
         self.assertEqual(row[5], "codex")
 
+    @needs_zsh(PORT_CORE)
     def test_retask_of_a_claude_teammate_in_a_codex_run_names_its_own_harness(self):
         self.w.write_team_env(harness="codex")
         self.six_column_row("cl", "claude")
@@ -186,6 +209,7 @@ class TestCloseRetaskTail(LockCase):
         self.assertIn("claude", done.text)
         self.assertEqual(self.w.calls("codex"), [])
 
+    @needs_zsh(PORT_ADMIRAL)
     def test_retask_of_a_codex_row_in_a_claude_ship_uses_crew_send_and_keeps_the_column(self):
         self.six_column_row("impl", "codex")
         done = self.w.run(RETASK, self.w.team, "impl", self.w.message(), ship=SHIP)
@@ -195,6 +219,7 @@ class TestCloseRetaskTail(LockCase):
         self.assertEqual(len(row), 6, row)
         self.assertEqual(row[5], "codex")
 
+    @needs_zsh(PORT_CODEX)
     def test_tail_of_a_codex_teammate_shows_the_codex_report(self):
         self.assertEqual(self.launch("impl").code, 0)
         self.assertTrue(self.w.wait_finished("codex"))
@@ -202,6 +227,7 @@ class TestCloseRetaskTail(LockCase):
         self.assertEqual(done.code, 0, done.text)
         self.assertIn("SAID  codex report text", done.out)
 
+    @needs_zsh(PORT_ADMIRAL)
     def test_tail_of_a_locked_codex_boat_in_a_claude_ship_takes_the_raw_transcript_path(self):
         transcript = self.w.root / "boat.jsonl"
         transcript.write_text("line one\nline two\nline three\n")
@@ -226,6 +252,7 @@ def stub(path, text):
     path.chmod(0o755)
 
 
+@needs_zsh(PORT_CORE)
 class TestWatchdogAndCloseGroupByHarness(LockCase):
     def setUp(self):
         super().setUp()
@@ -298,6 +325,7 @@ class TestWatchdogAndCloseGroupByHarness(LockCase):
         self.assertEqual([r[2] for r in self.w.registry() if r[0] == "ca"][-1], "closed")
 
 
+@needs_zsh(PORT_CORE)
 class TestWatchdogInsideAdmiral(LockCase):
     def test_autopilot_splits_the_listing_between_admiral_and_codex(self):
         scripts = copied_scripts(self.w)

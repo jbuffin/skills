@@ -8,6 +8,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from crew_world import PORT_COMMODORE, needs_zsh
+
 REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "skills" / "engineering" / "commodore" / "scripts" / "admiral-io.sh"
 
@@ -96,6 +98,7 @@ class AdviseCase(unittest.TestCase):
         return out
 
 
+@needs_zsh(PORT_COMMODORE)
 class TestAnswers(AdviseCase):
     def test_a_low_answer_passes_through_and_the_draft_goes_on_stdin(self):
         draft = json.dumps(DRAFT, indent=1, ensure_ascii=False) + "\n"
@@ -130,6 +133,7 @@ class TestAnswers(AdviseCase):
         self.assertTrue(out["cost"] is None or isinstance(out["cost"], (int, float)))
 
 
+@needs_zsh(PORT_COMMODORE)
 class TestFallsBackToHigh(AdviseCase):
     def test_a_non_zero_exit_from_admiral_is_high(self):
         self.set_stub(json.dumps({"stakes": "low", "reason": "r", "cost": None}) + "\nLEAKED-MARKER", 1)
@@ -171,6 +175,7 @@ class TestFallsBackToHigh(AdviseCase):
         self.assertHigh(self.advise())
 
 
+@needs_zsh(PORT_COMMODORE)
 class TestInvalidDrafts(AdviseCase):
     def assertRefused(self, draft):
         self.stub_answers()
@@ -200,6 +205,7 @@ class TestInvalidDrafts(AdviseCase):
         self.assertRefused("{not json")
 
 
+@needs_zsh(PORT_COMMODORE)
 class TestUsage(AdviseCase):
     def test_no_draft_argument_is_a_usage_error(self):
         self.assertEqual(self.run_advise().returncode, USAGE)

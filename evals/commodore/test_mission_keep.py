@@ -39,7 +39,7 @@ class KeepCase(unittest.TestCase):
 
     def mission_file(self, name="docs-audit", text=None, filename=None):
         path = self.missions / (filename or f"{name}.md")
-        path.write_text(mission_text(name) if text is None else text, encoding="utf-8", newline="")
+        path.write_bytes((mission_text(name) if text is None else text).encode("utf-8"))
         return path
 
     def env(self, extra=None, xdg=None):

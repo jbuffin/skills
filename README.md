@@ -151,7 +151,7 @@ request cancels the run in progress.
 | shell | `shellcheck` on bash scripts, `zsh -n` on zsh scripts |
 | markdown | `markdownlint-cli2` (line length off, see `.markdownlint-cli2.jsonc`) |
 | python | `ruff check` and `ruff format --check` (see `ruff.toml`) |
-| evals | the script tests in `evals/` (see [`docs/agents/testing.md`](docs/agents/testing.md)) |
+| evals | the script tests in `evals/` (see [`docs/agents/testing.md`](docs/agents/testing.md)), on two runners. `ubuntu-latest` proves they pass on Python 3.9 with no zsh; tests of scripts still in zsh are skipped until their port. `macos-latest` runs every test with the stock bash 3.2 |
 | workflows | `actionlint` |
 | plugin | `claude plugin validate .` |
 

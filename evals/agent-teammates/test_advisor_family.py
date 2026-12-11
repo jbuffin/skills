@@ -6,7 +6,18 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from admiral_world import REPO, SCRIPTS, WorldCase, boat, rfc3339, split_launch
+from admiral_world import (
+    PORT_ADMIRAL,
+    PORT_COMMODORE,
+    PORT_CORE,
+    REPO,
+    SCRIPTS,
+    WorldCase,
+    boat,
+    needs_zsh,
+    rfc3339,
+    split_launch,
+)
 
 LAUNCH = SCRIPTS / "launch-teammate.sh"
 CO_PROBE = REPO / "skills" / "engineering" / "commodore" / "scripts" / "advisor-probe.sh"
@@ -48,6 +59,7 @@ class DirectLaunchCase(WorldCase):
         return bg_call(self)
 
 
+@needs_zsh(PORT_CORE)
 class TestClaudeDriverFamilyRule(DirectLaunchCase):
     def test_flag_follows_the_family_rule(self):
         for model, advisor, passed in FAMILY_CASES:
@@ -97,6 +109,7 @@ class AdmiralLaunchCase(WorldCase):
         return split_launch(self, calls[0], "alpha")
 
 
+@needs_zsh(PORT_ADMIRAL)
 class TestAdmiralClaudeArmFamilyRule(AdmiralLaunchCase):
     def test_opus_teammate_with_advisor_opus_gets_no_advisor_args(self):
         flags, args = self.launch("opus", "opus")
@@ -136,6 +149,7 @@ class ProbeCase(WorldCase):
         self.assertFalse((self.w.team / "reports").exists())
 
 
+@needs_zsh(PORT_COMMODORE)
 class TestDirectProbeSameFamily(ProbeCase):
     def test_commodore_probe_reports_same_family_without_a_session(self):
         self.assert_same_family(self.probe(CO_PROBE, "opus"), "opus")
@@ -144,6 +158,7 @@ class TestDirectProbeSameFamily(ProbeCase):
         self.assert_same_family(self.probe(CO_PROBE, "opus", trusted_dir=True), "opus")
 
 
+@needs_zsh(PORT_COMMODORE)
 class TestDirectProbeOtherCases(ProbeCase):
     def assert_not_same_family(self, done):
         self.assertEqual(done.code, OK, done.text)
