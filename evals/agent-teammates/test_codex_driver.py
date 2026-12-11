@@ -4,6 +4,7 @@ import contextlib
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -234,6 +235,17 @@ class TestSend(CodexCase):
         self.assertEqual(resume["stdin"], "do the next thing\n")
         self.assertEqual(os.path.realpath(resume["cwd"]), str(self.w.work))
         self.assertEqual((self.w.team / f"codex-{thread}.msg").read_text(), "do the next thing\n")
+
+    def test_a_send_into_a_removed_workdir_exits_1_and_records_nothing(self):
+        thread = self.launched()
+        self.turn_ends()
+        state = self.w.team / f"codex-{thread}.state"
+        before = state.read_text()
+        shutil.rmtree(self.w.work)
+        done = self.send(thread)
+        self.assertEqual(done.code, 1, done.text)
+        self.assertEqual(state.read_text(), before)
+        self.assertEqual(len(self.w.calls("codex")), 1)
 
     def test_a_read_only_session_resumes_read_only(self):
         thread = self.launched(ro=True)
