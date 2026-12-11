@@ -86,7 +86,7 @@ Launch and close as in `SKILL.md`. On success a launch prints `launched <name> a
 To give a teammate its next job:
 
 1. Write the job to a file, with the file-writing tool.
-2. Run `<teammates>/drivers/codex/status <team-dir>` and check that the teammate's session reads `done`. A writer touches its marker before codex exits, so `DONE` can arrive while `status` still says `working`. `send` refuses a running turn, and `retask.py` then fails with "send to … failed with exit 1; nothing recorded". When you see that, wait and run it again.
+2. Run `python3 <teammates>/drivers/codex/status.py <team-dir>` and check that the teammate's session reads `done`. A writer touches its marker before codex exits, so `DONE` can arrive while `status` still says `working`. `send` refuses a running turn, and `retask.py` then fails with "send to … failed with exit 1; nothing recorded". When you see that, wait and run it again.
 3. Run `python3 <teammates>/retask.py <team-dir> <name> <message-file>`.
 
 `retask.py` resumes the session with the file as its prompt, in the same sandbox, and resets the watchdog clock. It returns once the resumed turn is started in the background, without checking that the turn got going. A resume that dies at once (a removed worktree, a flag a newer codex rejects) shows up as `BLOCKED` a couple of polls later; read the teammate's `.err` file then. Don't run `retasked.py` after it. It refuses a closed teammate. A read-only teammate re-tasked this way gets a fresh report and marker from its new turn.
@@ -113,7 +113,7 @@ There are no `gh` rules and none for `git push`. Pushes go through `push-branch.
 
 **Never turn the coordinator's own calls into user-level rules.** `gh`, `push-branch.sh`, `retask.py`, `launch-teammate.py`, `close-teammate.py` and file writes must not become `prefix_rule` lines: every writer teammate inherits user-level rules, and would run those commands outside its sandbox. The coordinator gets them approved for its own session by the engineer, through Codex's own approval. That's unverified from inside a real Codex session. No `<teammates>` script is safe as a user-level prefix rule: each takes a `<team-dir>` argument and sources `<team-dir>/team.env`, and `watch-teammates.py` also writes into it, so a writer could run its own code through such a rule.
 
-`<teammates>/drivers/codex/preflight <team-dir>` (run for you by commodore's `team-preflight.sh`) reads the `*.rules` files as text. It checks only the two git rules and `core.hooksPath`, and prints:
+`python3 <teammates>/drivers/codex/preflight.py <team-dir>` (run for you by commodore's `team-preflight.sh`) reads the `*.rules` files as text. It checks only the two git rules and `core.hooksPath`, and prints:
 
 - A `FAIL` for a missing rule that names the command and ends with the exact `prefix_rule(…)` line to add. Add that line.
 - A `FAIL` for a `decision="prompt"` rule that covers a needed command (it stops an unattended run): narrow or remove that rule, then add the two lines above. Don't change a broad `prompt` rule to `allow`: every command it covers would then run outside the sandbox. Make a rule `allow` only when it's no broader than the needed one.
@@ -136,7 +136,7 @@ python3 <teammates>/watch-teammates.py --until-event <max-min> <team-dir>
 
 It polls once a minute and exits 0 right after the poll that printed an event, or prints `WATCH timeout <max-min>` after `<max-min>` polls with none. Pass an explicit long timeout on the call itself, and pick `<max-min>` (in minutes) comfortably under it, so the call isn't cut off. The Codex shell's own default limit is short and unverified; the end-to-end run used `<max-min>` 5, and each call returned within a minute or two. Rerun it after each exit. Seen markers persist in `<team-dir>/.watch-seen`, so a rerun doesn't repeat a `DONE`, and the `BLOCKED` counts and alert times persist in `<team-dir>/.watch-state`, so a rerun doesn't reset the two-in-a-row rule. The events are the ones in `SKILL.md`.
 
-Each poll reads `<teammates>/drivers/codex/status <team-dir>`, which prints one line per session: `<thread-id> - <state> <mtime>`.
+Each poll reads `python3 <teammates>/drivers/codex/status.py <team-dir>`, which prints one line per session: `<thread-id> - <state> <mtime>`.
 
 | State | Meaning |
 | --- | --- |
@@ -152,11 +152,11 @@ For `BLOCKED`, read the raw log only after `teammate-tail.py`: `<team-dir>/codex
 
 ## What the engineer sees
 
-There's no dashboard and no attaching. To see who is live, run `<teammates>/drivers/codex/status <team-dir>`. To see what a teammate is doing, run `python3 <teammates>/teammate-tail.py <team-dir> <name> [n]`, which prints its last tool calls and latest message from the events log. The watchdog's events tell the engineer the rest.
+There's no dashboard and no attaching. To see who is live, run `python3 <teammates>/drivers/codex/status.py <team-dir>`. To see what a teammate is doing, run `python3 <teammates>/teammate-tail.py <team-dir> <name> [n]`, which prints its last tool calls and latest message from the events log. The watchdog's events tell the engineer the rest.
 
 ## Where sessions live
 
-Each session's rollout is `$CODEX_HOME/sessions/YYYY/MM/DD/rollout-<timestamp>-<thread-id>.jsonl`, with `CODEX_HOME` defaulting to `~/.codex`. The driver's own files are in the team directory: `codex-<thread-id>.state` (name, process group, model, effort, working directory), `codex-<name>.<n>.events`, `.err` and, for a read-only role, a private `.out` that the wrapper renames into `reports/`. `close-teammate.py` stops the turn and keeps all of them, so a closed session's rollout stays readable.
+Each session's rollout is `$CODEX_HOME/sessions/YYYY/MM/DD/rollout-<timestamp>-<thread-id>.jsonl`, with `CODEX_HOME` defaulting to `~/.codex`. The driver's own files are in the team directory: `codex-<thread-id>.state` (a JSON file: name, process group, model, effort, working directory), `codex-<name>.<n>.events`, `.err` and, for a read-only role, a private `.out` that `turn.py` renames into `reports/`. `close-teammate.py` stops the turn and keeps all of them, so a closed session's rollout stays readable.
 
 ## Inside an Admiral ship
 
