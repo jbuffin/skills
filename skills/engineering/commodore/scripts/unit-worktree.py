@@ -13,6 +13,7 @@ copy:<path> or clone:<path> (an APFS clone). A path already in the worktree is l
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -48,9 +49,24 @@ def run(argv, **kw):
     return subprocess.run(argv, check=False, **kw)
 
 
-def text_of(argv, **kw):
-    done = run(argv, capture_output=True, text=True, **kw)
+def text_of(argv, quiet=False):
+    done = run(argv, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL if quiet else None, text=True)
     return done.stdout.strip() if done.returncode == 0 else ""
+
+
+def copy_tree(src, dest):
+    try:
+        if src.is_dir():
+            shutil.copytree(src, dest, symlinks=True)
+        else:
+            shutil.copy2(src, dest, follow_symlinks=False)
+    except (OSError, shutil.Error):
+        return False
+    return True
+
+
+def clone_tree(src, dest):
+    return run(["cp", "-cR", str(src), str(dest)], stderr=subprocess.DEVNULL).returncode == 0
 
 
 class Worktrees:
@@ -100,11 +116,9 @@ class Worktrees:
                 continue
             dest.parent.mkdir(parents=True, exist_ok=True)
             if kind == "copy":
-                ok = run(["cp", "-R", str(src), str(dest)]).returncode == 0
+                ok = copy_tree(src, dest)
             elif kind == "clone":
-                ok = run(["cp", "-cR", str(src), str(dest)], stderr=subprocess.DEVNULL).returncode == 0 or (
-                    run(["cp", "-R", str(src), str(dest)]).returncode == 0
-                )
+                ok = (sys.platform == "darwin" and clone_tree(src, dest)) or copy_tree(src, dest)
             else:
                 print(f"WORKTREE_SETUP: unknown kind {kind} in {entry} (use copy: or clone:)")
                 continue
@@ -136,7 +150,7 @@ class Worktrees:
 
     def catch_up(self, path, branch):
         """A local branch behind the PR would throw the PR's newer commits away on a lease push."""
-        behind = text_of(["git", "-C", path, "rev-list", "-1", f"HEAD..origin/{branch}"], stderr=subprocess.DEVNULL)
+        behind = text_of(["git", "-C", path, "rev-list", "-1", f"HEAD..origin/{branch}"], quiet=True)
         if not behind:
             return
         merged = run(["git", "-C", path, "merge", "-q", "--ff-only", f"origin/{branch}"], stderr=subprocess.DEVNULL)
@@ -150,9 +164,9 @@ class Worktrees:
         )
 
     def need_stack_v2(self):
-        listing = run(["gh", "extension", "list"], capture_output=True, text=True, stderr=subprocess.DEVNULL)
+        listing = text_of(["gh", "extension", "list"], quiet=True)
         found = ""
-        for line in listing.stdout.splitlines() if listing.returncode == 0 else []:
+        for line in listing.splitlines():
             if "gh-stack" in line and line.split():
                 found = line.split()[-1].replace("v", "")
         match = re.match(r"[0-9]+(?:\.[0-9]+)*", found)
@@ -189,7 +203,9 @@ class Worktrees:
         unit, number = [*args, "", ""][:2]
         target = self.dir / f"{self.name}-{unit}"
         origin = text_of(["git", "-C", self.repo, "remote", "get-url", "origin"])
-        done = run(["gh", "pr", "view", number, "-R", origin, "--json", "headRefName"], capture_output=True, text=True)
+        done = run(
+            ["gh", "pr", "view", number, "-R", origin, "--json", "headRefName"], stdout=subprocess.PIPE, text=True
+        )
         try:
             branch = json.loads(done.stdout)["headRefName"] if done.returncode == 0 else ""
         except (ValueError, KeyError, TypeError):

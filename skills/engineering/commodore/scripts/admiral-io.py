@@ -19,6 +19,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 HERE = Path(os.path.realpath(__file__)).parent
@@ -36,6 +37,16 @@ def py(script, *args, **kw):
 
 def schema_check(schema, *args, **kw):
     return py(CHECK, str(REFS / schema), *args, **kw).returncode
+
+
+def valid_answer(text):
+    fd, tmp = tempfile.mkstemp(suffix=".json")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as out:
+            out.write(text)
+        return schema_check("admiral-advise-answer.schema.json", tmp, capture_output=True, text=True) == 0
+    finally:
+        os.unlink(tmp)
 
 
 def err(message):
@@ -74,8 +85,9 @@ def answer(inbox, item_id):
         text = path.read_text(encoding="utf-8", errors="replace").rstrip("\n")
     except OSError:
         return 3
-    valid = py(CHECK, "--json", "/dev/stdin", input=text, text=True, capture_output=True)
-    if valid.returncode != 0:
+    try:
+        json.loads(text)
+    except ValueError:
         err(f"{path} isn't valid JSON yet; treating {item_id} as not answered")
         return 3
     print(text)
@@ -146,8 +158,7 @@ def advise(draft):
     if not shutil.which("admiral"):
         high("no admiral on PATH")
     out = judge(draft)
-    valid = schema_check("admiral-advise-answer.schema.json", "/dev/stdin", input=out, text=True, capture_output=True)
-    if valid != 0:
+    if not valid_answer(out):
         high("admiral advise gave an unusable answer")
     print(out)
     return 0

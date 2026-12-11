@@ -1,4 +1,4 @@
-"""Tests for unit-worktree.py: the new mode's worktree and worktrees.tsv row, and its argument errors."""
+"""Tests for unit-worktree.py: its modes' worktrees and worktrees.tsv rows, and its argument errors."""
 
 import os
 import subprocess
@@ -10,6 +10,16 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 SCRIPT = REPO / "skills" / "engineering" / "commodore" / "scripts" / "unit-worktree.py"
+
+
+STUB_GH = """#!/bin/sh
+case "$1 $2" in
+"extension list") printf 'gh stack\\tgithub/gh-stack\\t%s\\n' "$GH_STACK_VERSION" ;;
+"pr view") printf '{"headRefName": "%s"}\\n' "$GH_HEAD" ;;
+"stack init") echo "$PWD $*" >> "$GH_LOG" ;;
+esac
+exit 0
+"""
 
 
 class UnitWorktreeCase(unittest.TestCase):
@@ -33,11 +43,25 @@ class UnitWorktreeCase(unittest.TestCase):
         self.git("push", "-q", "origin", "main", cwd=self.repo)
         self.base = self.git("rev-parse", "HEAD", cwd=self.repo)
         self.run_dir.mkdir()
+        self.bin = root / "bin"
+        self.bin.mkdir()
+        gh = self.bin / "gh"
+        gh.write_text(STUB_GH)
+        gh.chmod(0o755)
+        self.gh_log = root / "gh.log"
         (self.run_dir / "team.env").write_text(f"REPO={self.repo}\nBASE_BRANCH=main\nWORKTREES_DIR={self.wts}\n")
 
-    def unit_worktree(self, *args):
+    def unit_worktree(self, *args, stack_version="v0.2.0", head="feat"):
+        env = {
+            **os.environ,
+            "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}",
+            "GH_STACK_VERSION": stack_version,
+            "GH_HEAD": head,
+            "GH_LOG": str(self.gh_log),
+        }
         return subprocess.run(
             [sys.executable, str(SCRIPT), str(self.run_dir), *args],
+            env=env,
             capture_output=True,
             text=True,
             timeout=60,
@@ -58,6 +82,61 @@ class NewMode(UnitWorktreeCase):
         self.unit_worktree("new", "u1", "feat")
         done = self.unit_worktree("path", "u1")
         self.assertEqual((done.returncode, done.stdout.strip()), (0, str(self.wts / "run-u1")))
+
+
+class StackMode(UnitWorktreeCase):
+    def test_an_old_gh_stack_exits_4_and_makes_nothing(self):
+        done = self.unit_worktree("stack", "main", "u1=a", stack_version="v0.1.0")
+        self.assertEqual(done.returncode, 4)
+        self.assertIn("gh-stack 0.1.0 keeps stack tracking per worktree", done.stdout)
+        self.assertFalse(self.wts.exists())
+
+    def test_a_new_enough_gh_stack_builds_a_branch_per_unit_and_inits_the_stack(self):
+        done = self.unit_worktree("stack", "main", "u1=a", "u2=b")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        first, second = self.wts / "run-u1", self.wts / "run-u2"
+        self.assertEqual(self.git("branch", "--show-current", cwd=first), "a")
+        self.assertEqual(self.git("branch", "--show-current", cwd=second), "b")
+        self.assertEqual((self.run_dir / "stack.txt").read_text(), "u1\nu2\n")
+        self.assertEqual((self.run_dir / "worktrees.tsv").read_text(), f"u1 a {first}\nu2 b {second}\n")
+        logged = self.gh_log.read_text().split()
+        self.assertEqual(
+            (os.path.realpath(logged[0]), logged[1:]),
+            (os.path.realpath(first), ["stack", "init", "--base", "main", "a", "b"]),
+        )
+
+
+class PrMode(UnitWorktreeCase):
+    def push_branch(self, name, message):
+        """Commit on `name` from a throwaway clone and push it; returns the new sha."""
+        clone = self.repo.parent / f"clone-{message}"
+        self.git("clone", "-q", str(self.remote), str(clone), cwd=self.repo.parent)
+        self.git("checkout", "-q", "-B", name, f"origin/{name}" if name in self.pushed else "origin/main", cwd=clone)
+        self.git("commit", "-q", "--allow-empty", "-m", message, cwd=clone)
+        self.git("push", "-q", "origin", name, cwd=clone)
+        self.pushed.add(name)
+        return self.git("rev-parse", "HEAD", cwd=clone)
+
+    def setUp(self):
+        super().setUp()
+        self.pushed = set()
+
+    def test_pr_records_the_pull_requests_head_branch(self):
+        sha = self.push_branch("feat", "pr work")
+        done = self.unit_worktree("pr", "u1", "7")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        path = self.wts / "run-u1"
+        self.assertEqual((self.run_dir / "worktrees.tsv").read_text(), f"u1 feat {path}\n")
+        self.assertEqual(self.git("rev-parse", "HEAD", cwd=path), sha)
+
+    def test_pr_fast_forwards_a_local_branch_that_is_behind_origin(self):
+        self.push_branch("feat", "first")
+        self.git("fetch", "-q", "origin", "feat", cwd=self.repo)
+        self.git("branch", "feat", "origin/feat", cwd=self.repo)
+        newest = self.push_branch("feat", "second")
+        done = self.unit_worktree("pr", "u1", "7")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.git("rev-parse", "HEAD", cwd=self.wts / "run-u1"), newest)
 
 
 class Usage(UnitWorktreeCase):

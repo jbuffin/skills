@@ -253,6 +253,15 @@ class UsageTest(StateSetCase):
                 self.refused(self.fresh(), USAGE, *args)
 
 
+class FileModeTest(StateSetCase):
+    @unittest.skipIf(sys.platform == "win32", "Windows has no POSIX permission bits")
+    def test_an_edit_leaves_state_md_private(self):
+        run = self.fresh()
+        (run / "state.md").chmod(0o644)
+        self.ok(run, "mode", "phase", "build")
+        self.assertEqual((run / "state.md").stat().st_mode & 0o777, 0o600)
+
+
 class SingleFormTest(StateSetCase):
     def test_mode_sets_a_key(self):
         after = self.ok(self.fresh(), "mode", "phase", "build")

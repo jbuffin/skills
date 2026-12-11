@@ -101,7 +101,9 @@ class Usage(WatchCiCase):
         self.assertEqual(self.watch(str(self.run_dir), BRANCH).returncode, 5)
 
     def test_unknown_branch_exits_1(self):
-        self.assertEqual(self.watch_branch("no-such-branch", **self.stub([])).returncode, 1)
+        done = self.watch_branch("no-such-branch", **self.stub([]))
+        self.assertEqual(done.returncode, 1)
+        self.assertIn(f"branch no-such-branch not found in {self.repo}", done.stdout)
 
 
 class Outcome(WatchCiCase):

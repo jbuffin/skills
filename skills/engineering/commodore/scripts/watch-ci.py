@@ -3,6 +3,7 @@
 Waits for the CI run of <workflow> (default $CI_WORKFLOW) on <branch>'s local head, then prints
 "<conclusion> | <job>: <conclusion> ; ...". Exits 0 on success, 1 on failure or no run within 10 minutes. A failed
 run's log goes to <run-dir>/ci-<branch>-<sha7>.log; it prints that path and up to 20 failing lines.
+Optional environment: WATCH_CI_INTERVAL, seconds between polls (default 20).
 """
 
 import json

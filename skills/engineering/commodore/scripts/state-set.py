@@ -14,7 +14,6 @@ Exits 1 on a refusal, with one line on stderr, and 5 on bad usage.
 
 import os
 import re
-import shutil
 import sys
 import tempfile
 from dataclasses import dataclass, field
@@ -324,7 +323,6 @@ def run(argv):
     try:
         with os.fdopen(fd, "wb") as out:
             out.write(editor.text().encode("utf-8", errors="surrogateescape"))
-        shutil.copymode(path, tmp)
         os.replace(tmp, path)
     except BaseException:
         if os.path.exists(tmp):

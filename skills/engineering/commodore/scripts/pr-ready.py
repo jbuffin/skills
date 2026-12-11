@@ -97,7 +97,7 @@ def view(pr):
     """The parsed `gh pr view` JSON, or None when gh fails or prints something else."""
     try:
         done = subprocess.run(
-            ["gh", "pr", "view", pr, "--json", "isDraft,state"], capture_output=True, text=True, check=False
+            ["gh", "pr", "view", pr, "--json", "isDraft,state"], stdout=subprocess.PIPE, text=True, check=False
         )
         return json.loads(done.stdout) if done.returncode == 0 else None
     except (OSError, ValueError):
