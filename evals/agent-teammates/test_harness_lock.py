@@ -11,7 +11,6 @@ from admiral_world import (
     PORT_ADMIRAL,
     PORT_CODEX,
     PORT_COPILOT,
-    PORT_CORE,
     SCRIPTS,
     SHIP,
     WorldCase,
@@ -21,11 +20,11 @@ from admiral_world import (
     split_launch,
 )
 
-LAUNCH = SCRIPTS / "launch-teammate.sh"
-CLOSE = SCRIPTS / "close-teammate.sh"
-RETASK = SCRIPTS / "retask.sh"
-TAIL = SCRIPTS / "teammate-tail.sh"
-WATCH = SCRIPTS / "watch-teammates.sh"
+LAUNCH = SCRIPTS / "launch-teammate.py"
+CLOSE = SCRIPTS / "close-teammate.py"
+RETASK = SCRIPTS / "retask.py"
+TAIL = SCRIPTS / "teammate-tail.py"
+WATCH = SCRIPTS / "watch-teammates.py"
 
 BAD_USAGE = 5
 SEND_IS_A_TOOL = 4
@@ -67,7 +66,6 @@ class TestLaunchOutsideAdmiral(LockCase):
         self.assertEqual(len(row), 6, row)
         self.assertEqual(row[5], "codex")
 
-    @needs_zsh(PORT_CORE)
     def test_an_unlocked_role_launches_on_the_run_harness_and_records_it(self):
         done = self.launch("tw", role="test-writer")
         self.assertEqual(done.code, 0, done.text)
@@ -166,7 +164,6 @@ class TestCloseRetaskTail(LockCase):
         self.assertEqual(len(row), 6, row)
         self.assertEqual(row[5], "codex")
 
-    @needs_zsh(PORT_CORE)
     def test_close_of_a_legacy_five_column_row_uses_the_run_harness_and_records_it(self):
         self.w.register("old")
         done = self.w.run(CLOSE, self.w.team, "old", ship=None)
@@ -200,7 +197,6 @@ class TestCloseRetaskTail(LockCase):
         self.assertEqual(len(row), 6, row)
         self.assertEqual(row[5], "codex")
 
-    @needs_zsh(PORT_CORE)
     def test_retask_of_a_claude_teammate_in_a_codex_run_names_its_own_harness(self):
         self.w.write_team_env(harness="codex")
         self.six_column_row("cl", "claude")
@@ -248,11 +244,12 @@ def copied_scripts(world):
 
 
 def stub(path, text):
+    """Replace a driver operation; a ported one's <op>.py would win over the stub, so it goes."""
+    path.with_name(path.name + ".py").unlink(missing_ok=True)
     path.write_text(text)
     path.chmod(0o755)
 
 
-@needs_zsh(PORT_CORE)
 class TestWatchdogAndCloseGroupByHarness(LockCase):
     def setUp(self):
         super().setUp()
@@ -273,7 +270,7 @@ class TestWatchdogAndCloseGroupByHarness(LockCase):
         return self.log.read_text().splitlines() if self.log.exists() else []
 
     def watch(self, **env):
-        return self.w.run(self.scripts / "watch-teammates.sh", "--until-event", "1", self.w.team, timeout=30, **env)
+        return self.w.run(self.scripts / "watch-teammates.py", "--until-event", "1", self.w.team, timeout=30, **env)
 
     def test_each_harness_group_is_listed_once_with_its_own_teammate_harness(self):
         self.w.register("ca", "c1")
@@ -318,14 +315,13 @@ class TestWatchdogAndCloseGroupByHarness(LockCase):
     def test_close_skips_a_bad_registry_harness_and_closes_the_next_name(self):
         self.six_column_row("bd", "Bad_Name!", "x2")
         self.w.register("ca", "c1")
-        done = self.w.run(self.scripts / "close-teammate.sh", self.w.team, "bd", "ca", ship=None)
+        done = self.w.run(self.scripts / "close-teammate.py", self.w.team, "bd", "ca", ship=None)
         self.assertEqual(done.code, 0, done.text)
         self.assertIn("bd", done.text)
         self.assertEqual([r for r in self.w.registry() if r[0] == "bd" and r[2] == "closed"], [])
         self.assertEqual([r[2] for r in self.w.registry() if r[0] == "ca"][-1], "closed")
 
 
-@needs_zsh(PORT_CORE)
 class TestWatchdogInsideAdmiral(LockCase):
     def test_autopilot_splits_the_listing_between_admiral_and_codex(self):
         scripts = copied_scripts(self.w)
@@ -337,7 +333,7 @@ class TestWatchdogInsideAdmiral(LockCase):
             )
         self.w.register("ca", "c1")
         self.six_column_row("cx", "codex", "x1")
-        self.w.run(scripts / "watch-teammates.sh", "--until-event", "1", self.w.team, timeout=30, ADMIRAL_AUTOPILOT="1")
+        self.w.run(scripts / "watch-teammates.py", "--until-event", "1", self.w.team, timeout=30, ADMIRAL_AUTOPILOT="1")
         self.assertEqual(
             sorted(log.read_text().splitlines()), ["admiral TEAMMATE_HARNESS=claude", "codex TEAMMATE_HARNESS=codex"]
         )

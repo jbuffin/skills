@@ -33,7 +33,7 @@ NOT_COORD = re.compile(r"setup-commodore|commodore-launcher")
 SCRIPTS = re.compile(
     r"(verify-report|watch-teammates|watch-ci|teammate-tail|team-preflight|advisor-probe|launch-teammate|"
     r"close-teammate|retasked|retask|team-init|push-branch|unit-worktree|evidence|team-env|state-set|"
-    r"review-round|admiral-io)\.(sh|zsh)|crew\.py"
+    r"review-round|admiral-io)\.(sh|zsh|py)|crew\.py"
 )
 COMPACTION_DROP = 2000
 RESUME_TOKENS = 35_000
@@ -43,7 +43,7 @@ MIN_TRANSCRIPT_BYTES = 200_000
 MIN_SHARE_SHOWN = 0.002
 ACTIVE_GAP_CAP = 600  # seconds; a longer gap between API calls is idle time
 STATE_SET = "state-set.sh"
-WRAPPERS = ("time", "env", "command", "sudo")
+WRAPPERS = ("time", "env", "command", "sudo", "python3", "python")
 SUDO_VALUE_FLAGS = ("-u", "-g")
 COMMAND_NAME = re.compile(r"[A-Za-z0-9._+-]{1,40}")  # anything else is shown as `bash: ?`
 ENV_ASSIGN = re.compile(r"[A-Za-z_]\w*=")
@@ -61,7 +61,7 @@ GROUPS = [
     (r"^initial", "base prompt (system, tools, MCP, skill listing)"),
     (r"post-compact|compact-summary", "compaction"),
     (r"read:report|read-report", "teammate reports read in full"),
-    (r"verify-report", "verify-report.sh"),
+    (r"verify-report", "verify-report"),
     (r"skill-ref|meta:skill-body|Skill$|invoked_skills|skill_listing", "skill and reference text"),
     (r"watch-teammates|Monitor|notification", "watchdog and notifications"),
     (r"watch-ci", "watch-ci.sh"),
@@ -75,7 +75,7 @@ GROUPS = [
     (r"read-diff", "diffs read by the coordinator"),
     (r"read:source|read-source", "source read by the coordinator"),
     (r"persisted-tool-output", "persisted tool output re-read"),
-    (r"evidence\.sh", "evidence.sh run by the coordinator"),
+    (r"evidence\.(sh|py)", "evidence run by the coordinator"),
     (r"bash:git", "git"),
     (r"bash:gh", "gh"),
     (r"Agent$", "subagents (prompt and result)"),

@@ -22,11 +22,13 @@ if [[ ! $HARNESS =~ '^[a-z0-9-]+$' ]]; then
   bad "invalid HARNESS '$HARNESS' in team.env: use lowercase letters, digits and '-'"; harness_ok=
 else
   DRIVER=${0:A:h:h:h}/agent-teammates/scripts/drivers/$HARNESS
-  detected=(${(f)"$(${0:A:h:h:h}/agent-teammates/scripts/detect-harness.sh)"})
+  detected=(${(f)"$(python3 ${0:A:h:h:h}/agent-teammates/scripts/detect-harness.py)"})
   if [[ ! -f $DRIVER/driver.env ]]; then
     bad "HARNESS=$HARNESS in team.env has no driver (looked in $DRIVER)"; harness_ok=
   elif [[ ${detected[(Ie)$HARNESS]} == 0 ]]; then
     bad "HARNESS=$HARNESS in team.env, but this environment is ${detected:-no supported harness}; start the run from $HARNESS, or fix HARNESS in team.env"; harness_ok=
+  elif [[ -f $DRIVER/preflight.py ]]; then
+    python3 $DRIVER/preflight.py $1 || fail=1
   elif [[ -x $DRIVER/preflight ]]; then
     $DRIVER/preflight $1 || fail=1
   fi
@@ -45,11 +47,15 @@ for lh in $locked; do
   if [[ ! $lh =~ '^[a-z0-9-]+$' || $lh == admiral || ! -f ${0:A:h:h:h}/agent-teammates/scripts/drivers/$lh/driver.env ]]; then
     echo "[$lh] FAIL  no driver for harness '$lh'"; lfail=1
   else
-    if [[ -x ${0:A:h:h:h}/agent-teammates/scripts/drivers/$lh/preflight ]]; then
-      lout=$(TEAMMATE_HARNESS=$lh ${0:A:h:h:h}/agent-teammates/scripts/drivers/$lh/preflight $1 2>&1) || lfail=1
+    lp=${0:A:h:h:h}/agent-teammates/scripts/drivers/$lh/preflight
+    if [[ -f $lp.py ]]; then
+      lout=$(TEAMMATE_HARNESS=$lh python3 $lp.py $1 2>&1) || lfail=1
+      [[ -n $lout ]] && print -rl -- ${${(f)lout}/#/[$lh] }
+    elif [[ -x $lp ]]; then
+      lout=$(TEAMMATE_HARNESS=$lh $lp $1 2>&1) || lfail=1
       [[ -n $lout ]] && print -rl -- ${${(f)lout}/#/[$lh] }
     fi
-    lout=$(${0:A:h:h:h}/agent-teammates/scripts/harness-available.sh $1 $lh 2>&1) || lfail=1
+    lout=$(python3 ${0:A:h:h:h}/agent-teammates/scripts/harness-available.py $1 $lh 2>&1) || lfail=1
     [[ -n $lout ]] && print -rl -- ${${(f)lout}/#/[$lh] }
   fi
   (( lfail )) && bad "locked harness $lh (roles: ${locked_roles[$lh]}) failed preflight: put it in the decision batch"
@@ -73,7 +79,7 @@ if [[ $ADVISOR == none ]]; then
   ok "advisor check skipped (ADVISOR=none)"
 elif [[ -z $harness_ok ]]; then
   :   # the harness check failed above; don't start probes through a driver that isn't the run's
-elif [[ -z $ADVISOR_PROBE && ! -x $DRIVER/advisor-probe ]]; then
+elif [[ -z $ADVISOR_PROBE && ! -f $DRIVER/advisor-probe.py && ! -x $DRIVER/advisor-probe ]]; then
   ok "ADVISOR n/a ($HARNESS)"
 else
   models=(); typeset -A model_roles

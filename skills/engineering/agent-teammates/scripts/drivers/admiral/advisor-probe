@@ -3,5 +3,5 @@
 [[ -d $1 ]] || { sed -n 2p $0; exit 5; }
 source ${0:A:h}/lib.zsh
 HD=$(harness_driver $1) || exit 5
-[[ -x $HD/advisor-probe ]] || { echo "ADVISOR n/a (${HD:t})"; exit 0; }
-exec $HD/advisor-probe "$@"
+has_op $HD advisor-probe || { echo "ADVISOR n/a (${HD:t})"; exit 0; }
+hop_exec $HD advisor-probe "$@"

@@ -33,7 +33,6 @@ grep -qxF -- "$2" "$1/installed.txt" 2>/dev/null
 """
 
 
-PORT_CORE = "#274 ports the agent-teammates core and Claude driver to Python"
 PORT_COMMODORE = "#278 ports commodore's scripts to Python"
 PORT_SETUP = "#279 ports crew and setup-commodore to Python"
 
@@ -129,6 +128,9 @@ class World:
         """Make drivers/<name> a fake: SKILL_PREFIX (none when `prefix` is None) and the has-skill stub."""
         d = self.drivers / name
         d.mkdir(exist_ok=True)
+        # a ported driver's operations would win over the stubs below
+        for op in d.glob("*.py"):
+            op.unlink()
         lines = ["LIVE_MESSAGING=1", "SEND=tool"] + ([] if prefix is None else [f"SKILL_PREFIX={prefix}"])
         (d / "driver.env").write_text("\n".join(lines) + "\n")
         stub = d / "has-skill"
@@ -281,7 +283,7 @@ class PreflightCase(unittest.TestCase):
         (self.team / "team.env").write_text("\n".join(body) + "\n")
 
     def run_preflight(self, probe=True, claudecode="1", **extra):
-        # Without CLAUDECODE, detect-harness.sh prints nothing and no probe starts at all.
+        # Without CLAUDECODE, detect-harness.py prints nothing and no probe starts at all.
         env = {
             "PATH": f"{self.bin}:{BASE_PATH}",
             "HOME": str(self.home),

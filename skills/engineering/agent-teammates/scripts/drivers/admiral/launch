@@ -9,8 +9,8 @@ ROLE=$TEAMMATE_ROLE; MEMBER=$TEAMMATE_MEMBER
 # a read-only Codex or Copilot teammate runs headless on its own driver, so its read-only guarantee holds and it needs no admiral
 if [[ -n $RO && $TH != claude ]]; then
   [[ -z $MEMBER ]] || { echo "crew member $MEMBER needs an Admiral crew boat, and a read-only $TH teammate runs headless on its own driver"; exit 5; }
-  [[ -x $HARNESS_DRIVER/launch ]] || { echo "harness $TH has no launch operation ($HARNESS_DRIVER)"; exit 5; }
-  OUT=$($HARNESS_DRIVER/launch "$@")
+  has_op $HARNESS_DRIVER launch || { echo "harness $TH has no launch operation ($HARNESS_DRIVER)"; exit 5; }
+  OUT=$(hop $HARNESS_DRIVER launch "$@")
   RC=$?
   (( RC == 2 )) && RC=5   # a host driver never exits 2: there is no background-session fallback inside a ship
   print -r -- "$OUT"
@@ -92,6 +92,6 @@ while true; do
   /bin/sleep $LAUNCH_POLL
 done
 echo "$NAME -"
-echo "  board: admiral attach ${ADMIRAL_SHIP} $NAME   ·   list: admiral crew list --ship ${ADMIRAL_SHIP}   ·   output: teammate-tail.sh"
+echo "  board: admiral attach ${ADMIRAL_SHIP} $NAME   ·   list: admiral crew list --ship ${ADMIRAL_SHIP}   ·   output: teammate-tail.py"
 WARNINGS=(${(M)${(f)OUT}:#warning:*})
 if (( $#WARNINGS )); then print -rl -- $WARNINGS; fi

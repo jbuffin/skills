@@ -9,7 +9,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from admiral_world import (
     PORT_ADMIRAL,
     PORT_COMMODORE,
-    PORT_CORE,
     REPO,
     SCRIPTS,
     WorldCase,
@@ -19,7 +18,7 @@ from admiral_world import (
     split_launch,
 )
 
-LAUNCH = SCRIPTS / "launch-teammate.sh"
+LAUNCH = SCRIPTS / "launch-teammate.py"
 CO_PROBE = REPO / "skills" / "engineering" / "commodore" / "scripts" / "advisor-probe.sh"
 
 OK = 0
@@ -46,7 +45,7 @@ def value_after(case, argv, flag):
 
 
 class DirectLaunchCase(WorldCase):
-    """launch-teammate.sh outside a ship: the claude driver starts the session."""
+    """launch-teammate.py outside a ship: the claude driver starts the session."""
 
     def setUp(self):
         super().setUp()
@@ -59,7 +58,6 @@ class DirectLaunchCase(WorldCase):
         return bg_call(self)
 
 
-@needs_zsh(PORT_CORE)
 class TestClaudeDriverFamilyRule(DirectLaunchCase):
     def test_flag_follows_the_family_rule(self):
         for model, advisor, passed in FAMILY_CASES:
@@ -144,7 +142,7 @@ class ProbeCase(WorldCase):
         self.assertNotIn("ADVISOR OFF", done.out)
         # starts no session: not even a `claude agents --json` listing
         self.assertEqual(self.w.calls("claude"), [])
-        # leaves nothing behind from sourcing team-env.zsh
+        # leaves behind none of the files the team setup creates
         self.assertFalse((self.w.team / "teammates.tsv").exists())
         self.assertFalse((self.w.team / "reports").exists())
 

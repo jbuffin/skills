@@ -3,7 +3,7 @@
 import re
 import unittest
 
-from crew_world import PORT_COMMODORE, PORT_CORE, WorldCase, needs_zsh, parse_table, zsh_value
+from crew_world import PORT_COMMODORE, WorldCase, needs_zsh, parse_table, zsh_value
 
 HARNESS_CELL = 6
 
@@ -48,7 +48,6 @@ class LockCase(WorldCase):
         return [ln for ln in self.team_env().splitlines() if ln.startswith("HARNESS_")]
 
 
-@needs_zsh(PORT_CORE)
 class TestSkillsAndCell(LockCase):
     def test_a_locked_members_skills_are_checked_and_prefixed_through_its_own_driver(self):
         self.w.install("code-review")
@@ -64,7 +63,15 @@ class TestSkillsAndCell(LockCase):
         self.assertEqual(rows["reviewer"][HARNESS_CELL], "-")
 
 
-@needs_zsh(PORT_CORE)
+class TestTeamEnvValues(LockCase):
+    def test_a_comment_after_a_quoted_repo_is_not_part_of_it(self):
+        self.w.team_env(repo=False, lines=[f'REPO="{self.w.repo}"  # checkout'])
+        self.w.write_member("repo", "repo-only", "reviewer")
+        done = self.w.cast()
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("repo-only", done.stdout)
+
+
 class TestAvailability(LockCase):
     def test_an_unavailable_lock_exits_4_after_the_table_and_saves_nothing(self):
         self.driver("codex", "$", reason="codex CLI not found on PATH")
@@ -151,7 +158,6 @@ class TestSave(LockCase):
         )
         self.assertEqual(text.count("HARNESS=claude"), 1)
 
-    @needs_zsh(PORT_CORE)
     def test_a_second_save_removes_stale_harness_lines(self):
         self.member("implementer", "lock-impl", model="gpt-5.5")
         first = self.w.cast("--save")
@@ -163,7 +169,6 @@ class TestSave(LockCase):
         self.assertEqual(self.harness_lines(), [])
         self.assertIn("HARNESS=claude", self.team_env())
 
-    @needs_zsh(PORT_CORE)
     def test_the_fix_checker_follows_the_implementers_harness_and_ignores_its_own(self):
         self.member("implementer", "lock-impl", model="gpt-5.5")
         self.member("fix-checker", "lock-fix", harness="copilot")
@@ -173,7 +178,6 @@ class TestSave(LockCase):
         self.assertEqual(self.harness_lines(), ["HARNESS_IMPLEMENTER='codex'", "HARNESS_FIX_CHECKER='codex'"])
 
 
-@needs_zsh(PORT_CORE)
 class TestNoModelWarning(LockCase):
     def test_a_locked_member_without_a_model_is_told_to_set_one(self):
         self.member("implementer", "lock-impl")

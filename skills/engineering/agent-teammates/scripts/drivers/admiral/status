@@ -38,7 +38,7 @@ if (( $#held )); then
   done
   for h in ${(k)byharness}; do
     select_driver $h >/dev/null
-    all=$(export TEAMMATE_HARNESS=$h; $HARNESS_DRIVER/status $D) || exit 3
+    all=$(export TEAMMATE_HARNESS=$h; hop $HARNESS_DRIVER status $D) || exit 3
     print -r -- "$all" | awk -v ids="${${byharness[$h]% }// /|}" 'BEGIN {n = split(ids, a, "|"); for (i = 1; i <= n; i++) want[a[i]] = 1} $1 in want'
   done
 fi

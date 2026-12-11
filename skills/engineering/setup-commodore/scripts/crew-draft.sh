@@ -38,8 +38,8 @@ case $cmd in
     [[ $# -ge 1 && $# -le 2 ]] || usage
     REPO=$(git rev-parse --show-toplevel 2>/dev/null)
     d=$(target_dir $1) || exit $?
-    h=${2:-$($AT/detect-harness.sh)}
-    [[ $h =~ '^[a-z0-9-]+$' ]] || { print -u2 "can't tell the harness (detect-harness.sh said '${h//$'\n'/, }'): name it, e.g. crew-draft.sh init $1 claude"; exit 5; }
+    h=${2:-$(python3 $AT/detect-harness.py)}
+    [[ $h =~ '^[a-z0-9-]+$' ]] || { print -u2 "can't tell the harness (detect-harness.py said '${h//$'\n'/, }'): name it, e.g. crew-draft.sh init $1 claude"; exit 5; }
     [[ $REPO == *[\'$'\n']* ]] && { print -u2 "the repo path has a quote or a line break in it: $REPO"; exit 5; }
     RUN=$(mktemp -d ${TMPDIR:-/tmp}/setup-commodore.XXXXXX) || exit 1
     print -rl -- "HARNESS='$h'" "REPO='$REPO'" "TARGET='$1'" > $RUN/team.env
@@ -59,8 +59,10 @@ case $cmd in
   skills)
     [[ $# -eq 1 ]] || usage
     load_run $1
-    [[ -x $AT/drivers/$HARNESS/list-skills ]] || { print -u2 "harness $HARNESS has no list-skills: ask the engineer which skills to use"; exit 3; }
-    list=$($AT/drivers/$HARNESS/list-skills $RUN) || { print -u2 "list-skills failed on $HARNESS"; exit 1; }
+    LS=($AT/drivers/$HARNESS/list-skills)
+    [[ -f $LS[1].py ]] && LS=(python3 $LS[1].py)
+    [[ $LS[1] == python3 || -x $LS[1] ]] || { print -u2 "harness $HARNESS has no list-skills: ask the engineer which skills to use"; exit 3; }
+    list=$($LS $RUN) || { print -u2 "list-skills failed on $HARNESS"; exit 1; }
     print -r -- $list | while IFS=$'\t' read -r name file; do
       [[ -n $name ]] || continue
       desc=-

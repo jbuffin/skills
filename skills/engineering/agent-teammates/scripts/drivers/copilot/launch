@@ -21,4 +21,4 @@ MSG=
 [[ $RO == 1 ]] && MSG=" Your final message is your report: write no files; the driver saves it."
 cp_start $D $ID "You are teammate $NAME. Read $P and do exactly what it says.$MSG" || { rm -f $F $F.*; exit 1; }
 echo "$ID -"
-echo "  watch: teammate-tail.sh $D $NAME   ·   output: $F.out"
+echo "  watch: python3 ${0:A:h:h:h}/teammate-tail.py $D $NAME   ·   output: $F.out"

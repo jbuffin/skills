@@ -57,7 +57,7 @@ Run SKILL.md's phase 1 steps 1, 3 and 6, with the worktrees below in place of st
    Show the engineer the commands and the matching files, with the changed-file list, and launch nobody until they explicitly say to go ahead. On a no, skip to phase 3 step 6 and end with `result: partial` and the reason, as [Ending a run](../SKILL.md#ending-a-run) says.
 7. Write the profile (SKILL.md step 1). Fill what applies and set the rest to `n/a`. The stop rule is "one review posted on the PR, or the engineer declines to post". Set `MODEL_<ROLE>` only for the roles this run launches. With no security role skill, tell the engineer the review will have no security reviewer, and start the review only once they approve. Copy the profile's ignored files the build reads into `WORKTREE_SETUP` in `team.env`.
 8. Decide on the target steward. Launch it only when the PR changes something a user would touch: UI, an API, a CLI's output, a skill's or tool's behavior. Tests, CI config and internal refactors alone don't count. When the PR is from a fork (`isCrossRepository` is true), the steward would run code from outside the repo on this machine, with the `WORKTREE_SETUP` files copied in. Ask the engineer first, listing the `copy:` entries, and skip the steward if they say no. For a fork, leave out any entry that holds secrets (such as `.env`) unless the engineer says otherwise. Record the call and the reason in `state.md`.
-9. When the steward runs, choose the target (SKILL.md step 3) and give the steward its own worktree at the same head, so its build output never touches the reviewers' worktree or their `verify-report.sh` check:
+9. When the steward runs, choose the target (SKILL.md step 3) and give the steward its own worktree at the same head, so its build output never touches the reviewers' worktree or their `verify-report.py` check:
 
    ```bash
    git -C <repo> worktree add --detach <WORKTREES_DIR>/<run-name>-steward <headRefOid>
@@ -86,13 +86,13 @@ Write each brief following [Briefs](../SKILL.md#briefs) in SKILL.md. The unit is
 Launch them fresh, passing the worktree directory in place of a unit:
 
 ```bash
-<teammates>/launch-teammate.sh --read-only --role reviewer <run> u1-reviewer <WORKTREES_DIR>/<run-name>-review
-<teammates>/launch-teammate.sh --read-only --role security-reviewer <run> u1-security-reviewer <WORKTREES_DIR>/<run-name>-review
+python3 <teammates>/launch-teammate.py --read-only --role reviewer <run> u1-reviewer <WORKTREES_DIR>/<run-name>-review
+python3 <teammates>/launch-teammate.py --read-only --role security-reviewer <run> u1-security-reviewer <WORKTREES_DIR>/<run-name>-review
 ```
 
 When the steward runs, launch it with `--role target-steward` in `<WORKTREES_DIR>/<run-name>-steward`, and ask for a light check on the PR's head. Its findings get the source `target`. It's the only role that may build or run the PR's code.
 
-On every `DONE`, run `<teammates>/verify-report.sh <run> <name>`. Done when every launched role's report is in and verified.
+On every `DONE`, run `python3 <teammates>/verify-report.py <run> <name>`. Done when every launched role's report is in and verified.
 
 ## Phase 3: report, post and finish
 

@@ -58,7 +58,7 @@ Investigation and documentation work keeps the same roles. The implementer produ
 
 ## Implementer (green, then fixes)
 
-**Contract.** Make the tests pass. While you work, run only the test files you're changing. Run the full suites, lint, and any UI or integration tests the brief names only through `<teammates>/evidence.sh`, which runs them one at a time across the team, and commit on the unit's branch. Then, after the last commit, run each declared proof (`<teammates>/evidence.sh <run> <name> <label>`) and put `commit: <sha>` in the report. Report where you departed from the source of truth, and why. Follow the project's comment rule: a comment says why in one line, and issue numbers, unit ids and spec references go in the report or PR body, not the code.
+**Contract.** Make the tests pass. While you work, run only the test files you're changing. Run the full suites, lint, and any UI or integration tests the brief names only through `python3 <teammates>/evidence.py`, which runs them one at a time across the team, and commit on the unit's branch. Then, after the last commit, run each declared proof (`python3 <teammates>/evidence.py <run> <name> <label>`) and put `commit: <sha>` in the report. Report where you departed from the source of truth, and why. Follow the project's comment rule: a comment says why in one line, and issue numbers, unit ids and spec references go in the report or PR body, not the code.
 
 Then end your turn the way the teammate contract says. On a fix round, apply the findings, re-run everything, commit, run the proofs again, overwrite the report and touch `.done`. When you disagree with a finding, say why in the report.
 

@@ -30,19 +30,19 @@ There is no advisor on Copilot. The preflight prints `ADVISOR n/a (copilot)`, an
 
 ## Who is live
 
-Run `<teammates>/drivers/copilot/status <run>` when you resume and before any push, stack submit or close. agent-teammates' reference says how to read its lines. There's no dashboard. `<teammates>/teammate-tail.sh <run> <name>` shows what one teammate is doing.
+Run `<teammates>/drivers/copilot/status <run>` when you resume and before any push, stack submit or close. agent-teammates' reference says how to read its lines. There's no dashboard. `python3 <teammates>/teammate-tail.py <run> <name>` shows what one teammate is doing.
 
 ## Fix rounds
 
-An implementer keeps its context across fix rounds. Write the round's job to `<run>/prompts/<name>.job-<n>.md`, then run `<teammates>/retask.sh <run> <name> <run>/prompts/<name>.job-<n>.md` once its turn has ended. It resumes the same session. Reviewers, security reviewers, brief checkers and the fix checker launch fresh. A fix-check result never goes back to the implementer.
+An implementer keeps its context across fix rounds. Write the round's job to `<run>/prompts/<name>.job-<n>.md`, then run `python3 <teammates>/retask.py <run> <name> <run>/prompts/<name>.job-<n>.md` once its turn has ended. It resumes the same session. Reviewers, security reviewers, brief checkers and the fix checker launch fresh. A fix-check result never goes back to the implementer.
 
-A read-only teammate's surprising report stays unverified until `teammate-tail.sh` shows the turn that produced it.
+A read-only teammate's surprising report stays unverified until `teammate-tail.py` shows the turn that produced it.
 
 Run the watchdog in its bounded mode, as agent-teammates' "Run the watchdog" says. `DONE` can arrive before `status` reads `done`, so check `status` before you re-task.
 
 ## Sessions and closing
 
-Close teammates with `close-teammate.sh`. Sessions stay in `~/.copilot/session-state/`. See agent-teammates' "Closing".
+Close teammates with `close-teammate.py`. Sessions stay in `~/.copilot/session-state/`. See agent-teammates' "Closing".
 
 ## Where commodore says X, on Copilot do Y
 
@@ -52,7 +52,7 @@ The rest of the skill is written for Claude Code. On Copilot, apply these.
 | --- | --- |
 | Use AskUserQuestion | Ask a plain question in your reply, with your recommendation first, and wait for the answer. In autopilot mode the inbox replaces the plain question: see Autopilot mode below |
 | `ADVISOR OFF` and `harness-claude.md` | Never reached: the advisor is n/a |
-| "The engineer can attach to a teammate" | They can't. Point them at `teammate-tail.sh` and `status` |
+| "The engineer can attach to a teammate" | They can't. Point them at `teammate-tail.py` and `status` |
 
 ## Autopilot mode
 

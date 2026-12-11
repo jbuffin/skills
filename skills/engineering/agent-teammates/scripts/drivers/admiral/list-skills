@@ -4,4 +4,4 @@
 # the crew boats run the run harness in the coordinator's environment, so its own operation answers
 source ${0:A:h}/lib.zsh
 HD=$(harness_driver $1) || exit 5
-exec $HD/list-skills "$@"
+hop_exec $HD list-skills "$@"

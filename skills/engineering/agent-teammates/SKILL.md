@@ -13,7 +13,7 @@ Teammates run unattended, so almost everything here guards against one failure. 
 
 ## The team directory
 
-This can be any directory you choose, or one an orchestrating skill gives you. It holds `prompts/<name>.md` (one per teammate), `prompts/<name>.proof` (its proof commands, when it has any), `reports/` (their output), and `teammates.tsv`, a registry the scripts keep with each teammate's name, session id, tasked-at time, viewer, working directory and harness. Every script routes a teammate to its driver by the registry's harness, so `retask.sh`, `close-teammate.sh`, `teammate-tail.sh` and `watch-teammates.sh` need no `--harness`. It can also hold two optional files.
+This can be any directory you choose, or one an orchestrating skill gives you. It holds `prompts/<name>.md` (one per teammate), `prompts/<name>.proof` (its proof commands, when it has any), `reports/` (their output), and `teammates.tsv`, a registry the scripts keep with each teammate's name, session id, tasked-at time, viewer, working directory and harness. Every script routes a teammate to its driver by the registry's harness, so `retask.py`, `close-teammate.py`, `teammate-tail.py` and `watch-teammates.py` need no `--harness`. It can also hold two optional files.
 
 - `team.env` holds the settings below. `HARNESS` and the script directories are written by commodore's `team-init.sh`.
 
@@ -21,7 +21,7 @@ This can be any directory you choose, or one an orchestrating skill gives you. I
   | --- | --- | --- |
   | `HARNESS` | claude | the run's harness; selects `scripts/drivers/<HARNESS>` and `references/harness-<HARNESS>.md` for every teammate not locked to another harness (`HARNESS_<ROLE>`) |
   | `MODEL` | the harness reference | the model for a launch with none of `--model`, `--role` and `--member` |
-  | `HARNESS_<ROLE>` | unset | the harness `--role <role>` runs on, when it isn't the run's `HARNESS`; written by `crew.py cast --save` for a crew member locked to a harness. `launch-teammate.sh --harness <h>` overrides it. Launch a custom-role teammate with `--harness <run harness>` when unlocked and `--harness <h>` when its member is locked |
+  | `HARNESS_<ROLE>` | unset | the harness `--role <role>` runs on, when it isn't the run's `HARNESS`; written by `crew.py cast --save` for a crew member locked to a harness. `launch-teammate.py --harness <h>` overrides it. Launch a custom-role teammate with `--harness <run harness>` when unlocked and `--harness <h>` when its member is locked |
   | `MODEL_<ROLE>` | none | the model for `--role <role>`; see "Set the model explicitly" |
   | `EFFORT_<ROLE>` | empty | the reasoning effort for `--role <role>`, on a harness that takes one; empty passes none. The reference says how the harness passes it |
   | `REQUIRE_ROLE` | unset | `1` makes every launch pass `--role`, `--member` or `--model` |
@@ -34,9 +34,9 @@ This can be any directory you choose, or one an orchestrating skill gives you. I
 
 - `worktrees.tsv` lists `unit branch path`, so a unit name can stand in for a directory.
 
-`<teammates>` below is this skill's `scripts/` directory, as a resolved absolute path.
+`<teammates>` below is this skill's `scripts/` directory, as a resolved absolute path, with forward slashes. Run every script as `python3 <teammates>/<name>.py <args>`. On Windows, run `python` in place of `python3`.
 
-Make every call **bare**: one command, run directly by its literal absolute path, with no `;`, `&&`, pipes, `source`, `zsh <script>` or shell variables. Allow rules match the literal command, and a worktree guard refuses compound lines, so `$TEAM/helper.sh` misses a rule written for `/abs/path/helper.sh`. The contract's wait loop is the one exception, and the probe checks that it runs unprompted. Write every prompt file with literal absolute paths for the same reason, because teammates copy paths from it.
+Make every call **bare**: one command, `python3` and the script's literal absolute path, with no `;`, `&&`, pipes, `source` or shell variables. Allow rules match the literal command, and a worktree guard refuses compound lines, so `python3 $TEAM/helper.py` misses a rule written for `python3 /abs/path/helper.py`. The contract's wait loop is the one exception, and the probe checks that it runs unprompted. Write every prompt file with literal absolute paths for the same reason, because teammates copy paths from it.
 
 ## The teammate contract
 
@@ -57,22 +57,22 @@ Put this in every prompt file, or in a shared brief that every prompt points to.
   - `LIVE_MESSAGING=0`: they arrive when the coordinator resumes your session with the next job. Do it, overwrite the report, touch the marker again, and exit.
 - Clean up only what you started, whether that's processes or files outside your directory.
 - Make every call bare: one command, by its literal absolute path, with no `;`, `&&`, pipes, `source` or shell variables, so the allow rules match it. The wait loop above is the one exception.
-- No proof, no done. A read-only teammate on Codex or Copilot has no proof and nothing to run. Otherwise, if `<team-dir>/prompts/<name>.proof` exists, run each proof in it as `<teammates>/evidence.sh <team-dir> <name> <label>`, after your last commit and again in every round. It runs the declared command and logs its output, head SHA and exit code, and the coordinator checks those logs against your HEAD. Your own summary of a run isn't evidence.
-- Run full test suites, type checks and builds only through `<teammates>/evidence.sh`: a declared proof, or an extra command as `<teammates>/evidence.sh <team-dir> <name> <label> -- <command>`. It runs one command at a time across the whole team, so two suites never share the machine's memory. Outside it, run only the test files you're changing.
+- No proof, no done. A read-only teammate on Codex or Copilot has no proof and nothing to run. Otherwise, if `<team-dir>/prompts/<name>.proof` exists, run each proof in it as `python3 <teammates>/evidence.py <team-dir> <name> <label>`, after your last commit and again in every round. It runs the declared command and logs its output, head SHA and exit code, and the coordinator checks those logs against your HEAD. Your own summary of a run isn't evidence.
+- Run full test suites, type checks and builds only through `python3 <teammates>/evidence.py`: a declared proof, or an extra command as `python3 <teammates>/evidence.py <team-dir> <name> <label> -- <command>`. It runs one command at a time across the whole team, so two suites never share the machine's memory. Outside it, run only the test files you're changing.
 - Keep the report short. Say what you did, the files you touched, one `commit: <sha>` line if you committed, each proof label with its result, what you didn't check and why, where you departed from the brief and why, and your start and end times (`date -u`).
 
 ## Inside an Admiral ship
 
-When `ADMIRAL_SHIP` is non-empty, in the caller's environment or in `team.env`, the scripts use the admiral **host driver** (`scripts/drivers/admiral/`) instead of `drivers/<HARNESS>`. A teammate is then an Admiral crew boat, launched with `admiral crew launch --harness <h>` (the teammate's harness: `HARNESS`, or its lock), and Admiral decides how it is launched, messaged, watched and stopped. Every script and its arguments stay the same. Two cases keep the harness's own driver: under `ADMIRAL_AUTOPILOT=1` Admiral refuses Codex and Copilot boats, so those harnesses run headless as outside a ship, and a `--read-only` Codex or Copilot teammate always runs headless (the admiral driver hands it to `drivers/<h>` and routes its `retask.sh`, `close-teammate.sh`, `watch-teammates.sh` and `teammate-tail.sh` calls there by id). Each harness reference has an "Inside an Admiral ship" section with its settings and limits. What changes for you:
+When `ADMIRAL_SHIP` is non-empty, in the caller's environment or in `team.env`, the scripts use the admiral **host driver** (`scripts/drivers/admiral/`) instead of `drivers/<HARNESS>`. A teammate is then an Admiral crew boat, launched with `admiral crew launch --harness <h>` (the teammate's harness: `HARNESS`, or its lock), and Admiral decides how it is launched, messaged, watched and stopped. Every script and its arguments stay the same. Two cases keep the harness's own driver: under `ADMIRAL_AUTOPILOT=1` Admiral refuses Codex and Copilot boats, so those harnesses run headless as outside a ship, and a `--read-only` Codex or Copilot teammate always runs headless (the admiral driver hands it to `drivers/<h>` and routes its `retask.py`, `close-teammate.py`, `watch-teammates.py` and `teammate-tail.py` calls there by id). Each harness reference has an "Inside an Admiral ship" section with its settings and limits. What changes for you:
 
-- Re-task with `retask.sh`, never SendMessage. The driver declares `SEND=script`, and `notify_when_idle` isn't available.
-- Find who is live with `admiral crew list --json`, not `claude agents`. Read output with `teammate-tail.sh`, not `claude logs`.
-- `close-teammate.sh` closes the crew boat. Board a boat with `admiral attach <ship> <crew>`.
+- Re-task with `retask.py`, never SendMessage. The driver declares `SEND=script`, and `notify_when_idle` isn't available.
+- Find who is live with `admiral crew list --json`, not `claude agents`. Read output with `teammate-tail.py`, not `claude logs`.
+- `close-teammate.py` closes the crew boat. Board a boat with `admiral attach <ship> <crew>`.
 - `VIEWER` is ignored: Admiral is the viewer, and no pane opens.
 - A launch never exits 2 and prints no `NO_BG`, so there is no subagent fallback. A failed launch is an error to report.
 - Names and roles must be lowercase letters, digits and `-`; a launch with anything else exits 5.
 - A crew boat's `last_activity` is null until its first hook, so a boat stuck before any hook never shows STALL, only STALE. An idle writer boat shows BLOCKED and may show STALL as well; DONE comes only from the marker.
-- On Codex and Copilot, `teammate-tail.sh` prints the transcript path and its last lines raw, each cut to 300 characters, instead of `TOOL` and `SAID` lines.
+- On Codex and Copilot, `teammate-tail.py` prints the transcript path and its last lines raw, each cut to 300 characters, instead of `TOOL` and `SAID` lines.
 - Set `ADMIRAL_SHIP` in `team.env` to pin a run to its ship. Without it, a coordinator resumed outside the ship picks `drivers/claude`, and its crew boats read as GONE. Clear or refresh the pin once the original ship is gone: Admiral reuses a free ship name, so a stale pin can launch into, send to or close boats in another ship. The caller's `ADMIRAL_SHIP` wins over the pin, so a coordinator resumed inside a different ship ignores it.
 - Board a BLOCKED boat with `admiral attach` before re-tasking it: Admiral's send ends with Enter, which may answer a pending prompt.
 - A launch returns after the boat's first hook and waits up to `LAUNCH_WAIT` seconds (default 90). A boat stuck at a startup prompt (folder trust, or Codex's hook review) is closed and exits 5. Settle those prompts once per dock first; run `scripts/drivers/admiral/preflight <team-dir>` once before launching, which WARNs about the ones it can see (Commodore's `team-preflight.sh` doesn't run it).
@@ -81,19 +81,19 @@ When `ADMIRAL_SHIP` is non-empty, in the caller's environment or in `team.env`, 
 ## Launch, re-task, close
 
 ```bash
-<teammates>/launch-teammate.sh [--read-only] [--model <model>] [--role <role>] [--member <member>] <team-dir> <name> <workdir|unit> [prompt-file]
-<teammates>/retasked.sh        <team-dir> <name>                                              # after sending new work
-<teammates>/retask.sh          <team-dir> <name> <message-file>                               # send new work by the driver's send (SEND=script)
-<teammates>/close-teammate.sh  <team-dir> <name>...
+python3 <teammates>/launch-teammate.py [--read-only] [--model <model>] [--role <role>] [--member <member>] <team-dir> <name> <workdir|unit> [prompt-file]
+python3 <teammates>/retasked.py <team-dir> <name>                     # after sending new work
+python3 <teammates>/retask.py <team-dir> <name> <message-file>        # send new work by the driver's send (SEND=script)
+python3 <teammates>/close-teammate.py <team-dir> <name>...
 ```
 
 Names use letters, digits, `.`, `_` and `-`; the scripts refuse anything else.
 
 Give each teammate only what its job needs. Launch a teammate that only reads the source (a reviewer, a brief checker, a probe that only reads) with `--read-only`. On Claude that denies the file-editing tools inside its working directory and still lets it write its report in the team directory. Bash isn't covered, so the brief still says read-only. The flag catches slips. It isn't a sandbox. On Codex the flag selects a read-only sandbox, and on Copilot it removes the write tools and limits the shell to an allowlist. On both it changes how the teammate reports, and on Codex what you check around its turn; the harness reference covers it.
 
-Write a teammate's `prompts/<name>.proof` before launching or re-tasking it, one `<label> <command>` per line. A proof file that changes after the tasking fails verification, so a teammate can't rewrite its own proof. An exact allow rule per proof (`Bash(<teammates>/evidence.sh <team-dir> <name> <label>)`) approves it without approving anything else. A prefix rule on `evidence.sh` would approve any command, because the `--` form runs whatever follows.
+Write a teammate's `prompts/<name>.proof` before launching or re-tasking it, one `<label> <command>` per line. `evidence.py` runs a declared command with the first of `zsh`, `bash` and `sh` on `PATH`, so write it for `bash` when the run may be on Linux. A proof file that changes after the tasking fails verification, so a teammate can't rewrite its own proof. An exact allow rule per proof (`Bash(python3 <teammates>/evidence.py <team-dir> <name> <label>)`) approves it without approving anything else. A prefix rule on `evidence.py` would approve any command, because the `--` form runs whatever follows.
 
-To give a live teammate new work (`LIVE_MESSAGING=1`), send it a message the way the harness reference says, addressed by the teammate's name. Then run `retasked.sh` so the watchdog stops counting the old marker. With `LIVE_MESSAGING=0`, and on any harness whose driver declares `SEND=script`, write the next job to a file and run `retask.sh` instead of resuming the session yourself: it sends the job through the driver and records the re-task, so don't run `retasked.sh` after it. It sends nothing on a `SEND=tool` harness and exits 4; send with the harness's tool, then run `retasked.sh`. The reference also covers the permission class a teammate needs so your message isn't held for approval.
+To give a live teammate new work (`LIVE_MESSAGING=1`), send it a message the way the harness reference says, addressed by the teammate's name. Then run `retasked.py` so the watchdog stops counting the old marker. With `LIVE_MESSAGING=0`, and on any harness whose driver declares `SEND=script`, write the next job to a file and run `retask.py` instead of resuming the session yourself: it sends the job through the driver and records the re-task, so don't run `retasked.py` after it. It sends nothing on a `SEND=tool` harness and exits 4; send with the harness's tool, then run `retasked.py`. The reference also covers the permission class a teammate needs so your message isn't held for approval.
 
 Set the model explicitly. The launcher picks it in this order: `--model <model>`; else, with `--role <role>`, `MODEL_<ROLE>` from `team.env` (the role uppercased, `-` and `.` as `_`, so `brief-checker` reads `MODEL_BRIEF_CHECKER`); else `MODEL`, whose default the harness reference gives. If `MODEL_<ROLE>` is unset or empty, the launch exits 5 and names the variable, and it never falls back to `MODEL`. With `REQUIRE_ROLE=1`, a launch with none of `--role`, `--model` and `--member` exits 5, so a forgotten flag fails loudly. `--member <member>` launches the teammate as that Admiral crew member (`admiral crew launch --member`): it satisfies `REQUIRE_ROLE=1` on its own, and with no `--model` the launch names no model and reads no `MODEL_<ROLE>` or `MODEL`, so Admiral applies the member's model or the dock's default. The launcher still picks the harness as above and Admiral refuses one that differs from the member's lock, so pass `--harness <the lock>`. It needs the admiral driver: outside an Admiral ship, for a codex or copilot teammate under `ADMIRAL_AUTOPILOT=1`, and for a read-only codex or copilot teammate it exits 5 before any launch; put the member's instructions in the prompt and launch with `--role` there. Flags go in any order before the positional arguments. The launcher passes the model name through unchecked.
 
@@ -101,26 +101,26 @@ Give each teammate its own working directory, which is usually a git worktree. T
 
 Re-task instead of relaunching when the teammate's context is worth keeping, like an implementer fixing review findings on its own work. Relaunch fresh when independence matters (a reviewer) or the context has gone bad.
 
-Close teammates only with `close-teammate.sh`; some harness commands also delete worktrees. The reference lists what never to run in its place. A closed teammate stays closed. `retasked.sh` refuses it, so launch a new one.
+Close teammates only with `close-teammate.py`; some harness commands also delete worktrees. The reference lists what never to run in its place. A closed teammate stays closed. `retasked.py` refuses it, so launch a new one.
 
 ## What the engineer sees
 
 The harness reference names the dashboard and the command that opens one teammate.
 
-To read what a teammate is doing, run `<teammates>/teammate-tail.sh <team-dir> <name> [n]`. It prints its last tool calls and latest message as plain text from the session transcript, plus how long ago the transcript was last written. Use it before the harness's raw log, which costs thousands of tokens to read.
+To read what a teammate is doing, run `python3 <teammates>/teammate-tail.py <team-dir> <name> [n]`. It prints its last tool calls and latest message as plain text from the session transcript, plus how long ago the transcript was last written. Use it before the harness's raw log, which costs thousands of tokens to read.
 
 With `VIEWER` set, launching also opens a pane attached to the session. That pane is a window onto the session and nothing more. Closing it never stops the teammate, and the run doesn't depend on it.
 
 ## Watch
 
-Run `<teammates>/watch-teammates.sh [--until-event <max-min>] <team-dir>` (the flag goes first, and only where the harness reference says) for as long as any teammate is live, the way the harness reference says, so its events reach you. Re-arm it whenever it ends or expires and someone is still live. Every minute it reads the harness's session status, the markers and each teammate's session activity time, and it emits these events.
+Run `python3 <teammates>/watch-teammates.py [--until-event <max-min>] <team-dir>` (the flag goes first, and only where the harness reference says) for as long as any teammate is live, the way the harness reference says, so its events reach you. Re-arm it whenever it ends or expires and someone is still live. Every minute it reads the harness's session status, the markers and each teammate's session activity time, and it emits these events.
 
 | Event | Meaning | Do |
 | --- | --- | --- |
-| `DONE <name>` | the marker appeared or was touched | run `<teammates>/verify-report.sh <team-dir> <name>`, then read the report. `verdict: unverified` means not done: re-task it with the FAIL lines as its next job, the way the re-tasking paragraph under "Launch, re-task, close" says |
-| `BLOCKED <name> <id>` | its turn ended (or it's waiting on a prompt) twice in a row with no new marker | run `teammate-tail.sh`, then read the harness's raw log (see the reference) only if you need to see an open prompt. A permission prompt you can't approve under the run's ground rules, or a question for the engineer, goes up. Pick only options that keep data in and permissions as they are. Otherwise, re-task it with one concrete next instruction as its next job, the way the re-tasking paragraph under "Launch, re-task, close" says |
-| `STALL <name> <id> <min>` | still "working", but its transcript hasn't changed for `<min>` minutes, usually a long deliberation mid-turn | run `teammate-tail.sh`. With `LIVE_MESSAGING=1`, message it one concrete next command (the exact command to run, not "what's your status?"). If it stalls again on the same step, close it and relaunch with that step spelled out. With `LIVE_MESSAGING=0` (inside an Admiral ship, also for a read-only Codex or Copilot teammate, which runs headless) a turn takes no input, so close it with `close-teammate.sh` and relaunch it fresh, with the stuck step spelled out in the new prompt |
-| `STALE <name> <id> <min>` | 45, 90, … minutes since it was tasked, still working, no marker | run `teammate-tail.sh`. If it's looping or off task, or you've already nudged it twice, close it and relaunch fresh with a sharper prompt |
+| `DONE <name>` | the marker appeared or was touched | run `python3 <teammates>/verify-report.py <team-dir> <name>`, then read the report. `verdict: unverified` means not done: re-task it with the FAIL lines as its next job, the way the re-tasking paragraph under "Launch, re-task, close" says |
+| `BLOCKED <name> <id>` | its turn ended (or it's waiting on a prompt) twice in a row with no new marker | run `teammate-tail.py`, then read the harness's raw log (see the reference) only if you need to see an open prompt. A permission prompt you can't approve under the run's ground rules, or a question for the engineer, goes up. Pick only options that keep data in and permissions as they are. Otherwise, re-task it with one concrete next instruction as its next job, the way the re-tasking paragraph under "Launch, re-task, close" says |
+| `STALL <name> <id> <min>` | still "working", but its transcript hasn't changed for `<min>` minutes, usually a long deliberation mid-turn | run `teammate-tail.py`. With `LIVE_MESSAGING=1`, message it one concrete next command (the exact command to run, not "what's your status?"). If it stalls again on the same step, close it and relaunch with that step spelled out. With `LIVE_MESSAGING=0` (inside an Admiral ship, also for a read-only Codex or Copilot teammate, which runs headless) a turn takes no input, so close it with `close-teammate.py` and relaunch it fresh, with the stuck step spelled out in the new prompt |
+| `STALE <name> <id> <min>` | 45, 90, … minutes since it was tasked, still working, no marker | run `teammate-tail.py`. If it's looping or off task, or you've already nudged it twice, close it and relaunch fresh with a sharper prompt |
 | `GONE <name> <id> <state>` | its session stopped, failed or vanished without being closed | check the report and relaunch if needed |
 
 When a report looks untrustworthy, the brief or its proof was weak. Sharpen it and relaunch once, or take the question up. Extra reviewers and repeated relaunches only hide the doubt.
@@ -129,10 +129,10 @@ When a report looks untrustworthy, the brief or its proof was weak. Sharpen it a
 
 Inside an Admiral ship a crew boat has no fallback: report the failed launch. A read-only Codex or Copilot teammate launches headless as it does outside a ship.
 
-If `launch-teammate.sh` exits 2 (`NO_BG`: the harness can't run a background session here), follow the harness reference's fallback. Tell the engineer what they lose. Codex and Copilot never exit 2: their references say what to do when a launch fails.
+If `launch-teammate.py` exits 2 (`NO_BG`: the harness can't run a background session here), follow the harness reference's fallback. Tell the engineer what they lose. Codex and Copilot never exit 2: their references say what to do when a launch fails.
 
 ## Parallelism
 
 Keep at most two teammates that write (edit files or commit) working at once, plus one long-lived owner of a shared target such as a device or a stage environment. Read-only teammates do not count toward the limit. The limit protects your context from too many reports and keeps writers from contending, and read-only reviewers produce the same reports whether they run in parallel or one after another. Give each exclusive resource (a device, a worktree, a test account) one long-lived owner that takes requests from you as new jobs, rather than sharing it between teammates.
 
-The machine's memory is a shared resource too. A full test suite or type check can take several GB, so `evidence.sh` holds a team-wide lock (`<team-dir>/reports/run.lock`) while its command runs, and the contract sends every full suite, type check and build through it. A teammate waiting on the lock is still working; its log's `waited:` line says for how long. Write proof commands that cap their own workers (Jest's `--maxWorkers`, for example) so one run leaves room for the engineer's other apps.
+The machine's memory is a shared resource too. A full test suite or type check can take several GB, so `evidence.py` holds a team-wide lock (`<team-dir>/reports/run.lock`) while its command runs, and the contract sends every full suite, type check and build through it. A teammate waiting on the lock is still working; its log's `waited:` line says for how long. Write proof commands that cap their own workers (Jest's `--maxWorkers`, for example) so one run leaves room for the engineer's other apps.

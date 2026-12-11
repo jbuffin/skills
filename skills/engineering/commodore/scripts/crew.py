@@ -31,7 +31,6 @@ MAX_BYTES = 65536
 SIDECAR_PATH = re.compile(r"crew/([^/.][^/]*\.md)")
 HEX40 = re.compile(r"[0-9a-f]{40}")
 HEX64 = re.compile(r"[0-9a-f]{64}")
-MIN_QUOTED = 2
 MIN_PRINTABLE = 32
 DEL = 127
 SLUG = re.compile(r"^[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?$")
@@ -39,6 +38,8 @@ KEY = re.compile(r"^([a-z][a-z0-9-]*):(.*)$")
 ITEM = re.compile(r"^ +-( .*)?$")
 SKILL = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]*$")
 ENV_LINE = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)=(.*)$")
+QUOTED_VALUE = re.compile(r"""\s*(["'])(.*?)\1(?:\s+#.*)?""")
+COMMENT = re.compile(r"(?:^|(?<=\s))#")
 MODEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:/@\[\]-]{0,127}")
 HARNESS_NAME = re.compile(r"[a-z0-9-]+")
 MODELS_MARK = "# crew models (crew.py cast)"
@@ -820,12 +821,9 @@ def read_team_env(run_dir):
         match = ENV_LINE.match(line.strip())
         if not match:
             continue
-        key, value = match.group(1), match.group(2).strip()
-        if len(value) >= MIN_QUOTED and value[0] == value[-1] and value[0] in ('"', "'"):
-            value = value[1:-1]
-        else:
-            value = value.split(" #", 1)[0].strip()
-        values[key] = value
+        key, raw = match.groups()
+        quoted = QUOTED_VALUE.fullmatch(raw)
+        values[key] = quoted.group(2) if quoted else COMMENT.split(raw, maxsplit=1)[0].strip()
     return values
 
 
@@ -919,6 +917,15 @@ def issue_line(kind, item):
     return f"{kind} {pad}{item['layer']} {item['file'] or '-'}: {item['code']} {item['message']}"
 
 
+def driver_command(driver, op):
+    """The argv that runs operation `op` of an agent-teammates driver: <op>.py, else a legacy executable, else None."""
+    script = driver / f"{op}.py"
+    if script.is_file():
+        return [sys.executable, str(script)]
+    legacy = driver / op
+    return [str(legacy)] if legacy.is_file() and os.access(legacy, os.X_OK) else None
+
+
 class Harness:
     """A harness driver: the skill prefix and has-skill. One per harness a cast uses (the run's, and each lock's)."""
 
@@ -927,8 +934,8 @@ class Harness:
         skills = Path(os.path.realpath(__file__)).parent.parent.parent
         self.driver = skills / "agent-teammates" / "scripts" / "drivers" / name
         self.prefix = self.read_prefix()
-        self.checker = self.driver / "has-skill"
-        self.can_check = os.access(self.checker, os.X_OK)
+        self.checker = driver_command(self.driver, "has-skill")
+        self.can_check = self.checker is not None
         self.answers = {}
 
     def read_prefix(self):
@@ -946,7 +953,7 @@ class Harness:
         if name not in self.answers:
             try:
                 done = subprocess.run(
-                    [str(self.checker), self.run_dir, name],
+                    [*self.checker, self.run_dir, name],
                     stdin=subprocess.DEVNULL,
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
@@ -1140,9 +1147,9 @@ def build_cast(members, picks, harnesses, unlocks, warn):
 
 
 def check_available(entries, run_dir, say_line):
-    """Run harness-available.sh once per locked harness; mark the entries on an unavailable one. Returns the count."""
+    """Run harness-available.py once per locked harness; mark the entries on an unavailable one. Returns the count."""
     script = (
-        Path(os.path.realpath(__file__)).parent.parent.parent / "agent-teammates" / "scripts" / "harness-available.sh"
+        Path(os.path.realpath(__file__)).parent.parent.parent / "agent-teammates" / "scripts" / "harness-available.py"
     )
     answers, bad = {}, 0
     for entry in entries:
@@ -1152,7 +1159,7 @@ def check_available(entries, run_dir, say_line):
         if name not in answers:
             try:
                 done = subprocess.run(
-                    [str(script), run_dir, name],
+                    [sys.executable, str(script), run_dir, name],
                     stdin=subprocess.DEVNULL,
                     capture_output=True,
                     text=True,
@@ -1163,7 +1170,7 @@ def check_available(entries, run_dir, say_line):
                     [ln.strip() for ln in (done.stdout + done.stderr).splitlines() if ln.strip()],
                 )
             except OSError as err:
-                code, lines = 1, [f"harness-available.sh can't run: {err}"]
+                code, lines = 1, [f"harness-available.py can't run: {err}"]
             for ln in lines:
                 if ln.startswith("WARN"):
                     say_line(ln)

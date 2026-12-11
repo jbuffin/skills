@@ -1,9 +1,14 @@
-#!/bin/zsh
-# usage: detect-harness.sh
+#!/usr/bin/env python3
+"""usage: detect-harness.py"""
+
+import os
+
 # CODEX_THREAD_ID is exact: match no *CODEX* pattern, since cmux sets CMUX_CODEX_* in ordinary shells.
-[[ $CLAUDECODE == 1 ]] && echo claude
-[[ -n $CODEX_THREAD_ID ]] && echo codex
+if os.environ.get("CLAUDECODE") == "1":
+    print("claude")
+if os.environ.get("CODEX_THREAD_ID"):
+    print("codex")
 # COPILOT_CLI=1 is exact. Copilot passes its parent's environment through, so one started from a Claude Code shell
 # prints both lines; no signal wins.
-[[ $COPILOT_CLI == 1 ]] && echo copilot
-exit 0
+if os.environ.get("COPILOT_CLI") == "1":
+    print("copilot")

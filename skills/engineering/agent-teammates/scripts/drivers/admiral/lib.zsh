@@ -42,5 +42,19 @@ delegated() {
 delegate_if() {
   local op=$1 id=$2; shift 2
   delegated $id || return 1
-  exec $HARNESS_DRIVER/$op "$@"
+  hop_exec $HARNESS_DRIVER $op "$@"
 }
+# hop <driver-dir> <op> <args...>: a harness driver's operation, <op>.py or a legacy executable; 127 when it has neither
+hop() {
+  local d=$1 op=$2; shift 2
+  [[ -f $d/$op.py ]] && { python3 $d/$op.py "$@"; return; }
+  [[ -x $d/$op ]] || return 127
+  $d/$op "$@"
+}
+hop_exec() {
+  local d=$1 op=$2; shift 2
+  [[ -f $d/$op.py ]] && exec python3 $d/$op.py "$@"
+  [[ -x $d/$op ]] || exit 127
+  exec $d/$op "$@"
+}
+has_op() { [[ -f $1/$2.py || -x $1/$2 ]]; }

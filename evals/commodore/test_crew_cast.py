@@ -6,7 +6,7 @@ import os
 import re
 import unittest
 
-from crew_world import NINE, PORT_COMMODORE, PORT_CORE, WorldCase, needs_zsh, parse_table, zsh_value
+from crew_world import NINE, PORT_COMMODORE, WorldCase, needs_zsh, parse_table, zsh_value
 
 
 class CastCase(WorldCase):
@@ -272,7 +272,6 @@ class TestCustomRoles(CastCase):
         done = self.w.cast("--pick", "scribe=docs-writer")
         self.assertEqual((done.returncode, done.stdout), (5, ""))
 
-    @needs_zsh(PORT_CORE)
     def test_a_custom_role_never_writes_team_env(self):
         self.w.stub_driver("codex", prefix="$")
         (self.w.drivers / "codex" / "driver.env").write_text("LIVE_MESSAGING=0\nSEND=script\nSKILL_PREFIX=$\n")

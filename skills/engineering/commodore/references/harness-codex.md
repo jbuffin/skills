@@ -31,11 +31,11 @@ There is no advisor on Codex. The preflight prints `ADVISOR n/a (codex)`, and Co
 
 ## Who is live
 
-Run `<teammates>/drivers/codex/status <run>` when you resume and before any push, stack submit or close. agent-teammates' reference says how to read its lines and map a thread id to a name. There's no dashboard. `<teammates>/teammate-tail.sh <run> <name>` shows what one teammate is doing.
+Run `<teammates>/drivers/codex/status <run>` when you resume and before any push, stack submit or close. agent-teammates' reference says how to read its lines and map a thread id to a name. There's no dashboard. `python3 <teammates>/teammate-tail.py <run> <name>` shows what one teammate is doing.
 
 ## Fix rounds
 
-An implementer keeps its context across fix rounds. Write the round's job to `<run>/prompts/<name>.job-<n>.md`, then run `<teammates>/retask.sh <run> <name> <run>/prompts/<name>.job-<n>.md` once its turn has ended. It resumes the same session. Reviewers, security reviewers, brief checkers and the fix checker launch fresh, as on any harness. A fix-check result never goes back to the implementer.
+An implementer keeps its context across fix rounds. Write the round's job to `<run>/prompts/<name>.job-<n>.md`, then run `python3 <teammates>/retask.py <run> <name> <run>/prompts/<name>.job-<n>.md` once its turn has ended. It resumes the same session. Reviewers, security reviewers, brief checkers and the fix checker launch fresh, as on any harness. A fix-check result never goes back to the implementer.
 
 Run the watchdog in its bounded mode, as agent-teammates' "Run the watchdog" says. `DONE` can arrive before `status` reads `done`, so check `status` before you re-task.
 
@@ -49,11 +49,11 @@ The rest of the skill is written for Claude Code. On Codex, apply these.
 | Send searches to a subagent | There are no subagents. Search yourself, narrowly |
 | An allow rule is a `Bash(…)` line in settings | Teammates need only the two `git` rules in agent-teammates' "The `~/.codex/rules` lines". Your own calls (`gh`, the `<teammates>` and `<team>` scripts, file writes) stay out of `~/.codex/rules`, for the reason that section gives; the engineer approves them for your session through Codex's own approval |
 | A read-only role runs `gh` (`gh pr diff`, `gh pr view`, `gh issue view`) | Read-only Codex roles have no network. You fetch that data into files in the run directory and name them in the brief (see "Read-only roles have no network") |
-| An exact allow rule for each `evidence.sh` proof, or for each `gh api graphql` reply | Write neither. A prefix rule can't be exact, and `evidence.sh … -- <command>` would run anything. Writers run `evidence.sh` inside their sandbox. You post every GitHub reply, review and push yourself |
+| An exact allow rule for each `evidence.py` proof, or for each `gh api graphql` reply | Write neither. A prefix rule can't be exact, and `evidence.py … -- <command>` would run anything. Writers run `evidence.py` inside their sandbox. You post every GitHub reply, review and push yourself |
 | The review mission's PR-controlled-config guard (`CLAUDE.md`, `.claude/`, `.mcp.json`) | Also cover, at least, the project files codex loads: `AGENTS.md` and `AGENTS.override.md` at any depth, and a project `.codex/` directory, plus the tracked hook directories (`.husky/`, `.githooks/`, whatever `core.hooksPath` names) and `.gitattributes`. Which files codex 0.162.0 loads isn't verified, so treat this list as a minimum |
 | Run in the background or with the maximum Bash timeout | Use the Codex shell's own limit, and pass an explicit long timeout on the call |
 | `ADVISOR OFF` and `harness-claude.md` | Never reached: the advisor is n/a |
-| "The engineer can attach to a teammate" | They can't. Point them at `teammate-tail.sh` and `status` |
+| "The engineer can attach to a teammate" | They can't. Point them at `teammate-tail.py` and `status` |
 
 ## Autopilot mode
 

@@ -1,0 +1,190 @@
+"""Shared by the Claude driver's operations: transcripts, `claude --bg` output and the skill search."""
+
+import glob
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from advisor_family import advisor_same_family
+from team_env import Team, column, git_toplevel, main, quiet, read_env_file, rows_of, usage
+
+__all__ = [
+    "Team",
+    "advisor_same_family",
+    "column",
+    "git_toplevel",
+    "main",
+    "quiet",
+    "read_env_file",
+    "rows_of",
+    "usage",
+]
+
+# The CLI's built-in skills have no SKILL.md; this list is from Claude Code 2.x, October 2026.
+BUILTIN = (
+    "code-review",
+    "security-review",
+    "simplify",
+    "init",
+    "loop",
+    "schedule",
+    "run",
+    "claude-api",
+    "update-config",
+    "keybindings-help",
+    "fewer-permission-prompts",
+)
+ANSI = re.compile(r"\x1b\[[0-9;]*m")
+
+
+def config_dir(team):
+    return team.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
+
+
+def claude_env(team):
+    """A `claude` call's environment: as sourcing did, team.env replaces a CLAUDE_CONFIG_DIR the caller exports."""
+    # never export one the caller didn't: even ~/.claude moves where claude keeps .claude.json
+    key = "CLAUDE_CONFIG_DIR"
+    return dict(os.environ, **{key: team.values[key]}) if key in team.values and key in os.environ else None
+
+
+def transcript_of(team, session_id):
+    """A session's newest transcript; its mtime moves with every message and tool call, so it doubles as progress."""
+    if not session_id:
+        return ""
+    pattern = os.path.join(glob.escape(config_dir(team)), "projects", "*", glob.escape(session_id) + "*.jsonl")
+    found = [p for p in glob.glob(pattern) if os.path.isfile(p)]
+    return max(found, key=os.path.getmtime) if found else ""
+
+
+def strip_ansi(text):
+    return ANSI.sub("", text)
+
+
+def bg_id(text):
+    """The id on `claude --bg`'s "backgrounded · <id> · <name>" line."""
+    for line in text.splitlines():
+        if line.startswith("backgrounded"):
+            return column(line.split(), 3)
+    return ""
+
+
+def live_named(listing, name):
+    """Does `claude agents --json` output list a live session named `name`?"""
+    try:
+        rows = json.loads(listing)
+        return any(isinstance(r, dict) and r.get("name") == name for r in rows)
+    except (ValueError, TypeError):
+        return re.search(r'"name": *"' + re.escape(name) + '"', listing) is not None
+
+
+def run_claude(team, args, cwd=None):
+    """(exit code, stdout and stderr together) of a `claude` call; 127 with the reason when it can't start."""
+    try:
+        done = subprocess.run(
+            ["claude", *args],
+            cwd=cwd,
+            env=claude_env(team),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            errors="replace",
+            check=False,
+        )
+    except OSError as err:
+        return 127, str(err)
+    return done.returncode, done.stdout
+
+
+def list_agents(team, *extra):
+    """`claude agents --json` stdout, or None when it fails."""
+    try:
+        done = subprocess.run(
+            ["claude", "agents", "--json", *extra],
+            env=claude_env(team),
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            check=False,
+        )
+    except OSError:
+        return None
+    return done.stdout if done.returncode == 0 else None
+
+
+def load_json(path):
+    try:
+        return json.loads(Path(path).read_text(encoding="utf-8", errors="replace"))
+    except (OSError, ValueError):
+        return None
+
+
+def plugin_dirs(cfg, plugin, repo):
+    """Install folders of the installed and synced plugins (only `plugin`'s when given) that apply to `repo`."""
+    dirs = []
+    installed = load_json(Path(cfg, "plugins", "installed_plugins.json"))
+    entries = installed.get("plugins") if isinstance(installed, dict) else None
+    for key, records in (entries or {}).items() if isinstance(entries, dict) else ():
+        if plugin and key.split("@")[0] != plugin:
+            continue
+        for rec in records if isinstance(records, list) else ():
+            if not isinstance(rec, dict) or not rec.get("installPath"):
+                continue
+            scoped = rec.get("scope") == "project"
+            if not scoped or (repo and (repo + "/").startswith(str(rec.get("projectPath") or "") + "/")):
+                dirs.append(str(rec["installPath"]))
+    # a synced plugin's folder is its name, with `~g<generation>` when the manifest gives one
+    for manifest in sorted(glob.glob(os.path.join(glob.escape(cfg), "plugins", "synced", "*", "manifest.json"))):
+        data = load_json(manifest)
+        listed = data.get("plugins") if isinstance(data, dict) else None
+        for item in listed if isinstance(listed, list) else ():
+            if not isinstance(item, dict) or (plugin and item.get("name") != plugin):
+                continue
+            generation = item.get("generation")
+            suffix = f"~g{generation}" if generation is not None and generation is not False else ""
+            dirs.append(os.path.join(os.path.dirname(manifest), f"{item.get('name')}{suffix}"))
+    return dirs
+
+
+def skills_below(root):
+    """SKILL.md files at least one folder below `root`, without following links or entering dot folders."""
+    found = []
+    for here, subdirs, files in os.walk(root):
+        subdirs[:] = sorted(d for d in subdirs if not d.startswith("."))
+        if here != root and "SKILL.md" in files:
+            found.append(os.path.join(here, "SKILL.md"))
+    return found
+
+
+def one_level(pattern):
+    return sorted(p for p in glob.glob(pattern) if os.path.isfile(p))
+
+
+def skill_list(team, repo, plugin=""):
+    """(name, SKILL.md or "-") pairs, unsorted, a name possibly repeated; only `plugin`'s when given."""
+    cfg = config_dir(team)
+    pairs = []
+    for install in plugin_dirs(cfg, plugin, repo):
+        pairs += [(Path(f).parent.name, f) for f in skills_below(os.path.join(install, "skills"))]
+    if plugin:
+        return pairs
+    escaped = glob.escape(cfg)
+    files = one_level(os.path.join(escaped, "skills", "*", "SKILL.md"))
+    files += one_level(os.path.join(escaped, "skills", "synced", "*", "*", "SKILL.md"))
+    if repo:
+        files += one_level(os.path.join(glob.escape(repo), ".claude", "skills", "*", "SKILL.md"))
+    pairs += [(Path(f).parent.name, f) for f in files]
+    pairs += [(name, "-") for name in BUILTIN]
+    return pairs
+
+
+def run_repo(team):
+    """The run's repository: REPO, or WORKTREE from an old team.env."""
+    return team.get("REPO") or team.get("WORKTREE")
