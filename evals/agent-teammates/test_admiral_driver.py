@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import sys
 import time
 import unittest
@@ -30,6 +31,18 @@ FAILED = 1
 USAGE = 5
 NOT_LISTED = 3
 FIELDS = 4
+
+
+def with_stub_harness(world):
+    """A scripts copy in the world with a harness `stubh`: its preflight prints a line and its stop exits 42."""
+    scripts = world.root / "scripts"
+    shutil.copytree(SCRIPTS, scripts, ignore=shutil.ignore_patterns("__pycache__"))
+    driver = scripts / "drivers" / "stubh"
+    driver.mkdir()
+    shutil.copy(scripts / "drivers" / "claude" / "driver.env", driver / "driver.env")
+    (driver / "preflight.py").write_text('print("OK    stubh found")\n')
+    (driver / "stop.py").write_text("raise SystemExit(42)\n")
+    return scripts / "drivers" / "admiral"
 
 
 class LaunchCase(WorldCase):
@@ -198,6 +211,12 @@ class TestLaunchWait(LaunchCase):
         self.assertEqual(len(self.closes()), 1)
         self.assertEqual(self.closes()[0][:3], ["crew", "close", "alpha"])
         self.assertEqual(self.w.registry(), [])
+
+    def test_a_null_element_in_the_listing_does_not_hide_the_boat(self):
+        self.w.write_team_env(extra=["LAUNCH_WAIT=0", "LAUNCH_POLL=0"])
+        self.w.boats(None, boat("alpha", last_activity=rfc3339(time.time())))
+        done = self.launch("--role", "test-writer")
+        self.assertEqual((done.code, done.err), (OK, ""), done.text)
 
     def test_wait_settings_come_from_team_env(self):
         self.w.boats(boat("alpha"))
@@ -419,6 +438,11 @@ class TestStop(WorldCase):
         self.assertIn(["crew", "list"], [a[:2] for a in self.w.admiral()])
         self.assertEqual(self.closes(), [])
 
+    def test_duplicate_boats_with_no_state_exit_1_and_close_nothing(self):
+        self.w.boats(boat("alpha", None), boat("alpha", None))
+        self.assertEqual(self.stop().code, FAILED)
+        self.assertEqual(self.closes(), [])
+
 
 class TestDeferred(WorldCase):
     def transcript(self, lines):
@@ -506,6 +530,14 @@ class TestPreflight(WorldCase):
     def preflight(self, **env):
         return self.w.run(ADMIRAL_DRIVER / "preflight.py", self.w.team, **env)
 
+    def test_the_harness_checks_come_from_the_teammate_harness_not_team_envs(self):
+        admiral = with_stub_harness(self.w)
+        done = self.w.run(admiral / "preflight.py", self.w.team, TEAMMATE_HARNESS="stubh")
+        self.assertEqual(done.code, OK, done.text)
+        self.assertRegex(done.out, r"(?m)^OK +stubh found")
+        self.assertNotIn("claude found", done.out)
+        self.assertRegex(done.out, r"(?m)^OK +admiral found")
+
     def test_all_checks_pass_and_claudes_trust_warning_is_kept(self):
         done = self.preflight()
         self.assertEqual(done.code, OK, done.text)
@@ -547,6 +579,46 @@ class TestShipArgument(LaunchCase):
         calls = [a for a in self.w.admiral() if a[:1] == ["crew"]]
         self.assertTrue(calls, self.w.admiral())
         self.assertEqual([a for a in calls if "--ship" in a], [])
+
+
+class TestDelegatedCheck(WorldCase):
+    """stop.py hands a teammate to its harness driver only when all four checks hold."""
+
+    HANDED_OFF = 42
+
+    def setUp(self):
+        super().setUp()
+        self.admiral = with_stub_harness(self.w)
+        self.w.write_team_env(harness="stubh")
+        self.w.register("held", session_id="held-id")
+        self.w.boats(boat("other", "underway"))
+
+    def mark(self, *ids):
+        (self.w.team / "admiral-delegated").write_text("".join(f"{i}\n" for i in ids))
+
+    def stop(self, ident="held-id"):
+        return self.w.run(self.admiral / "stop.py", self.w.team, ident)
+
+    def test_a_marked_registered_id_with_no_boat_is_handed_off(self):
+        self.mark("held-id")
+        self.assertEqual(self.stop().code, self.HANDED_OFF)
+
+    def test_an_id_in_the_registry_but_not_marked_is_not_delegated(self):
+        self.mark("another-id")
+        self.assertEqual(self.stop().code, FAILED)
+
+    def test_an_unparsable_crew_list_is_not_delegated(self):
+        self.mark("held-id")
+        self.w.ctl_write("list.json", "this is not json")
+        done = self.stop()
+        self.assertEqual(done.code, FAILED, done.text)
+        self.assertEqual([a for a in self.w.admiral() if a[:2] == ["crew", "close"]], [])
+
+    def test_an_empty_id_is_not_matched_by_the_marker_file_ending_in_a_newline(self):
+        self.mark("held-id")
+        with open(self.w.team / "teammates.tsv", "a") as reg:
+            reg.write("lonely\n")
+        self.assertEqual(self.stop("").code, FAILED)
 
 
 class TestMissingHarnessOp(WorldCase):

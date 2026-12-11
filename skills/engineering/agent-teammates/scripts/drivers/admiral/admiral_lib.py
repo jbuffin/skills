@@ -126,10 +126,10 @@ def delegated(team, ident, listing=None):
     """Is `ident` a headless launch handed to its harness driver? All four checks must hold."""
     # the boat-listing check alone stops a Copilot writer naming a live boat in the team dir to steer stop or send
     try:
-        marked = (team.dir / "admiral-delegated").read_text(encoding="utf-8", errors="replace").split("\n")
+        marked = (team.dir / "admiral-delegated").read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
         return False
-    if ident not in marked or not any(column(f, 2) == ident for f in team.rows()):
+    if not ident or ident not in marked or not any(column(f, 2) == ident for f in team.rows()):
         return False
     if not listing:
         listing = crew_list(team)

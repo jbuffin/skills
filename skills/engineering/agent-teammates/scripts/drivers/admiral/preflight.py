@@ -11,7 +11,7 @@ import shutil
 import subprocess
 import sys
 
-from admiral_lib import OLD_ADMIRAL, Team, crew_list, crew_takes, harness_driver, hop, main, on_path
+from admiral_lib import OLD_ADMIRAL, Team, crew_list, crew_takes, hop, main, on_path
 
 FLEET_COLUMNS = 3
 BG_LINES = re.compile(r"(OK|FAIL) +claude (agents|background sessions)")
@@ -154,7 +154,7 @@ def run(argv):
     team = Team(argv[0])
     failed = False
     # the claude driver exits on its own FAIL lines, so drop the two about `claude agents` and count what is left
-    _, text = hop(harness_driver(argv[0]), "preflight", [team.dir], merge=True)
+    _, text = hop(team.driver.own, "preflight", [team.dir], merge=True)
     kept = [line for line in text.split("\n") if not BG_LINES.match(line)]
     out = "\n".join(kept).rstrip("\n")
     print(out)

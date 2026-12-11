@@ -26,7 +26,7 @@ def run(argv):
     except ValueError:
         print("can't read the crew list; nothing stopped")
         return 1
-    state = "\n".join(states)
+    state = "\n".join(states).rstrip("\n")
     if not state:
         return 1
     closed = subprocess.run(

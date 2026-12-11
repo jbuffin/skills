@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """usage: launch.py <team-dir> <name> <workdir> <model> <prompt-file> <read-only: 0|1>   (see ../CONTRACT.md)"""
 
-import json
 import os
 import re
 import subprocess
@@ -14,6 +13,7 @@ from admiral_lib import (
     OLD_ADMIRAL,
     Team,
     advisor_same_family,
+    boats_named,
     cp_extra_dirs,
     crew_list,
     crew_takes,
@@ -178,7 +178,7 @@ def wait_for_activity(team, name, workdir, ships):
 def boat_row(listing, name):
     """`<state> <last_activity or ->` of the boat, "missing" without one, "" when the listing can't be read."""
     try:
-        boats = [b for b in json.loads(listing) if b["name"] == name]
+        boats = boats_named(listing, name)
         if not boats:
             return "missing"
         return (boats[0].get("state") or "") + " " + (boats[0].get("last_activity") or "-")
