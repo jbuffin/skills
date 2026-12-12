@@ -151,8 +151,14 @@ class TestCodex(BackendCase):
                 self.set_backend(value)
                 self.w.prompt(f"beta-{value}")
                 done = self.w.run(
-                    LAUNCH, "--role", "test-writer", self.w.team, f"beta-{value}", self.w.work,
-                    ship=None, SECRET_BACKEND="pass",
+                    LAUNCH,
+                    "--role",
+                    "test-writer",
+                    self.w.team,
+                    f"beta-{value}",
+                    self.w.work,
+                    ship=None,
+                    SECRET_BACKEND="pass",
                 )
                 self.assertEqual(done.code, 0, done.text)
                 self.assertTrue(self.w.wait_finished("codex"))
@@ -227,8 +233,14 @@ class TestCopilot(BackendCase):
                 self.set_backend(value)
                 self.w.prompt(f"beta-{value}")
                 done = self.w.run(
-                    LAUNCH, "--role", "test-writer", self.w.team, f"beta-{value}", self.w.work,
-                    ship=None, SECRET_BACKEND="pass",
+                    LAUNCH,
+                    "--role",
+                    "test-writer",
+                    self.w.team,
+                    f"beta-{value}",
+                    self.w.work,
+                    ship=None,
+                    SECRET_BACKEND="pass",
                 )
                 self.assertEqual(done.code, 0, done.text)
                 self.assertTrue(self.w.wait_finished("copilot"))
@@ -241,7 +253,6 @@ class TestCopilot(BackendCase):
         self.set_backend("pass")
         self.retask_when_idle("copilot", 2)
         self.assertEqual(self.seen(), ["keyctl", "pass"])
-
 
 
 class TestAdmiralBoats(BackendCase):
