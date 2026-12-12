@@ -164,8 +164,34 @@ if args[-1:] == ["-"]:
     stdin = sys.stdin.read()
 with open(os.path.join(ctl, "codex.log"), "a") as log:
     entry = {{"argv": args, "stdin": stdin, "cwd": os.getcwd(), "bare_backend": os.environ.get("SECRET_BACKEND")}}
+    entry["codex_home"] = os.environ.get("CODEX_HOME")
     log.write(json.dumps(entry) + "\\n")
 rc = 0
+# ctl/codex.login.rc is what `login status` exits with; every other `login` form is refused
+if args[:1] == ["login"]:
+    if args != ["login", "status"]:
+        sys.exit(64)
+    rc = int(read("codex.login.rc", "0"))
+    print("Not logged in" if rc else "Logged in using ChatGPT", file=sys.stderr)
+# a read-only run is refused unless ctl/codex.sandbox.read-only is allow or allow-fail (run it, exit 1)
+# ctl/codex.sandbox.workspace-write.rc is that run's exit code, ctl/codex.sandbox.stderr what a failing run prints
+if args[:1] == ["sandbox"]:
+    command = args[args.index("--") + 1 :]
+    if 'sandbox_mode="read-only"' in args:
+        mode = read("codex.sandbox.read-only")
+        if mode:
+            rc = subprocess.call(command)
+            rc = 1 if mode == "allow-fail" else rc
+        else:
+            rc = 1
+            print("touch: Operation not permitted", file=sys.stderr)
+    elif 'sandbox_mode="workspace-write"' in args:
+        rc = int(read("codex.sandbox.workspace-write.rc", "0"))
+    else:
+        sys.exit(64)
+    if rc and read("codex.sandbox.stderr"):
+        # unstripped, as codex's own stderr can start with an empty line
+        sys.stderr.write(open(os.path.join(ctl, "codex.sandbox.stderr")).read())
 if args[:1] == ["exec"]:
     mode = read("codex.mode")
     resume = args[1:2] == ["resume"]
@@ -231,6 +257,26 @@ ctl = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ctl")
 with open(os.path.join(ctl, "{tool}.log"), "a") as log:
     log.write(json.dumps({{"argv": sys.argv[1:], "stdin": ""}}) + "\\n")
 print("{answer}")
+"""
+
+# `sysctl -n <key>` prints ctl/sysctl.<key>; a key with no file is unknown, as on a kernel that lacks it.
+FAKE_SYSCTL = """#!{python}
+import json, os, sys
+ctl = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ctl")
+args = sys.argv[1:]
+with open(os.path.join(ctl, "sysctl.log"), "a") as log:
+    log.write(json.dumps({{"argv": args, "stdin": ""}}) + "\\n")
+if len(args) != 2 or args[0] != "-n":
+    sys.exit(64)
+try:
+    print(open(os.path.join(ctl, "sysctl." + args[1])).read().strip())
+except OSError:
+    sys.stderr.write('sysctl: cannot stat "%s": No such file or directory\\n' % args[1])
+    sys.exit(1)
+"""
+
+# preflight only looks it up, so it does nothing
+FAKE_BWRAP = """#!{python}
 """
 
 # A sitecustomize.py that stands in for watch-teammates.py's own wait: it returns at once, and the ctl/sleep.limit'th
@@ -330,6 +376,7 @@ class World:
         self.install("claude", FAKE_CLAUDE)
         self.install("codex", FAKE_CODEX)
         self.install("copilot", FAKE_COPILOT)
+        self.install("sysctl", FAKE_SYSCTL)
         self.install("security", FAKE_SECURITY)
         self.install("tmux", FAKE_LOGGER, tool="tmux", answer="%9")
         self.install("cmux", FAKE_LOGGER, tool="cmux", answer="surface:9")
