@@ -72,7 +72,8 @@ class TestTeamInitViewer(WorldCase):
         self.assertEqual(self.cmux_calls(), [])
         self.assertEqual([ln for ln in lines if ln.startswith("CMUX")], [])
         self.assertNotIn("cmux.app", "\n".join(lines))
-        self.assertTrue([ln for ln in lines if ln.startswith("#") and "VIEWER: none | tmux" in ln], lines)
+        offered = re.compile(r"VIEWER: none \| tmux(?!\s*\|)")
+        self.assertTrue([ln for ln in lines if ln.startswith("#") and offered.search(ln)], lines)
 
     def test_macos_writes_the_cmux_settings_from_cmux_identify(self):
         lines = self.init("darwin")
