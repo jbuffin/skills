@@ -1,8 +1,12 @@
 """preflight.py checks the secret backend on every run, records it in the settings file and checks each item."""
 
+import os
 import stat
+import subprocess
+import sys
+import unittest
 
-from secret_world import TOOL, VALUE, write_executable
+from secret_world import SCRIPTS, TOOL, VALUE, write_executable
 from test_preflight import PREFIX, PreflightCase
 
 BACKENDS = tuple(TOOL)
@@ -81,14 +85,14 @@ class TestBackendCheck(BackendCase):
         self.assertEqual(self.text(), before)
 
     def test_the_recorded_backend_is_the_one_checked(self):
-        self.world("keyctl")
+        # secret-tool answers too, and detection ranks it above keyctl.
+        self.world("secret-tool", "keyctl")
         self.settings("SECRET_BACKEND=keyctl", f"SECRETS={SERVICE}")
         self.seed("keyctl", SERVICE)
         done = self.preflight()
         self.assert_exit(done, 0)
         self.line(done, "OK", "keyctl", SERVICE)
-        self.assertTrue(self.tool_calls("keyctl"))
-        self.assertEqual(self.tool_calls("security"), [])
+        self.assertEqual([c for c in self.tool_calls("secret-tool") if SERVICE in c["argv"]], [])
 
     def test_the_override_beats_the_recorded_backend(self):
         self.pick_world("keychain")
@@ -120,7 +124,8 @@ class TestPresentChecks(BackendCase):
                 self.assert_hidden(done)
 
     def test_a_missing_item_fails_with_the_store_command_for_every_backend(self):
-        for backend in BACKENDS:
+        # secret-store.py refuses op and bw.
+        for backend in (b for b in BACKENDS if b not in ("op", "bw")):
             with self.subTest(backend=backend):
                 self.pick_world(backend)
                 self.settings(f"SECRETS={SERVICE}")
@@ -128,6 +133,25 @@ class TestPresentChecks(BackendCase):
                 self.assert_exit(done, 1)
                 line = self.line(done, "FAIL", backend, SERVICE, "secret-store.py")
                 self.assertTrue(line.endswith(SERVICE), line)
+
+    def test_a_missing_bw_item_does_not_point_at_secret_store(self):
+        self.pick_world("bw")
+        self.settings(f"SECRETS={SERVICE}")
+        done = self.preflight()
+        self.assert_exit(done, 1)
+        self.assertNotIn("secret-store.py", self.line(done, "FAIL", "bw", SERVICE))
+
+    def test_a_secret_backend_failure_relays_the_helpers_reason(self):
+        for backend, tools, mode in (("secret-service", (), {}), ("keyctl", ("keyctl",), {"FAKE_KEYCTL_MODE": "error"})):
+            with self.subTest(backend=backend):
+                self.world(*tools)
+                self.env.update(mode, AGENT_SECRET_BACKEND=backend)
+                self.settings(f"SECRETS={SERVICE}")
+                helper = self.run_script("secret-backend.py", "present", SERVICE)
+                self.assert_exit(helper, 1)
+                done = self.preflight()
+                self.assert_exit(done, 1)
+                self.line(done, "FAIL", SERVICE, helper.stderr.strip().split("\n")[-1])
 
     def test_a_secret_backend_failure_is_a_fail_naming_the_secret_backend(self):
         for backend, tool in (("secret-service", "SECRET_TOOL"), ("keyctl", "KEYCTL")):
@@ -139,8 +163,6 @@ class TestPresentChecks(BackendCase):
                 self.assert_exit(done, 1)
                 line = self.line(done, "FAIL", "secret backend", SERVICE)
                 self.assertNotIn("secret-store.py", line)
-                if backend == "secret-service":
-                    self.assertIn("locked", line)
 
     def test_each_service_is_checked_once_and_the_value_is_never_stored_in_a_file(self):
         self.pick_world("keyctl")
@@ -233,6 +255,46 @@ class TestRecording(BackendCase):
                 self.preflight()
                 self.assertEqual(stat.S_IMODE(path.stat().st_mode), mode)
                 self.assertEqual(sorted(p.name for p in self.dir.iterdir()), ["team.env"])
+
+    def test_a_symlink_at_the_temp_name_is_not_followed(self):
+        self.pick_world("keychain")
+        self.settings("REQUIRED_TOOLS=git")
+        victim = self.root / "victim"
+        victim.write_text("untouched\n")
+        # execv keeps the pid, so the planted name can use the one preflight runs as.
+        code = (
+            "import os, sys; script, folder, victim = sys.argv[1:]; "
+            "os.symlink(victim, f'{folder}/team.env.{os.getpid()}.new'); "
+            "os.execv(sys.executable, [sys.executable, script, folder])"
+        )
+        done = subprocess.run(
+            [sys.executable, "-c", code, str(SCRIPTS / "preflight.py"), str(self.dir), str(victim)],
+            capture_output=True,
+            text=True,
+            env=self.env,
+            timeout=60,
+            check=False,
+        )
+        self.assert_exit(done, 0)
+        self.assertEqual(victim.read_text(), "untouched\n")
+        self.assertFalse((self.dir / "team.env").is_symlink())
+        self.assertIn("SECRET_BACKEND=keychain", self.settings_lines())
+
+    @unittest.skipIf(os.geteuid() == 0, "root writes to a read-only directory")
+    def test_a_file_that_cannot_be_written_warns_and_the_other_checks_still_run(self):
+        self.pick_world("keychain")
+        path = self.settings(f"SECRETS={SERVICE}")
+        self.seed("keychain", SERVICE)
+        (self.dir / "app.env").write_text("KEY=value\n")
+        before = self.text()
+        self.dir.chmod(0o555)
+        self.addCleanup(self.dir.chmod, 0o755)
+        done = self.preflight()
+        self.assert_exit(done, 1)
+        self.line(done, "WARN", "SECRET_BACKEND", str(path))
+        self.line(done, "OK", "keychain", SERVICE)
+        self.line(done, "FAIL", "plaintext env file app.env")
+        self.assertEqual(self.text(), before)
 
     def test_preflight_env_is_recorded_when_there_is_no_team_env(self):
         self.pick_world("keychain")

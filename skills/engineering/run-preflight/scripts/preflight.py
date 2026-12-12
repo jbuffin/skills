@@ -26,6 +26,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -162,9 +163,10 @@ def record_backend(path: str, name: str) -> None:
     text = "\n".join(out) + "\n"
     if Path(path).read_text(errors="replace") == text:
         return
-    temp = f"{path}.{os.getpid()}.new"
+    # mkstemp never follows a symlink planted at the temp name.
+    handle_fd, temp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".settings-", suffix=".new")
     try:
-        with open(temp, "w", encoding="utf-8") as handle:
+        with open(handle_fd, "w", encoding="utf-8") as handle:
             handle.write(text)
         shutil.copymode(path, temp)
         os.replace(temp, path)
@@ -201,12 +203,15 @@ def check_secrets(services: list[str], backend: str, env: dict[str, str]) -> Non
         )
         if done.returncode == 0:
             ok(f"{backend} item {service} present")
+        elif done.returncode == MISSING and backend in ("op", "bw"):
+            bad(f"{backend} item {service} missing; the engineer stores it with {backend}, in their own terminal")
         elif done.returncode == MISSING:
             command = f"python3 {store} {shlex.quote(service)}"
             bad(f"{backend} item {service} missing; the engineer runs, in their own terminal: {command}")
         elif done.returncode == 1:
-            why = "; the collection may be locked" if backend == "secret-service" else ""
-            bad(f"{backend} secret backend failed checking item {service}{why}")
+            guess = "the collection may be locked" if backend == "secret-service" else "no reason given"
+            reason = done.stderr.strip().split("\n")[-1] or guess
+            bad(f"{backend} secret backend failed checking item {service}: {reason}")
         else:
             reason = done.stderr.strip().split("\n")[-1] or f"exit {done.returncode}"
             bad(f"{backend} item {service} could not be checked: {reason}")
@@ -280,7 +285,10 @@ def main() -> int:
     if backend:
         ok(f"secret backend {backend}" + ("" if settings_file else " (no settings file, so not recorded)"))
         if settings_file:
-            record_backend(settings_file, backend)
+            try:
+                record_backend(settings_file, backend)
+            except OSError as error:
+                warn(f"SECRET_BACKEND could not be recorded in {settings_file}: {error.strerror}")
         if backend == "keyctl":
             warn("keyctl secrets are lost on reboot; store them again with secret-store.py after one")
         check_secrets(setting("SECRETS").split(), backend, env)
