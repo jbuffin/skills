@@ -1,0 +1,47 @@
+# Secret backends
+
+The helpers (`secret-store.py`, `secret-run.py`, `secret-backend.py`, and `preflight.py`'s checks) reach the secret store through one secret backend. `secret-backend.py` prints its name. `<service>` is the name the engineer stores a secret under, such as `agent-team/<project>/stage-test-pass`.
+
+| Backend | CLI | Install | Detected when | `<service>` maps to | Store, read, present | Limits |
+| --- | --- | --- | --- | --- | --- | --- |
+| `keychain` | `security` | macOS has it | macOS with `security` on PATH | the item's service (`-s`) | `security -i add-generic-password -U -s <service> …`, `find-generic-password -s <service> -w`, `find-generic-password -s <service>` | The first read from a new process can show an "allow access" dialog. A service with more than one item fails the store. |
+| `secret-service` | `secret-tool` | `libsecret-tools` | `secret-tool` on PATH and a Secret Service answers on D-Bus | the attribute `service` | `secret-tool store service <service>`, `secret-tool lookup service <service>` (present uses the same lookup, discarding the value) | Needs an unlocked collection: a locked one can wait on a prompt that nobody can answer, so every call times out after `AGENT_SECRET_TIMEOUT`. |
+| `keyctl` | `keyctl` | `keyutils` | `keyctl` on PATH and the user keyring `@u` answers | a `user` key named `<service>` in `@u` | `keyctl padd user <service> @u`, `keyctl pipe <id>`, `keyctl search @u user <service>` | Lost on reboot: store again with `secret-store.py`. Kernel keyrings only; no persistence. |
+| `systemd-creds` | `systemd-creds` | `systemd` 256 or later | `systemd-creds --version` reports 256 or later | the file `${XDG_CONFIG_HOME:-~/.config}/agent-team/creds/<service>`, with `/` replaced by `_` | `systemd-creds --user encrypt`, `systemd-creds --user decrypt`, file exists | Needs a running user manager. |
+| `pass` | `pass` | `pass` | `AGENT_SECRET_BACKEND=pass` only | the entry `<service>` | `pass insert --multiline --force <service>`, `pass show <service>` (first line) | Never detected. |
+| `op` | `op` | 1Password CLI (`brew install 1password-cli`, or the vendor's package) | `AGENT_SECRET_BACKEND=op` only | the item `<service>`, field `password` | `op item get <service> --fields password --reveal` | Never detected. Read-only: store the item with `op` yourself. |
+| `bw` | `bw` | Bitwarden CLI (`brew install bitwarden-cli`, or the vendor's package) | `AGENT_SECRET_BACKEND=bw` only | the item `<service>` | `bw get password <service>` | Never detected. Read-only: store the item with `bw` yourself. The vault must be unlocked in the environment. |
+
+There is no plaintext or file fallback. A machine with no backend fails preflight, and each sign-in becomes a step the engineer does before leaving.
+
+## Detection order
+
+`keychain`, then `secret-service`, then `keyctl`, then `systemd-creds`. The first whose CLI is present and answers wins. `op`, `pass` and `bw` are never detected; they work only through `AGENT_SECRET_BACKEND`. With none, `secret-backend.py` exits 4 and names `libsecret-tools` and `keyutils`.
+
+## Overrides
+
+The first of these that is set wins:
+
+1. `AGENT_SECRET_BACKEND` in the environment.
+2. `SECRET_BACKEND` in the environment.
+3. Detection.
+
+An unknown name fails and names it.
+
+In a commodore or agent-teammates run, preflight records the backend as `SECRET_BACKEND=<name>` in the run's `team.env`, and the launcher passes it into every teammate's environment, so each helper uses the backend preflight checked. Outside a run, a helper detects. Export `AGENT_SECRET_BACKEND` to force one.
+
+## `AGENT_SECRET_TIMEOUT`
+
+Seconds a `secret-tool` call may take, default 60. It applies to `secret-tool` only. A timeout fails the call and never falls back to another backend. Unlock the collection, or switch with `AGENT_SECRET_BACKEND=keyctl`.
+
+## keyctl
+
+Keys go in the user keyring `@u`. That keyring outlives the terminal that stored the key: every later login session of the same user links it from its session keyring (`@s` links `_uid.<uid>`), so a later process possesses the key and reads it with the default permissions. A key in a session keyring would die with its terminal.
+
+The helpers don't run `keyctl setperm`. Widening a key's permissions would let processes that don't possess the keyring read it.
+
+The kernel drops every key on reboot, so preflight warns about that. Store the secrets again with `secret-store.py` after one.
+
+## systemd-creds
+
+Needs systemd 256 or later, whose `--user` mode encrypts under a key only the user's manager holds, and a running user manager. Credentials live in `${XDG_CONFIG_HOME:-~/.config}/agent-team/creds/`, encrypted, in a 0700 directory with 0600 files.

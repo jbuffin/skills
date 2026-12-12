@@ -32,7 +32,11 @@
 
 **Harness**: the agent CLI a run is started from (Claude Code, Codex or Copilot CLI). The coordinator and every teammate in the run use it, and it decides how teammates are launched, messaged, watched and stopped, unless a host driver decides instead. _Avoid_: runtime, backend, agent CLI.
 
-**Platform**: the OS and session a run executes on (macOS, Linux desktop, Linux headless, Windows 11). It decides the secret backend and how processes are controlled, not how teammates are launched, which is the **Harness**. _Avoid_: OS, environment.
+**Platform**: the OS and session a run executes on (macOS, Linux desktop, Linux headless, Windows 11). It decides which secret backends are available and how processes are controlled, not how teammates are launched, which is the **Harness**. _Avoid_: OS, environment.
+
+**Secret store**: where the engineer keeps a run's secrets, outside the repo and the session. _Avoid_: Keychain (as the generic word), vault.
+
+**Secret backend**: the mechanism the run-preflight helpers use to reach the secret store on this platform: keychain, secret-service, keyctl, systemd-creds, op, pass or bw. _Avoid_: backend alone, store.
 
 **Host driver**: a driver chosen by where the run lives, such as an Admiral ship, not by its harness. Inside a host, the host decides how teammates are launched, messaged, watched and stopped, and the run's harness is the one the host's teammates run. Inside Admiral, read-only Codex and Copilot teammates are still run by their harness driver. _Avoid_: platform driver, environment driver.
 
