@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """usage: secret-backend.py
        secret-backend.py present <service>
-Prints the name of the secret backend; exits 4 when there is none. AGENT_SECRET_BACKEND, then SECRET_BACKEND,
-overrides detection. `present` exits 0 when the service has an item, 3 when it has none and 1 when the CLI failed.
+Prints the name of the secret backend; exits 4 when there is none. AGENT_SECRET_BACKEND, then
+AGENT_TEAM_SECRET_BACKEND, overrides detection. `present` exits 0 when the service has an item, 3 when it has none
+and 1 when the CLI failed.
 """
 
 from __future__ import annotations
@@ -52,12 +53,17 @@ def timeout() -> float:
     return seconds if seconds > 0 else DEFAULT_TIMEOUT
 
 
+def child_env(**extra: str) -> dict[str, str]:
+    # libsecret reads SECRET_BACKEND as its own setting, and secret-tool hangs on a name it doesn't know.
+    return {**{name: value for name, value in os.environ.items() if name != "SECRET_BACKEND"}, **extra}
+
+
 def run(backend: str, argv: list[str], data: bytes | None = None) -> subprocess.CompletedProcess:
     try:
         # Only secret-tool can wait on a prompt to unlock the collection.
         wait = timeout() if argv[0] == "secret-tool" else None
         # keyctl's "no such key" is matched by its English text.
-        env = {**os.environ, "LC_ALL": "C"} if argv[0] == "keyctl" else None
+        env = child_env(LC_ALL="C") if argv[0] == "keyctl" else child_env()
         return subprocess.run(argv, input=data, capture_output=True, timeout=wait, env=env, check=False)
     except subprocess.TimeoutExpired:
         raise SecretError(
@@ -116,7 +122,7 @@ def detect() -> str:
 
 
 def choose() -> str:
-    for variable in ("AGENT_SECRET_BACKEND", "SECRET_BACKEND"):
+    for variable in ("AGENT_SECRET_BACKEND", "AGENT_TEAM_SECRET_BACKEND"):
         name = os.environ.get(variable)
         if name:
             if name not in BACKENDS:
@@ -226,7 +232,8 @@ def present(backend: str, service: str) -> None:
 
 def keychain_account(service: str) -> str | None:
     """Return the account of the item `security` reads for the service, or the user's name when there's none."""
-    found = subprocess.run(["security", "find-generic-password", "-s", service], capture_output=True, check=False)
+    find = ["security", "find-generic-password", "-s", service]
+    found = subprocess.run(find, capture_output=True, env=child_env(), check=False)
     if found.returncode:
         return getpass.getuser()
     match = ACCOUNT.search(found.stdout)
@@ -236,11 +243,11 @@ def keychain_account(service: str) -> str | None:
 def keychain_read_back_error(service: str, account: str, value: bytes) -> str:
     """Return why the value just stored can't be used, or an empty string."""
     find = ["security", "find-generic-password", "-s", service]
-    written = subprocess.run([*find, "-a", account, "-w"], capture_output=True, check=False)
+    written = subprocess.run([*find, "-a", account, "-w"], capture_output=True, env=child_env(), check=False)
     if written.returncode or written.stdout.rstrip(b"\n") != value:
         return f"{service} does not read back as typed, so don't use it"
     # secret-run.py looks up by service only, which can land on another item.
-    served = subprocess.run([*find, "-w"], capture_output=True, check=False)
+    served = subprocess.run([*find, "-w"], capture_output=True, env=child_env(), check=False)
     if served.returncode or served.stdout.rstrip(b"\n") != value:
         return f"{service} has more than one item; delete the extra ones, then store again"
     return ""
@@ -256,7 +263,7 @@ def keychain_store(service: str, value: bytes) -> None:
         if len(line) > MAX_LINE:
             raise SecretError(5, "the secret is too long to store; nothing was stored")
         # On stdin the value stays off argv, and unlike the -w prompt it isn't cut at 128 characters.
-        added = subprocess.run(["security", "-i"], input=line, capture_output=True, check=False)
+        added = subprocess.run(["security", "-i"], input=line, capture_output=True, env=child_env(), check=False)
         if added.returncode:
             raise SecretError(1, f"security could not store {service} (exit {added.returncode})")
         problem = keychain_read_back_error(service, account, value)

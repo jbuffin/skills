@@ -27,7 +27,9 @@ import sys
 
 def log(args, from_stdin):
     with open(os.environ["FAKE_LOG"], "a") as fh:
-        fh.write(json.dumps({"tool": "security", "argv": args, "from_stdin": from_stdin}) + "\\n")
+        entry = {"tool": "security", "argv": args, "from_stdin": from_stdin}
+        entry["secret_backend"] = os.environ.get("SECRET_BACKEND")
+        fh.write(json.dumps(entry) + "\\n")
 
 
 def option(args, flag):
@@ -101,7 +103,9 @@ tool, args = sys.argv[1], sys.argv[2:]
 mode = os.environ.get("FAKE_" + tool.upper().replace("-", "_") + "_MODE", "")
 state_file = os.path.join(os.environ["FAKE_STORE_DIR"], tool + ".json")
 with open(os.environ["FAKE_LOG"], "a") as fh:
-    fh.write(json.dumps({"tool": tool, "argv": args, "from_stdin": False}) + "\\n")
+    entry = {"tool": tool, "argv": args, "from_stdin": False}
+    entry["secret_backend"] = os.environ.get("SECRET_BACKEND")
+    fh.write(json.dumps(entry) + "\\n")
 
 
 def load():
@@ -295,6 +299,7 @@ CALLER_KEYS = [
     "LC_ALL",
     "AGENT_SECRET_BACKEND",
     "AGENT_SECRET_TIMEOUT",
+    "AGENT_TEAM_SECRET_BACKEND",
     "SECRET_BACKEND",
     "BASE_BRANCH",
     "BRANCH_PREFIX",

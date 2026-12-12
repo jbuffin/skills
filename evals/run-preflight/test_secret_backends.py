@@ -4,7 +4,7 @@ import stat
 import sys
 import unittest
 
-from secret_world import VALUE, SecretCase
+from secret_world import TOOL, VALUE, SecretCase
 
 SERVICE = "agent-team/fake-test/token"
 CRED = "agent-team_fake-test_token"
@@ -280,6 +280,48 @@ class TestNoBackend(BackendCase):
         self.assertEqual(self.calls(), [])
         self.assertEqual(list((self.root / "home").rglob("*")), [])
         self.assert_no_plaintext_file()
+
+
+class TestLibsecretVariable(BackendCase):
+    def setUp(self):
+        super().setUp()
+        self.env["SECRET_BACKEND"] = "secret-service"
+
+    def assert_never_passed_on(self, tool):
+        calls = [c for c in self.calls() if c.get("tool", "security") == tool]
+        self.assertTrue(calls)
+        self.assertEqual({c["secret_backend"] for c in calls}, {None}, tool)
+
+    def test_secret_tool_never_sees_it_from_detection_present_store_or_read(self):
+        self.use("secret-tool")
+        self.seed("secret-service", SERVICE)
+        for step in (
+            lambda: self.run_script("secret-backend.py"),
+            lambda: self.run_script("secret-backend.py", "present", SERVICE),
+            lambda: self.store(SERVICE),
+            self.run_child,
+        ):
+            self.log_file.write_text("")
+            self.assert_exit(step(), 0)
+            self.assert_never_passed_on("secret-tool")
+
+    def test_no_other_backend_cli_sees_it(self):
+        for backend, tool in TOOL.items():
+            with self.subTest(backend=backend):
+                self.pick(backend)
+                self.log_file.write_text("")
+                if backend in READ_ONLY:
+                    self.seed(backend, SERVICE)
+                else:
+                    self.assert_exit(self.store(SERVICE), 0)
+                self.assert_exit(self.run_child(), 0)
+                self.assert_never_passed_on(tool)
+
+    def test_the_command_secret_run_runs_never_sees_it(self):
+        self.pick("keyctl")
+        self.seed("keyctl", SERVICE)
+        done = self.run_child(code="import os, sys; sys.exit(9 if 'SECRET_BACKEND' in os.environ else 0)")
+        self.assert_exit(done, 0)
 
 
 if __name__ == "__main__":

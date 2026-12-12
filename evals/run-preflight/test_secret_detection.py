@@ -92,25 +92,31 @@ class TestDetection(SecretCase):
         self.assert_none(done)
         self.assertIn("no-such-backend", done.stderr)
 
-    def test_secret_backend_variable_is_used_when_the_override_is_unset_or_empty(self):
+    def test_team_variable_is_used_when_the_override_is_unset_or_empty(self):
         self.use("secret-tool")
-        self.env["SECRET_BACKEND"] = "keyctl"
+        self.env["AGENT_TEAM_SECRET_BACKEND"] = "keyctl"
         self.assert_chosen(self.run_script("secret-backend.py"), "keyctl")
         self.env["AGENT_SECRET_BACKEND"] = ""
         self.assert_chosen(self.run_script("secret-backend.py"), "keyctl")
 
-    def test_override_wins_over_secret_backend_variable(self):
+    def test_override_wins_over_team_variable(self):
         self.use()
-        self.env["SECRET_BACKEND"] = "keyctl"
+        self.env["AGENT_TEAM_SECRET_BACKEND"] = "keyctl"
         self.env["AGENT_SECRET_BACKEND"] = "pass"
         self.assert_chosen(self.run_script("secret-backend.py"), "pass")
 
-    def test_unknown_secret_backend_variable_names_itself_and_exits_4(self):
+    def test_unknown_team_variable_names_itself_and_exits_4(self):
         self.use("secret-tool")
-        self.env["SECRET_BACKEND"] = "no-such-backend"
+        self.env["AGENT_TEAM_SECRET_BACKEND"] = "no-such-backend"
         done = self.run_script("secret-backend.py")
         self.assert_none(done)
         self.assertIn("no-such-backend", done.stderr)
+        self.assertIn("AGENT_TEAM_SECRET_BACKEND", done.stderr)
+
+    def test_bare_secret_backend_is_ignored(self):
+        self.use("secret-tool")
+        self.env["SECRET_BACKEND"] = "keyctl"
+        self.assert_chosen(self.run_script("secret-backend.py"), "secret-service")
 
 
 if __name__ == "__main__":

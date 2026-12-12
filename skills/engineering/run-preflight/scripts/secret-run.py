@@ -42,7 +42,7 @@ def main() -> int:
     # Python ignores SIGPIPE and exec would pass that on to the command.
     signal.signal(signal.SIGPIPE, signal.SIG_DFL)
     # fsdecode round-trips any bytes, so a value that isn't text can't end up in a decoding error.
-    env = {**os.environ, var: os.fsdecode(value)}
+    env = backend.child_env(**{var: os.fsdecode(value)})
     try:
         os.execvpe(command[0], command, env)
     except OSError as error:
