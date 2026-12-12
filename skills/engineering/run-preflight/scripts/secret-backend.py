@@ -26,7 +26,8 @@ DEFAULT_TIMEOUT = 60
 PRESENT_ARGS = 2
 PROBE = "agent-team/detect-probe"
 SYSTEMD_USER_CREDS = 256
-# The CLI's own words for an absent item. 1Password's isn't documented anywhere to match, so every `op` failure is exit 1.
+# The CLI's own words for an absent item; 1Password's can't be matched, so every `op` failure is exit 1.
+MISSING_EXIT = 3
 NOT_FOUND = {"pass": b"is not in the password store", "bw": b"Not found."}
 NO_BACKEND = (
     "no secret backend: install libsecret-tools (secret-tool) or keyutils (keyctl), "
@@ -71,7 +72,7 @@ def failed(backend: str, done: subprocess.CompletedProcess) -> SecretError:
 
 
 def missing(backend: str, service: str) -> SecretError:
-    return SecretError(3, f"no item for service {service} in the {backend} secret backend")
+    return SecretError(MISSING_EXIT, f"no item for service {service} in the {backend} secret backend")
 
 
 def reachable_secret_service() -> bool:
@@ -310,7 +311,7 @@ def store(backend: str, service: str, value: bytes) -> None:
     try:
         written = item_read(backend, service)
     except SecretError as error:
-        if error.code != 3:
+        if error.code != MISSING_EXIT:
             raise
         written = None
     if written != value:
