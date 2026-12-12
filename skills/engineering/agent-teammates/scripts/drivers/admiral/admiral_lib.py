@@ -9,9 +9,11 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+sys.path.append(str(Path(__file__).resolve().parents[1] / "codex"))
 
 import drv
 from advisor_family import advisor_same_family
+from codex_lib import secret_args
 from team_env import DRIVERS, HARNESS_NAME, SCRIPTS, Refusal, Team, column, main, usage
 
 __all__ = [
@@ -24,6 +26,7 @@ __all__ = [
     "advisor_same_family",
     "column",
     "main",
+    "secret_args",
     "usage",
 ]
 

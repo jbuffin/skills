@@ -76,6 +76,14 @@ if args[:2] == ["crew", "list"]:
     sys.stdout.write(out)
     sys.stderr.write(read("list.msg"))
     sys.exit(int(read("list.rc", "0") or 0))
+if args[:2] == ["crew", "launch"] and args[args.index("--harness") + 1] == "claude":
+    for flag, value in zip(args[: args.index("--")], args[1:]):
+        if flag == "--arg" and (value == "--settings" or value.startswith("--settings=")):
+            sys.stderr.write(
+                'admiral: --arg "%s" is refused: it would override or disable the Admiral hooks,'
+                " run a subcommand or leave this machine\\n" % value
+            )
+            sys.exit(1)
 if args[:2] in (["crew", "launch"], ["crew", "send"], ["crew", "close"]):
     sub = args[1]
     sys.stderr.write(read(sub + ".msg"))
@@ -99,6 +107,7 @@ token = os.environ.get("CLAUDE_CODE_OAUTH_TOKEN")
 with_token = token is not None and token == read("claude-token")
 with open(os.path.join(ctl, "claude.log"), "a") as log:
     entry = {{"argv": args, "stdin": "", "config": os.environ.get("CLAUDE_CONFIG_DIR"), "token": with_token}}
+    entry["bare_backend"] = os.environ.get("SECRET_BACKEND")
     log.write(json.dumps(entry) + "\\n")
 if args[:2] == ["auth", "status"]:
     logged_in = read("claude-logged-out") is None or with_token
@@ -154,7 +163,8 @@ stdin = ""
 if args[-1:] == ["-"]:
     stdin = sys.stdin.read()
 with open(os.path.join(ctl, "codex.log"), "a") as log:
-    log.write(json.dumps({{"argv": args, "stdin": stdin, "cwd": os.getcwd()}}) + "\\n")
+    entry = {{"argv": args, "stdin": stdin, "cwd": os.getcwd(), "bare_backend": os.environ.get("SECRET_BACKEND")}}
+    log.write(json.dumps(entry) + "\\n")
 rc = 0
 if args[:1] == ["exec"]:
     mode = read("codex.mode")
@@ -200,7 +210,9 @@ args = sys.argv[1:]
 with open(os.path.join(ctl, "fake.pids"), "a") as pids:
     pids.write(str(os.getpid()) + "\\n")
 with open(os.path.join(ctl, "copilot.log"), "a") as log:
-    log.write(json.dumps({{"argv": args, "stdin": ""}}) + "\\n")
+    entry = {{"argv": args, "stdin": "", "secret_backend": os.environ.get("AGENT_TEAM_SECRET_BACKEND")}}
+    entry["bare_backend"] = os.environ.get("SECRET_BACKEND")
+    log.write(json.dumps(entry) + "\\n")
 delay = float(read("copilot.sleep", "0") or 0)
 if delay:
     time.sleep(delay)

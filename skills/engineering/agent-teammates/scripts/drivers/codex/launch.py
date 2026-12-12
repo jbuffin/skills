@@ -15,6 +15,7 @@ from codex_lib import (
     codex_on_path,
     live_named,
     main,
+    secret_args,
     start_turn,
     toml_str,
     turn_command,
@@ -97,6 +98,7 @@ def run(argv):
         open(path, "wb").close()
     args = ["exec", "--json", "--skip-git-repo-check", "-C", workdir, *session.sandbox_args(team, resume=False)]
     args += ["-m", model] if model else []
+    args += secret_args(team)
     args += ["-c", f"model_reasoning_effort={toml_str(session.effort)}"] if session.effort else []
     text = f"You are teammate {name}. Read {prompt} and do exactly what it says."
     # A read-only role can't write its report: the driver saves its final message as the report (-o).

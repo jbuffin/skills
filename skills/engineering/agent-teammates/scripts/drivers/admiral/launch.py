@@ -21,6 +21,7 @@ from admiral_lib import (
     hop,
     main,
     on_path,
+    secret_args,
     ship_arg,
     toml_str,
     usage,
@@ -120,6 +121,7 @@ def harness_flags(team, workdir, chosen, read_only):  # noqa: PLR0912
             raw += ["-m", chosen]
         if effort:
             raw += ["-c", f"model_reasoning_effort={toml_str(effort)}"]
+        raw += secret_args(team)
         # the boat has no one to answer an approval prompt; the sandbox still denies writes outside the workspace
         return [*raw, "-a", "never"], None
     if th == "copilot":

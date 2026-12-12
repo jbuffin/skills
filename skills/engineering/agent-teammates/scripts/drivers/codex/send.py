@@ -4,7 +4,18 @@
 import os
 import shutil
 
-from codex_lib import Session, Team, codex_on_path, main, start_turn, toml_str, turn_alive, turn_command, usage
+from codex_lib import (
+    Session,
+    Team,
+    codex_on_path,
+    main,
+    secret_args,
+    start_turn,
+    toml_str,
+    turn_alive,
+    turn_command,
+    usage,
+)
 
 ARGS = 3
 
@@ -44,6 +55,7 @@ def run(argv):
     saved = keep(team, session, os.path.realpath(argv[2]))
     args = ["exec", "resume", "--json", "--skip-git-repo-check", *session.sandbox_args(team, resume=True)]
     args += ["-m", session.model] if session.model else []
+    args += secret_args(team)
     args += ["-c", f"model_reasoning_effort={toml_str(session.effort)}"] if session.effort else []
     proc = start_turn(session, team, turn_command(session, team, [*args, session.thread, "-"]), saved)
     if proc is None:

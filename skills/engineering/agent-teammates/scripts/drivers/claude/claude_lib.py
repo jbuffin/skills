@@ -11,7 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from advisor_family import advisor_same_family
-from team_env import Team, column, git_toplevel, main, quiet, read_env_file, rows_of, usage
+from team_env import Team, child_env, column, git_toplevel, main, quiet, read_env_file, rows_of, usage
 
 __all__ = [
     "Team",
@@ -56,7 +56,7 @@ def claude_env(team):
     """A `claude` call's environment: as sourcing did, team.env replaces a CLAUDE_CONFIG_DIR the caller exports."""
     # never export one the caller didn't: even ~/.claude moves where claude keeps .claude.json
     key = "CLAUDE_CONFIG_DIR"
-    return dict(os.environ, **{key: team.values[key]}) if key in team.values and key in os.environ else None
+    return child_env({key: team.values[key]} if key in team.values and key in os.environ else {})
 
 
 def transcript_of(team, session_id):

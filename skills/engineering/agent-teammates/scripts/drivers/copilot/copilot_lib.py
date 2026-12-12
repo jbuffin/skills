@@ -13,7 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from team_env import Team, main, read_env_file, usage
+from team_env import Team, child_env, main, read_env_file, usage
 
 __all__ = ["Team", "main", "usage"]
 
@@ -33,7 +33,12 @@ def setting(team, key):
 def copilot_env(team):
     """A `copilot` call's environment: as sourcing did, team.env replaces a COPILOT_HOME the caller exports."""
     key = "COPILOT_HOME"
-    return dict(os.environ, **{key: team.values[key]}) if key in team.values and key in os.environ else None
+    over = {key: team.values[key]} if key in team.values and key in os.environ else {}
+    # copilot has no flag that sets a variable, so the value rides the supervisor's environment into its shell
+    backend = team.secret_backend()
+    if backend:
+        over["AGENT_TEAM_SECRET_BACKEND"] = backend
+    return child_env(over)
 
 
 def run_repo(team):
