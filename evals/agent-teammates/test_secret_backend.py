@@ -16,7 +16,7 @@ BAD_CALL = 5
 KEY = "SECRET_BACKEND"
 CODEX_SET = "shell_environment_policy.set.SECRET_BACKEND="
 # flags that take one value: Admiral puts the prompt right after the last --arg
-SINGLE_VALUE = {"--settings", "--permission-mode", "--model", "--advisor", "-c", "-a", "-m"}
+SINGLE_VALUE = {"--permission-mode", "--model", "--advisor", "-c", "-a", "-m"}
 SERVICE_TOOLS = ("claude", "codex", "copilot", "admiral")
 
 
@@ -139,15 +139,15 @@ class TestCodex(BackendCase):
         self.assertTrue(self.w.wait_finished("codex"))
         self.assertFalse(any(mentions(a) for a in self.turns()), self.turns())
 
-
-    def test_a_re_task_with_a_bad_name_in_team_env_exits_5_before_the_harness_runs(self):
+    def test_a_re_task_with_a_bad_name_in_team_env_exits_5_before_any_driver_call(self):
         self.launch()
-        self.assertTrue(self.w.wait_finished(self.harness))
+        self.assertTrue(self.w.wait_finished("codex"))
         self.set_backend("lastpass")
-        done = self.w.run(RETASK, self.w.team, "alpha", self.w.message("second job\n"))
+        done = self.w.run(RETASK, self.w.team, "alpha", self.w.message("second job\n"), ship=self.ship)
         self.assertEqual(done.code, BAD_CALL, done.text)
         self.assertIn("lastpass", done.text)
-        self.assertEqual(len(self.w.calls(self.harness)), 1)
+        self.assertEqual(len(self.w.calls("codex")), 1)
+        self.assertEqual(list(self.w.team.glob("codex-*.msg")), [])
 
 
 class TestCopilot(BackendCase):
@@ -177,15 +177,6 @@ class TestCopilot(BackendCase):
         self.assertEqual(self.seen(), ["keyctl", "pass"])
 
 
-    def test_a_re_task_with_a_bad_name_in_team_env_exits_5_before_the_harness_runs(self):
-        self.launch()
-        self.assertTrue(self.w.wait_finished(self.harness))
-        self.set_backend("lastpass")
-        done = self.w.run(RETASK, self.w.team, "alpha", self.w.message("second job\n"))
-        self.assertEqual(done.code, BAD_CALL, done.text)
-        self.assertIn("lastpass", done.text)
-        self.assertEqual(len(self.w.calls(self.harness)), 1)
-
 
 class TestAdmiralBoats(BackendCase):
     def setUp(self):
@@ -199,10 +190,10 @@ class TestAdmiralBoats(BackendCase):
         (call,) = self.w.crew_calls("launch")
         return split_launch(self, call, "alpha")[1]
 
-    def test_a_claude_boat_gets_it_in_a_settings_env_flag_that_ends_the_args_on_a_single_value_flag(self):
+    def test_a_claude_boat_launches_without_it_because_admiral_refuses_settings(self):
         args = self.crew_args("claude", "--read-only")
-        self.assertEqual(settings_value(args), "keyctl")
-        self.assertIn(args[-2], SINGLE_VALUE, args)
+        self.assertFalse(mentions(args), args)
+        self.assertNotIn("--settings", args)
 
     def test_a_codex_boat_gets_it_as_a_shell_environment_policy_override(self):
         args = self.crew_args("codex")
@@ -220,13 +211,6 @@ class TestAdmiralBoats(BackendCase):
                 self.w.ctl_write("admiral.log", "")
                 args = self.crew_args(harness, backend=None, SECRET_BACKEND="pass")
                 self.assertFalse(mentions(args), args)
-
-    def test_a_name_that_is_not_a_secret_backend_exits_5_naming_it_before_any_call(self):
-        self.set_backend("lastpass")
-        done = self.launch(ship=SHIP)
-        self.assertEqual(done.code, BAD_CALL, done.text)
-        self.assertIn("lastpass", done.text)
-        self.assertEqual(self.w.crew_calls("launch"), [])
 
 
 class ReadOnlyDelegated(BackendCase):

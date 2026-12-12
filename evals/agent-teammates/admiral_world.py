@@ -76,6 +76,14 @@ if args[:2] == ["crew", "list"]:
     sys.stdout.write(out)
     sys.stderr.write(read("list.msg"))
     sys.exit(int(read("list.rc", "0") or 0))
+if args[:2] == ["crew", "launch"] and args[args.index("--harness") + 1] == "claude":
+    for flag, value in zip(args[: args.index("--")], args[1:]):
+        if flag == "--arg" and (value == "--settings" or value.startswith("--settings=")):
+            sys.stderr.write(
+                'admiral: --arg "%s" is refused: it would override or disable the Admiral hooks,'
+                " run a subcommand or leave this machine\\n" % value
+            )
+            sys.exit(1)
 if args[:2] in (["crew", "launch"], ["crew", "send"], ["crew", "close"]):
     sub = args[1]
     sys.stderr.write(read(sub + ".msg"))

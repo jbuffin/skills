@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """usage: launch.py <team-dir> <name> <workdir> <model> <prompt-file> <read-only: 0|1>   (see ../CONTRACT.md)"""
 
-import json
 import os
 import re
 import subprocess
@@ -22,6 +21,7 @@ from admiral_lib import (
     hop,
     main,
     on_path,
+    secret_args,
     ship_arg,
     toml_str,
     usage,
@@ -99,9 +99,6 @@ def harness_flags(team, workdir, chosen, read_only):  # noqa: PLR0912
         if read_only:
             raw += ["--disallowedTools", f"Edit(/{workdir}/**)", f"NotebookEdit(/{workdir}/**)"]
         advisor = team.get("ADVISOR")
-        backend = team.secret_backend()
-        if backend:
-            raw += ["--settings", json.dumps({"env": {"SECRET_BACKEND": backend}})]
         if chosen and advisor != "none" and not advisor_same_family(chosen, advisor):
             raw += ["--advisor", advisor]
         if chosen:
@@ -124,9 +121,7 @@ def harness_flags(team, workdir, chosen, read_only):  # noqa: PLR0912
             raw += ["-m", chosen]
         if effort:
             raw += ["-c", f"model_reasoning_effort={toml_str(effort)}"]
-        backend = team.secret_backend()
-        if backend:
-            raw += ["-c", f"shell_environment_policy.set.SECRET_BACKEND={toml_str(backend)}"]
+        raw += secret_args(team)
         # the boat has no one to answer an approval prompt; the sandbox still denies writes outside the workspace
         return [*raw, "-a", "never"], None
     if th == "copilot":
