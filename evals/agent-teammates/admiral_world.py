@@ -200,7 +200,7 @@ args = sys.argv[1:]
 with open(os.path.join(ctl, "fake.pids"), "a") as pids:
     pids.write(str(os.getpid()) + "\\n")
 with open(os.path.join(ctl, "copilot.log"), "a") as log:
-    log.write(json.dumps({{"argv": args, "stdin": ""}}) + "\\n")
+    log.write(json.dumps({{"argv": args, "stdin": "", "secret_backend": os.environ.get("SECRET_BACKEND")}}) + "\\n")
 delay = float(read("copilot.sleep", "0") or 0)
 if delay:
     time.sleep(delay)
