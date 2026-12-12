@@ -20,6 +20,15 @@ NO_HARNESS = 7
 NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 HARNESS_NAME = re.compile(r"[a-z0-9-]+")
 DEPS = ("agent-teammates", "run-preflight", "target-evaluation")
+BACKEND_TOOLS = {
+    "keychain": "security",
+    "secret-service": "secret-tool",
+    "keyctl": "keyctl",
+    "systemd-creds": "systemd-creds",
+    "op": "op",
+    "pass": "pass",
+    "bw": "bw",
+}
 ADMIRAL_VARS = ("ADMIRAL_SHIP", "ADMIRAL_CREW_DIR", "ADMIRAL_RUN_CREW")
 
 FALLBACK = (
@@ -139,7 +148,7 @@ WORKTREE_SETUP=""
 # Ignored top-level names team-preflight.py shouldn't flag as missing from WORKTREE_SETUP
 WORKTREE_SETUP_SKIP=".DS_Store .vscode .idea coverage"
 # Checked by run-preflight's preflight.py: the tools the commodore scripts and teammates call.
-REQUIRED_TOOLS="git gh python3 security"
+REQUIRED_TOOLS="git gh python3{backend_tool}"
 {settings}
 # Crew layers inside Admiral (crew.py reads these as text; the environment wins when it sets them)
 {admiral}
@@ -150,7 +159,7 @@ CI_WORKFLOW=
 # Evaluation target (target-evaluation skill): set what applies
 TARGET_TYPE=
 TARGET_URL=
-# Keychain service names the run needs, space separated (never the values)
+# Secret store service names the run needs, space separated (never the values)
 SECRETS=""
 """
 
@@ -276,6 +285,17 @@ def admiral_lines():
     return "\n".join(lines)
 
 
+def backend_tool(skills):
+    """Return " <cli>" for the secret backend run-preflight detects, or "" when there is none."""
+    helper = skills / "run-preflight" / "scripts" / "secret-backend.py"
+    try:
+        done = subprocess.run([sys.executable, str(helper)], capture_output=True, text=True, check=False)
+    except OSError:
+        return ""
+    tool = BACKEND_TOOLS.get(done.stdout.strip()) if done.returncode == 0 else None
+    return f" {tool}" if tool else ""
+
+
 def run(argv):
     if len(argv) < ARGS or not argv[0] or not argv[1]:
         return refuse("usage: team-init.py <run-name> <repo>", USAGE)
@@ -326,6 +346,7 @@ def run(argv):
                 harness=harness,
                 repo=repo,
                 settings=settings_for(harness),
+                backend_tool=backend_tool(skills),
                 admiral=admiral_lines(),
             ),
             encoding="utf-8",
