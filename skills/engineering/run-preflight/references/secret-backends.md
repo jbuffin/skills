@@ -28,7 +28,7 @@ The first of these that is set wins:
 
 An unknown name fails and names it.
 
-In a commodore or agent-teammates run, preflight records the backend as `SECRET_BACKEND=<name>` in the run's `team.env`, and the launcher passes it into every teammate's environment as `AGENT_TEAM_SECRET_BACKEND`, so each helper uses the backend preflight checked. Never export the bare `SECRET_BACKEND`: libsecret reads it as its own setting, and `secret-tool` hangs on a name it doesn't know. Outside a run, a helper detects. Export `AGENT_SECRET_BACKEND` to force one.
+In a commodore or agent-teammates run, preflight records the backend as `SECRET_BACKEND=<name>` in the run's `team.env`, and the launcher passes it into every teammate's environment as `AGENT_TEAM_SECRET_BACKEND`, so each helper uses the backend preflight checked. Admiral claude and copilot boats don't get it and detect the backend themselves. Never export the bare `SECRET_BACKEND`: libsecret reads it as its own setting, and `secret-tool` hangs on a name it doesn't know. Outside a run, a helper detects. Export `AGENT_SECRET_BACKEND` to force one.
 
 ## `AGENT_SECRET_TIMEOUT`
 
