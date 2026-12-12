@@ -403,6 +403,13 @@ class World:
         )
         return Result(proc)
 
+    def fake_platform(self, platform):
+        """Make every child Python see `platform` as sys.platform."""
+        rig = self.root / "platform"
+        rig.mkdir(exist_ok=True)
+        (rig / "sitecustomize.py").write_text(f"import sys\n\nsys.platform = {platform!r}\n")
+        self.rig_env["PYTHONPATH"] = str(rig)
+
     def fake_sleep(self, limit, announce=None):
         self.ctl_write("sleep.limit", str(limit))
         if announce is not None:
