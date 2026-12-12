@@ -17,7 +17,7 @@ Personal collection of agent skills ([Agent Skills spec](https://agentskills.io)
 | --- | --- |
 | `commodore` | Entry point for team work: works out the mission from what you point it at, then runs it as chief of staff over teammates, each on the model its role calls for, in git worktrees. The build mission plans units, briefs, builds, reviews independently and evaluates on the real target, delivered as a PR, a gh stack or fixes to an existing PR. The review mission reviews someone else's PR and posts one GitHub review once you approve it. The PR-feedback mission triages the comments and failing checks on your own PR, fixes what you approve and posts the replies you approve. Type `/commodore`; it doesn't load on its own. |
 | `agent-teammates` | Launches, watches, re-tasks and closes teammates as background agent sessions on the harness the run starts in (Claude Code, Codex and Copilot CLI are supported), with a report-and-marker contract, a watchdog and proof checks. |
-| `run-preflight` | Before an unattended run, settles secrets (Keychain), allow rules, environments and decisions, then proves them with a probe. |
+| `run-preflight` | Before an unattended run, settles secrets (the secret store: [backends](skills/engineering/run-preflight/references/secret-backends.md)), allow rules, environments and decisions, then proves them with a probe. |
 | `target-evaluation` | Evaluates a change on its real target (device, browser against stage, deployed API, clean install) with light checks and full evaluations. |
 | `setup-commodore` | Picks installed skills for each Commodore role with you, drafts how they combine, and saves them as crew member files for just you or for the whole repo. |
 | `retro` | Reviews one Admiral panel's autopilot Commodore runs, finds stops and engineer edits that repeat, and proposes one change per finding, with a draft PR only for a skill edit. |
@@ -83,7 +83,7 @@ and approve every reply before you leave, and the fixes and replies land on the 
 - **`retro` uses `commodore`'s scripts when both are installed.** It publishes its report, inbox items and
   answers through `commodore/scripts/admiral-io.py` by sibling path. Installed alone, it falls back to `cp` for
   the report and writes its questions to `notes.md` instead of the inbox.
-- **macOS with zsh.** The scripts are zsh, and secrets live in the macOS Keychain (`security`).
+- **macOS with zsh.** The scripts are zsh, and secrets live in the secret store: the macOS Keychain, or on Linux Secret Service, keyctl or systemd-creds ([backends](skills/engineering/run-preflight/references/secret-backends.md)).
 - **Claude Code with background sessions, Codex, or Copilot CLI.** These are the supported harnesses. The
   harness is detected from where the run starts. On Claude Code, teammates run as `claude --bg`
   sessions and are watched with `claude agents`. Run `claude` once in the target repo and accept the trust

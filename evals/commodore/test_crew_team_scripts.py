@@ -2,6 +2,7 @@
 
 import sys
 import unittest
+from typing import ClassVar
 
 from crew_world import PreflightCase, WorldCase, env_values, parse_table
 
@@ -121,15 +122,39 @@ class TestTeamInitAdmiralVars(WorldCase):
 
 
 class TestTeamInitRequiredTools(WorldCase):
-    def test_team_env_requires_git_gh_python3_and_security_but_not_jq_or_curl(self):
+    TOOL: ClassVar[dict] = {
+        "keychain": "security",
+        "secret-service": "secret-tool",
+        "keyctl": "keyctl",
+        "systemd-creds": "systemd-creds",
+        "op": "op",
+        "pass": "pass",
+        "bw": "bw",
+    }
+
+    def init(self, backend):
         teams = self.w.root / "teams"
-        env = self.w.env(AGENT_TEAMS_DIR=str(teams), HARNESS="claude", CMUX_BUNDLED_CLI_PATH="/nonexistent")
-        done = self.w.sh([sys.executable, self.w.scripts / "team-init.py", "tools-run", self.w.repo], env=env)
+        env = self.w.env(
+            AGENT_TEAMS_DIR=str(teams),
+            HARNESS="claude",
+            CMUX_BUNDLED_CLI_PATH="/nonexistent",
+            AGENT_SECRET_BACKEND=backend,
+        )
+        done = self.w.sh([sys.executable, self.w.scripts / "team-init.py", f"tools-{backend}", self.w.repo], env=env)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-        (tools,) = env_values(teams / "tools-run" / "team.env", "REQUIRED_TOOLS")
-        required = set(tools.split())
-        self.assertFalse(required & {"jq", "curl"}, tools)
-        self.assertLessEqual({"git", "gh", "python3", "security"}, required)
+        return teams / f"tools-{backend}" / "team.env"
+
+    def test_team_env_requires_git_gh_python3_and_the_backends_tool_but_not_jq_or_curl(self):
+        for backend, tool in self.TOOL.items():
+            with self.subTest(backend=backend):
+                (tools,) = env_values(self.init(backend), "REQUIRED_TOOLS")
+                required = set(tools.split())
+                self.assertFalse(required & {"jq", "curl"}, tools)
+                self.assertLessEqual({"git", "gh", "python3", tool}, required)
+                self.assertEqual(required & set(self.TOOL.values()), {tool}, tools)
+
+    def test_team_init_leaves_recording_the_backend_to_preflight(self):
+        self.assertEqual(env_values(self.init("keyctl"), "SECRET_BACKEND"), [""])
 
 
 if __name__ == "__main__":

@@ -4,7 +4,8 @@ Static pre-flight checks for an unattended run. Reads settings from <dir>/team.e
 env file given. Prints OK / WARN / FAIL per check; exits 1 if any FAIL. The live checks (each gated action
 performed once, as the run's agents will perform it) are the probe's job (see SKILL.md).
 
-The file is read as KEY=value lines and never executed or expanded. A key it doesn't set comes from the environment.
+The file is read as KEY=value lines and never executed or expanded; preflight writes only the SECRET_BACKEND line.
+A key it doesn't set comes from the environment.
 Settings (all optional; set what the run needs):
   REQUIRED_TOOLS  space-separated commands that must be on PATH (default: git)
   REPO            the repository (default: WORKTREE); BASE_BRANCH its base; BRANCH_PREFIX the run's branch prefix
@@ -12,6 +13,8 @@ Settings (all optional; set what the run needs):
   CI_WORKFLOW     workflow file or name; checked to run on PRs based on BRANCH_PREFIX branches
   TARGET_URL      a URL that must answer
   SECRETS         secret store service names that must exist (never the values)
+  SECRET_BACKEND  the secret backend to use, read from the settings file only; preflight records the one it found
+                  there. AGENT_SECRET_BACKEND in the environment overrides it
   SCAN_DIR        a directory to scan for plaintext secrets (defaults to the settings dir)
 """
 
@@ -24,6 +27,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -31,6 +35,7 @@ SETTINGS_NAMES = ("team.env", "preflight.env")
 ASSIGNMENT = re.compile(r"\s*(?:export\s+)?([A-Za-z_]\w*)=(.*)")
 SECRET_LITERAL = re.compile(rb"(password|passwd|secret|token)\s*[=:]\s*[^\s<$]{6,}")
 NO_PR_TRIGGER = 2
+MISSING = 3
 failures: list[str] = []
 
 
@@ -133,17 +138,84 @@ def check_target(url: str) -> None:
         bad(f"target {url} not reachable (HTTP {code})")
 
 
-def check_secrets(services: list[str]) -> None:
-    if run(sys.executable, str(HERE / "secret-backend.py")).returncode:
-        bad("no secret backend on this machine, so the SECRETS items can't be checked")
+def backend_env(settings: dict[str, str]) -> dict[str, str]:
+    """The environment for the helpers, which rank AGENT_SECRET_BACKEND above the recorded backend."""
+    env = dict(os.environ)
+    if settings.get("SECRET_BACKEND"):
+        env["AGENT_TEAM_SECRET_BACKEND"] = settings["SECRET_BACKEND"]
+    return env
+
+
+def record_backend(path: str, name: str) -> None:
+    """Set the SECRET_BACKEND line in the settings file, changing no other line."""
+    lines = Path(path).read_text(errors="replace").splitlines()
+    out: list[str] = []
+    placed = False
+    for line in lines:
+        match = ASSIGNMENT.match(line)
+        if match and match[1] == "SECRET_BACKEND":
+            if not placed:
+                out.append(f"SECRET_BACKEND={name}")
+                placed = True
+        else:
+            out.append(line)
+    if not placed:
+        out.append(f"SECRET_BACKEND={name}")
+    text = "\n".join(out) + "\n"
+    if Path(path).read_text(errors="replace") == text:
         return
+    # mkstemp never follows a symlink planted at the temp name.
+    handle_fd, temp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".settings-", suffix=".new")
+    try:
+        with open(handle_fd, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        shutil.copymode(path, temp)
+        os.replace(temp, path)
+    finally:
+        if os.path.exists(temp):
+            os.unlink(temp)
+
+
+def check_backend(env: dict[str, str]) -> str:
+    """Return the secret backend's name, or an empty string after a FAIL."""
+    done = subprocess.run(
+        [sys.executable, str(HERE / "secret-backend.py")],
+        capture_output=True,
+        env=env,
+        errors="replace",
+        check=False,
+    )
+    if done.returncode:
+        bad(done.stderr.strip().split("\n")[-1] or f"secret backend check failed (exit {done.returncode})")
+        return ""
+    return done.stdout.strip()
+
+
+def check_secrets(services: list[str], backend: str, env: dict[str, str]) -> None:
     store = shlex.quote(str(HERE / "secret-store.py"))
     for service in services:
-        if run("security", "find-generic-password", "-s", service).returncode:
+        done = subprocess.run(
+            [sys.executable, str(HERE / "secret-backend.py"), "present", service],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            env=env,
+            errors="replace",
+            check=False,
+        )
+        if done.returncode == 0:
+            ok(f"{backend} item {service} present")
+        elif done.returncode == MISSING and backend in ("op", "bw"):
+            bad(f"{backend} item {service} missing; the engineer stores it with {backend}, in their own terminal")
+        elif done.returncode == MISSING:
             command = f"python3 {store} {shlex.quote(service)}"
-            bad(f"Keychain item {service} missing; the engineer runs, in their own terminal: {command}")
+            bad(f"{backend} item {service} missing; the engineer runs, in their own terminal: {command}")
+        elif done.returncode == 1:
+            guess = "the collection may be locked" if backend == "secret-service" else "no reason given"
+            reason = done.stderr.strip().split("\n")[-1] or guess
+            bad(f"{backend} secret backend failed checking item {service}: {reason}")
         else:
-            ok(f"Keychain item {service} present")
+            reason = done.stderr.strip().split("\n")[-1] or f"exit {done.returncode}"
+            bad(f"{backend} item {service} could not be checked: {reason}")
 
 
 def scan(folder: str, settings_arg: str) -> None:
@@ -165,13 +237,13 @@ def scan(folder: str, settings_arg: str) -> None:
                 warn(f"possible secret literal in {os.path.relpath(path, folder)}; check it")
 
 
-def load(target: str) -> tuple[dict[str, str], str] | None:
-    """Return the settings and the default scan folder, or None when `target` doesn't exist."""
+def load(target: str) -> tuple[dict[str, str], str, str] | None:
+    """Return the settings, the scan folder and the settings file ("" if none), or None when `target` doesn't exist."""
     if os.path.isdir(target):
         found = [p for p in (os.path.join(target, n) for n in SETTINGS_NAMES) if os.path.isfile(p)]
-        return read_settings(found[0]) if found else {}, target
+        return (read_settings(found[0]) if found else {}), target, (found[0] if found else "")
     if os.path.isfile(target):
-        return read_settings(target), os.path.dirname(target)
+        return read_settings(target), os.path.dirname(target), target
     return None
 
 
@@ -189,13 +261,15 @@ def check_tools(tools: list[str]) -> None:
 
 
 def main() -> int:
+    # libsecret reads SECRET_BACKEND as its own setting, so no child may inherit it.
+    os.environ.pop("SECRET_BACKEND", None)
     arg = sys.argv[1] if len(sys.argv) > 1 else ""
     target = os.path.realpath(arg) if arg else ""
     loaded = load(target)
     if loaded is None:
         print(__doc__, end="", file=sys.stderr)
         return 5
-    settings, default_scan = loaded
+    settings, default_scan, settings_file = loaded
 
     def setting(key: str) -> str:
         return settings.get(key, os.environ.get(key, ""))
@@ -209,8 +283,18 @@ def main() -> int:
         check_ci(folder, wanted, base, setting("MODE"), setting("BRANCH_PREFIX"))
     if setting("TARGET_URL"):
         check_target(setting("TARGET_URL"))
-    if setting("SECRETS").split():
-        check_secrets(setting("SECRETS").split())
+    env = backend_env(settings)
+    backend = check_backend(env)
+    if backend:
+        ok(f"secret backend {backend}" + ("" if settings_file else " (no settings file, so not recorded)"))
+        if settings_file:
+            try:
+                record_backend(settings_file, backend)
+            except OSError as error:
+                warn(f"SECRET_BACKEND could not be recorded in {settings_file}: {error.strerror}")
+        if backend == "keyctl":
+            warn("keyctl secrets are lost on reboot; store them again with secret-store.py after one")
+        check_secrets(setting("SECRETS").split(), backend, env)
     scan(setting("SCAN_DIR") or default_scan, target)
     return 1 if failures else 0
 
