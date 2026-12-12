@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 
 from claude_lib import (
     TOKEN,
@@ -33,6 +34,8 @@ def viewer(team, session_id):
     kind = team.get("VIEWER")
     try:
         if kind == "cmux":
+            if sys.platform != "darwin":
+                return ""
             workspace, surface = team.get("CMUX_WORKSPACE"), team.get("CMUX_SURFACE")
             if not (os.access(team.cmux, os.X_OK) and workspace):
                 return ""

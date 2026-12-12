@@ -101,13 +101,9 @@ MODEL_FIX_CHECKER=claude-sonnet-5.5
 EFFORT_FIX_CHECKER="""
 
 CLAUDE_SETTINGS = """\
-# Teammates are Claude Code background sessions (agent-teammates). VIEWER: none | cmux | tmux; optional panes that
+# Teammates are Claude Code background sessions (agent-teammates). VIEWER: {viewers}; optional panes that
 # attach to each teammate; closing one never stops it.
-VIEWER=none
-CMUX={cmux}
-# For VIEWER=cmux: the pane to split from, from `cmux identify`. Fix by hand if wrong.
-CMUX_WORKSPACE={workspace}
-CMUX_SURFACE={surface}
+VIEWER=none{cmux_settings}
 MODEL=sonnet
 {advisor_note}
 ADVISOR=opus
@@ -126,6 +122,12 @@ MODEL_TRIAGER=opus
 MODEL_TARGET_STEWARD=sonnet
 MODEL_SCRIBE=sonnet
 MODEL_FIX_CHECKER=sonnet"""
+
+CMUX_SETTINGS = """
+CMUX={cmux}
+# For VIEWER=cmux: the pane to split from, from `cmux identify`. Fix by hand if wrong.
+CMUX_WORKSPACE={workspace}
+CMUX_SURFACE={surface}"""
 
 TEAM_ENV = """\
 # Read by every script in {skill}/scripts. Edit freely.
@@ -255,16 +257,19 @@ def settings_for(harness):
         return CODEX_SETTINGS.format(fallback=FALLBACK)
     if harness == "copilot":
         return COPILOT_SETTINGS.format(fallback=FALLBACK, copilot_effort=COPILOT_EFFORT)
-    # `cmux identify` beats CMUX_WORKSPACE_ID/CMUX_SURFACE_ID, which go stale in restored or background sessions.
-    cmux_bin = os.environ.get("CMUX_BUNDLED_CLI_PATH") or CMUX_DEFAULT
-    workspace, surface = cmux_pane(cmux_bin)
+    viewers, cmux_settings = "none | tmux", ""
+    if sys.platform == "darwin":
+        # `cmux identify` beats CMUX_WORKSPACE_ID/CMUX_SURFACE_ID, which go stale in restored or background sessions.
+        cmux_bin = os.environ.get("CMUX_BUNDLED_CLI_PATH") or CMUX_DEFAULT
+        workspace, surface = cmux_pane(cmux_bin)
+        viewers = "none | cmux | tmux"
+        cmux_settings = CMUX_SETTINGS.format(cmux=cmux_bin, workspace=workspace, surface=surface)
     config_dir = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude")
     return CLAUDE_SETTINGS.format(
         fallback=FALLBACK,
         advisor_note=ADVISOR_NOTE,
-        cmux=cmux_bin,
-        workspace=workspace,
-        surface=surface,
+        viewers=viewers,
+        cmux_settings=cmux_settings,
         config_dir=config_dir,
     )
 

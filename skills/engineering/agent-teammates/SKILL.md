@@ -110,7 +110,7 @@ The harness reference names the dashboard and the command that opens one teammat
 
 To read what a teammate is doing, run `python3 <teammates>/teammate-tail.py <team-dir> <name> [n]`. It prints its last tool calls and latest message as plain text from the session transcript, plus how long ago the transcript was last written. Use it before the harness's raw log, which costs thousands of tokens to read.
 
-With `VIEWER` set, launching also opens a pane attached to the session. That pane is a window onto the session and nothing more. Closing it never stops the teammate, and the run doesn't depend on it.
+With `VIEWER` set, launching also opens a pane attached to the session where the harness reference says one can open. That pane is a window onto the session and nothing more. Closing it never stops the teammate, and the run doesn't depend on it.
 
 ## Watch
 

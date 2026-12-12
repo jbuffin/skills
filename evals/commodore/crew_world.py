@@ -76,6 +76,24 @@ def link(src, dst):
     return shutil.copy2(src, dst)
 
 
+def fake_platform(root, platform):
+    """The environment that makes every child Python see `platform` as sys.platform."""
+    rig = Path(root) / f"platform-{platform}"
+    rig.mkdir(exist_ok=True)
+    (rig / "sitecustomize.py").write_text(f"import sys\n\nsys.platform = {platform!r}\n")
+    return {"PYTHONPATH": str(rig)}
+
+
+def fake_tool(path, answer=""):
+    """An executable at `path` that logs each call's arguments and prints `answer`; returns (path, calls)."""
+    path = Path(path)
+    log = path.with_name(path.name + ".log")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{log}'\nprintf '%s\\n' '{answer}'\n")
+    path.chmod(0o755)
+    return path, lambda: log.read_text().splitlines() if log.exists() else []
+
+
 def env_values(team_env, *names):
     """The values team.env holds for `names`, parsed the way the scripts parse it; "" for a name it lacks."""
     values = read_env_file(team_env)
