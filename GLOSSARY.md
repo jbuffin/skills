@@ -36,7 +36,7 @@
 
 **Secret store**: where the engineer keeps a run's secrets, outside the repo and the session. _Avoid_: Keychain (as the generic word), vault.
 
-**Secret backend**: the mechanism the run-preflight helpers use to reach the secret store on this platform: keychain, secret-service, keyctl, systemd-creds, op, pass or bw. _Avoid_: backend alone, store.
+**Secret backend**: the mechanism the run-preflight helpers use to reach the secret store on this platform: keychain, secret-service, keyctl, systemd-creds, op, pass or bw. A run's settings file records it as `SECRET_BACKEND`, and processes get it as `AGENT_TEAM_SECRET_BACKEND`, since libsecret reads the bare name itself. _Avoid_: backend alone, store.
 
 **Host driver**: a driver chosen by where the run lives, such as an Admiral ship, not by its harness. Inside a host, the host decides how teammates are launched, messaged, watched and stopped, and the run's harness is the one the host's teammates run. Inside Admiral, read-only Codex and Copilot teammates are still run by their harness driver. _Avoid_: platform driver, environment driver.
 

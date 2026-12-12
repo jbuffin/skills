@@ -13,7 +13,8 @@ Settings (all optional; set what the run needs):
   CI_WORKFLOW     workflow file or name; checked to run on PRs based on BRANCH_PREFIX branches
   TARGET_URL      a URL that must answer
   SECRETS         secret store service names that must exist (never the values)
-  SECRET_BACKEND  the secret backend to use; preflight records the one it found here, in the settings file
+  SECRET_BACKEND  the secret backend to use, read from the settings file only; preflight records the one it found
+                  there. AGENT_SECRET_BACKEND in the environment overrides it
   SCAN_DIR        a directory to scan for plaintext secrets (defaults to the settings dir)
 """
 
@@ -138,10 +139,10 @@ def check_target(url: str) -> None:
 
 
 def backend_env(settings: dict[str, str]) -> dict[str, str]:
-    """The environment for the helpers: a recorded backend, unless the environment already names one."""
+    """The environment for the helpers, which rank AGENT_SECRET_BACKEND above the recorded backend."""
     env = dict(os.environ)
     if settings.get("SECRET_BACKEND"):
-        env["SECRET_BACKEND"] = settings["SECRET_BACKEND"]
+        env["AGENT_TEAM_SECRET_BACKEND"] = settings["SECRET_BACKEND"]
     return env
 
 
@@ -260,6 +261,8 @@ def check_tools(tools: list[str]) -> None:
 
 
 def main() -> int:
+    # libsecret reads SECRET_BACKEND as its own setting, so no child may inherit it.
+    os.environ.pop("SECRET_BACKEND", None)
     arg = sys.argv[1] if len(sys.argv) > 1 else ""
     target = os.path.realpath(arg) if arg else ""
     loaded = load(target)

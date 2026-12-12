@@ -94,6 +94,18 @@ class TestBackendCheck(BackendCase):
         self.line(done, "OK", "keyctl", SERVICE)
         self.assertEqual([c for c in self.tool_calls("secret-tool") if SERVICE in c["argv"]], [])
 
+    def test_no_child_gets_a_bare_secret_backend(self):
+        self.world("keyctl")
+        # This git finds no identity when it sees the variable.
+        write_executable(self.bin / "git", '#!/bin/sh\n[ -z "${SECRET_BACKEND+set}" ] && echo dummy@example.com\n')
+        self.env["SECRET_BACKEND"] = "keyctl"
+        self.settings("SECRET_BACKEND=keyctl", f"REPO={self.dir}", f"SECRETS={SERVICE}")
+        self.seed("keyctl", SERVICE)
+        done = self.preflight()
+        self.assert_exit(done, 0)
+        self.line(done, "OK", "git identity")
+        self.assertEqual({c["secret_backend"] for c in self.tool_calls("keyctl")}, {None})
+
     def test_the_override_beats_the_recorded_backend(self):
         self.pick_world("keychain")
         self.settings("SECRET_BACKEND=keyctl", f"SECRETS={SERVICE}")

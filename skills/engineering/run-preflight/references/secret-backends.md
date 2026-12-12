@@ -7,7 +7,7 @@ The helpers (`secret-store.py`, `secret-run.py`, `secret-backend.py`, and `prefl
 | `keychain` | `security` | macOS has it | macOS with `security` on PATH | the item's service (`-s`) | `security -i add-generic-password -U -s <service> …`, `find-generic-password -s <service> -w`, `find-generic-password -s <service>` | The first read from a new process can show an "allow access" dialog. A service with more than one item fails the store. |
 | `secret-service` | `secret-tool` | `libsecret-tools` | `secret-tool` on PATH and a Secret Service answers on D-Bus | the attribute `service` | `secret-tool store service <service>`, `secret-tool lookup service <service>` (present uses the same lookup, discarding the value) | Needs an unlocked collection: a locked one can wait on a prompt that nobody can answer, so every call times out after `AGENT_SECRET_TIMEOUT`. |
 | `keyctl` | `keyctl` | `keyutils` | `keyctl` on PATH and the user keyring `@u` answers | a `user` key named `<service>` in `@u` | `keyctl padd user <service> @u`, `keyctl pipe <id>`, `keyctl search @u user <service>` | Lost on reboot: store again with `secret-store.py`. Kernel keyrings only; no persistence. |
-| `systemd-creds` | `systemd-creds` | `systemd` 256 or later | `systemd-creds --version` reports 256 or later | the file `${XDG_CONFIG_HOME:-~/.config}/agent-team/creds/<service>`, with `/` replaced by `_` | `systemd-creds --user encrypt`, `systemd-creds --user decrypt`, file exists | Needs a running user manager. |
+| `systemd-creds` | `systemd-creds` | `systemd` 256 or later | `systemd-creds --version` reports 256 or later and a test `systemd-creds --user encrypt` succeeds | the file `${XDG_CONFIG_HOME:-~/.config}/agent-team/creds/<service>`, with `/` replaced by `_` | `systemd-creds --user encrypt`, `systemd-creds --user decrypt`, file exists | Needs a running user manager. |
 | `pass` | `pass` | `pass` | `AGENT_SECRET_BACKEND=pass` only | the entry `<service>` | `pass insert --multiline --force <service>`, `pass show <service>` (first line) | Never detected. |
 | `op` | `op` | 1Password CLI (`brew install 1password-cli`, or the vendor's package) | `AGENT_SECRET_BACKEND=op` only | the item `<service>`, field `password` | `op item get <service> --fields password --reveal` | Never detected. Read-only: store the item with `op` yourself. |
 | `bw` | `bw` | Bitwarden CLI (`brew install bitwarden-cli`, or the vendor's package) | `AGENT_SECRET_BACKEND=bw` only | the item `<service>` | `bw get password <service>` | Never detected. Read-only: store the item with `bw` yourself. The vault must be unlocked in the environment. |
@@ -23,12 +23,12 @@ There is no plaintext or file fallback. A machine with no backend fails prefligh
 The first of these that is set wins:
 
 1. `AGENT_SECRET_BACKEND` in the environment.
-2. `SECRET_BACKEND` in the environment.
+2. `AGENT_TEAM_SECRET_BACKEND` in the environment.
 3. Detection.
 
 An unknown name fails and names it.
 
-In a commodore or agent-teammates run, preflight records the backend as `SECRET_BACKEND=<name>` in the run's `team.env`, and the launcher passes it into every teammate's environment, so each helper uses the backend preflight checked. Outside a run, a helper detects. Export `AGENT_SECRET_BACKEND` to force one.
+In a commodore or agent-teammates run, preflight records the backend as `SECRET_BACKEND=<name>` in the run's `team.env`, and the launcher passes it into every teammate's environment as `AGENT_TEAM_SECRET_BACKEND`, so each helper uses the backend preflight checked. Never export the bare `SECRET_BACKEND`: libsecret reads it as its own setting, and `secret-tool` hangs on a name it doesn't know. Outside a run, a helper detects. Export `AGENT_SECRET_BACKEND` to force one.
 
 ## `AGENT_SECRET_TIMEOUT`
 
