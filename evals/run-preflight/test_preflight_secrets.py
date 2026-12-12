@@ -142,7 +142,8 @@ class TestPresentChecks(BackendCase):
         self.assertNotIn("secret-store.py", self.line(done, "FAIL", "bw", SERVICE))
 
     def test_a_secret_backend_failure_relays_the_helpers_reason(self):
-        for backend, tools, mode in (("secret-service", (), {}), ("keyctl", ("keyctl",), {"FAKE_KEYCTL_MODE": "error"})):
+        cases = (("secret-service", (), {}), ("keyctl", ("keyctl",), {"FAKE_KEYCTL_MODE": "error"}))
+        for backend, tools, mode in cases:
             with self.subTest(backend=backend):
                 self.world(*tools)
                 self.env.update(mode, AGENT_SECRET_BACKEND=backend)
