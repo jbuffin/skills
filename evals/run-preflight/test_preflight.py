@@ -88,11 +88,13 @@ class TestSecrets(PreflightCase):
         self.assertNotIn("keychain", line.lower())
         self.assertEqual(self.calls(), [])
 
-    def test_no_secrets_need_no_backend(self):
+    def test_no_secrets_still_need_a_backend(self):
         self.env["AGENT_SECRET_BACKEND"] = "no-such-backend"
         self.settings('SECRETS=""')
         done = self.preflight()
-        self.assert_passes(done)
+        self.assert_exit(done, 1)
+        self.assertEqual(len(self.lines(done, "FAIL")), 1, done.stdout)
+        self.line(done, "FAIL", "no-such-backend")
         self.line(done, "OK", "git found")
 
 
@@ -179,7 +181,10 @@ class TestSettingsFile(PreflightCase):
     def test_directory_with_no_settings_file_uses_the_defaults(self):
         done = self.preflight()
         self.assert_passes(done)
-        self.assertEqual(done.stdout.splitlines(), ["OK    git found"])
+        self.assertEqual(len(self.lines(done, "OK")), 2, done.stdout)
+        self.line(done, "OK", "git found")
+        self.line(done, "OK", "secret backend", "keychain")
+        self.assertEqual(list(self.dir.iterdir()), [])
 
 
 class TestScan(PreflightCase):
