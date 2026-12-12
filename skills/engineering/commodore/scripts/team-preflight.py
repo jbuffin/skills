@@ -160,7 +160,9 @@ def show(prefix, text):
 
 def check_viewer(team, out):
     viewer = team.get("VIEWER")
-    if viewer == "cmux":
+    if viewer == "cmux" and sys.platform != "darwin":
+        out.warn("VIEWER=cmux but cmux is macOS-only; set VIEWER=tmux or none. Teammates run without panes")
+    elif viewer == "cmux":
         cmux, workspace = team.get("CMUX"), team.get("CMUX_WORKSPACE")
         if workspace and os.access(cmux, os.X_OK) and quiet_ok([cmux, "list-panes", "--workspace", workspace]):
             out.ok(f"cmux viewer: workspace {workspace} found")

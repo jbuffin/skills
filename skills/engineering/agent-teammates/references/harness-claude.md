@@ -13,7 +13,7 @@ A teammate is a full Claude Code session started in the background with `claude 
 | `MODEL` | sonnet | the model for a launch with none of `--model`, `--role` and `--member` |
 | `ADVISOR` | opus | the built-in advisor model; `none` turns it off. A teammate whose model is in the same family (`opus`, `sonnet`, `haiku` or `fable`, matched case-insensitively as a substring) launches without `--advisor`: it has none by design. Otherwise the advisor has to rank at or above the teammate's model, and a Fable model accepts only `fable`, so no setting gives a Fable teammate an advisor: with `ADVISOR=fable` it has none by design, and with any other `ADVISOR` except `none` it gets `ADVISOR OFF`. A refused pairing starts without the advisor and no error. An unrecognized family on either side keeps the flag |
 | `PERMISSION_MODE` | auto | the teammates' permission mode |
-| `VIEWER` | none | `cmux` or `tmux` opens a pane per teammate running `claude attach <id>`; cmux also needs `CMUX_WORKSPACE` and `CMUX_SURFACE` from `cmux identify`. Ignored inside an Admiral ship |
+| `VIEWER` | none | `cmux` or `tmux` opens a pane per teammate running `claude attach <id>`. cmux is macOS-only and needs `CMUX_WORKSPACE` and `CMUX_SURFACE` from `cmux identify`. tmux opens panes only when the lead runs inside tmux (`$TMUX` set). Otherwise teammates run without panes. Ignored inside an Admiral ship |
 
 An in-process agent launched without a model runs on whatever model the coordinator uses.
 
