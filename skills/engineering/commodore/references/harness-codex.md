@@ -2,6 +2,14 @@
 
 Read this when the run's `HARNESS` is `codex`. agent-teammates has its own `references/harness-codex.md` (inside an Admiral ship, writers are live crew boats and its "Inside an Admiral ship" section applies) for launching, re-tasking, the rule lines and watching.
 
+## Linux prerequisites
+
+`python3 <teammates>/drivers/codex/preflight.py <run>` checks these, and `team-preflight.py` runs it for you. Each fix changes the machine or the login, so give it to the engineer to run.
+
+- **bubblewrap and user namespaces.** Codex sandboxes with the first `bwrap` on PATH, else the one bundled with its package, and either needs unprivileged user namespaces. A bare release binary with no `bwrap` on PATH has no sandbox. Checked by the `codex sandbox:` line; with no `bwrap` on PATH and user namespaces off, its fix is `apt install bubblewrap` or `dnf install bubblewrap`.
+- **AppArmor profile.** Where AppArmor restricts unprivileged user namespaces (Ubuntu 24.04), system and bundled `bwrap` are both blocked. Add the `bwrap-userns-restrict` profile from Codex's [sandboxing docs](https://developers.openai.com/codex/sandboxing), with a system `bwrap` installed for it to cover. Keep the restriction on: turning its sysctl off lifts it for every program. Checked by the same `codex sandbox:` line, whose fix names AppArmor.
+- **Headless login.** `codex login --device-auth` (works over SSH) or `printenv OPENAI_API_KEY | codex login --with-api-key`. Checked by the `codex logged in` / `codex: not logged in` line.
+
 ## Default model per role
 
 Launch every teammate with `--role <role>`. A fresh `team.env` from `team-init.py` holds these defaults, and the profile overrides them:

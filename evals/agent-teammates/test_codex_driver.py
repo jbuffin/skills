@@ -550,6 +550,7 @@ class TestPreflight(CodexCase):
         done = self.preflight()
         self.assertEqual(done.code, 1, done.text)
         self.assertIn("FAIL  codex not on PATH", done.out.splitlines())
+        self.assertNotIn("Traceback", done.err)
 
     def test_no_rule_for_a_command_writers_need_fails_naming_the_line_to_add(self):
         done = self.preflight()

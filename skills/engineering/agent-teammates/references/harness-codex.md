@@ -113,14 +113,19 @@ There are no `gh` rules and none for `git push`. Pushes go through `push-branch.
 
 **Never turn the coordinator's own calls into user-level rules.** `gh`, `push-branch.py`, `retask.py`, `launch-teammate.py`, `close-teammate.py` and file writes must not become `prefix_rule` lines: every writer teammate inherits user-level rules, and would run those commands outside its sandbox. The coordinator gets them approved for its own session by the engineer, through Codex's own approval. That's unverified from inside a real Codex session. No `<teammates>` script is safe as a user-level prefix rule: each takes a `<team-dir>` argument and reads `<team-dir>/team.env`, and `watch-teammates.py` also writes into it, so a writer could run its own code through such a rule.
 
-`python3 <teammates>/drivers/codex/preflight.py <team-dir>` (run for you by commodore's `team-preflight.py`) reads the `*.rules` files as text. It checks only the two git rules and `core.hooksPath`, and prints:
+`python3 <teammates>/drivers/codex/preflight.py <team-dir>` (run for you by commodore's `team-preflight.py`) reads the `*.rules` files as text. It checks the two git rules, `core.hooksPath`, Codex's sandbox and the Codex login, and prints:
 
 - A `FAIL` for a missing rule that names the command and ends with the exact `prefix_rule(…)` line to add. Add that line.
 - A `FAIL` for a `decision="prompt"` rule that covers a needed command (it stops an unattended run): narrow or remove that rule, then add the two lines above. Don't change a broad `prompt` rule to `allow`: every command it covers would then run outside the sandbox. Make a rule `allow` only when it's no broader than the needed one.
 - A `FAIL` for a `decision="forbidden"` rule that covers a needed command: narrow or remove that rule, then add the two lines above.
 - A `WARN` when a broader `allow` rule covers `git add` or `git commit`. The needed rule counts as present. Mention it to the engineer.
 - A `FAIL` when the resolved `core.hooksPath` is relative, or inside a writer-writable root: `WORKTREES_DIR`, a path in the run's `worktrees.tsv` (not `git worktree list`), or `<run>/reports` (`~/…` counts as absolute). It doesn't cover the repo's own main checkout, and it doesn't check `/tmp` or `$TMPDIR`. It gives a `WARN` when it can't check. Set `core.hooksPath` to an absolute path outside every writer-writable root, or unset it, before launching a writer. A path inside any other writer's working directory is unsafe too, including one the preflight can't see (a writer in another repo, `/tmp`, `$TMPDIR`).
-- An `OK` line about writers when all is well.
+- An `OK` line about writers when the rules are in place.
+- An `OK` line for the sandbox when two real `codex sandbox` runs behave: a read-only run is refused its write, and a workspace-write run exits 0.
+- One `FAIL` for the sandbox when either run doesn't. It names the failed run and ends with one fix: install bubblewrap (no `bwrap` on PATH and user namespaces off), add the AppArmor profile for bwrap (AppArmor restricts user namespaces), or else the first line of Codex's error and the [sandboxing docs](https://developers.openai.com/codex/sandboxing). Apply that fix and rerun the preflight. Leave the AppArmor restriction on.
+- An `OK` line when `codex login status` succeeds, else a `FAIL` with both headless logins. Have the engineer run one of them; the preflight never logs in.
+
+The sandbox and login checks are skipped when `codex` isn't on PATH.
 
 The preflight reads only keyword-form `prefix_rule(pattern=…, decision=…)` lines. A rule written another way (positional arguments, or built by other code in the file) isn't seen, and the preflight fails the command it covers even though codex would allow it. Write the lines in the form above.
 
