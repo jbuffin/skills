@@ -7,6 +7,7 @@ overrides detection. `present` exits 0 when the service has an item, 3 when it h
 
 from __future__ import annotations
 
+import contextlib
 import getpass
 import os
 import re
@@ -25,6 +26,8 @@ DEFAULT_TIMEOUT = 60
 PRESENT_ARGS = 2
 PROBE = "agent-team/detect-probe"
 SYSTEMD_USER_CREDS = 256
+# The CLI's own words for an absent item. 1Password's isn't documented anywhere to match, so every `op` failure is exit 1.
+NOT_FOUND = {"pass": b"is not in the password store", "bw": b"Not found."}
 NO_BACKEND = (
     "no secret backend: install libsecret-tools (secret-tool) or keyutils (keyctl), "
     "or systemd 256 or later (systemd-creds), or name one with AGENT_SECRET_BACKEND"
@@ -52,7 +55,9 @@ def run(backend: str, argv: list[str], data: bytes | None = None) -> subprocess.
     try:
         # Only secret-tool can wait on a prompt to unlock the collection.
         wait = timeout() if argv[0] == "secret-tool" else None
-        return subprocess.run(argv, input=data, capture_output=True, timeout=wait, check=False)
+        # keyctl's "no such key" is matched by its English text.
+        env = {**os.environ, "LC_ALL": "C"} if argv[0] == "keyctl" else None
+        return subprocess.run(argv, input=data, capture_output=True, timeout=wait, env=env, check=False)
     except subprocess.TimeoutExpired:
         raise SecretError(
             1, f"{backend} secret backend timed out; unlock the collection or switch with AGENT_SECRET_BACKEND=keyctl"
@@ -87,10 +92,14 @@ def reachable_keyctl() -> bool:
 def has_user_credentials() -> bool:
     try:
         done = run("systemd-creds", ["systemd-creds", "--version"])
+        match = re.match(rb"systemd (\d+)", done.stdout)
+        if done.returncode or not match or int(match[1]) < SYSTEMD_USER_CREDS:
+            return False
+        # Encrypting nothing to stdout reaches io.systemd.Credentials, which a host without systemd as init lacks.
+        probe = ["systemd-creds", "--user", "encrypt", "--name=detect-probe", "-", "-"]
+        return run("systemd-creds", probe, b"").returncode == 0
     except SecretError:
         return False
-    match = re.match(rb"systemd (\d+)", done.stdout)
-    return done.returncode == 0 and bool(match) and int(match[1]) >= SYSTEMD_USER_CREDS
 
 
 def detect() -> str:
@@ -129,15 +138,29 @@ def keyctl_id(service: str) -> str:
     raise failed("keyctl", done)
 
 
-def read_or_missing(backend: str, service: str, argv: list[str]) -> bytes:
-    """Run a CLI whose every failure means the item isn't there."""
+def validate_service(service: str) -> None:
+    if SPLITS_A_LINE.search(service):
+        raise SecretError(5, "a service name can't hold whitespace, quotes or backslashes")
+    # A CLI would read a leading dash as an option.
+    if service.startswith("-"):
+        raise SecretError(5, "a service name can't start with a dash")
+
+
+def read_cli(backend: str, service: str, argv: list[str]) -> bytes:
+    """Run a CLI and return its output; the CLI's own not-found exit 1 is a missing item and anything else a failure."""
     try:
         done = run(backend, argv)
     except SecretError:
-        raise missing(backend, service) from None
-    if done.returncode:
+        # `security` has no not-found text to tell apart, so any failure to read counts as missing.
+        if backend == "keychain":
+            raise missing(backend, service) from None
+        raise
+    if not done.returncode:
+        return done.stdout
+    text = NOT_FOUND.get(backend)
+    if backend == "keychain" or (done.returncode == 1 and text and text in done.stderr + done.stdout):
         raise missing(backend, service)
-    return done.stdout
+    raise failed(backend, done)
 
 
 def read_secret_service(service: str) -> bytes:
@@ -168,6 +191,7 @@ def read_systemd_creds(service: str) -> bytes:
 
 def item_read(backend: str, service: str) -> bytes:
     """Return the item's value, raising a SecretError with exit 3 when the service has none."""
+    validate_service(service)
     if backend == "secret-service":
         return read_secret_service(service).rstrip(b"\n")
     if backend == "keyctl":
@@ -180,12 +204,13 @@ def item_read(backend: str, service: str) -> bytes:
         "op": ["op", "item", "get", service, "--fields", "password", "--reveal"],
         "bw": ["bw", "get", "password", service],
     }[backend]
-    out = read_or_missing(backend, service, argv)
+    out = read_cli(backend, service, argv)
     return out.split(b"\n")[0] if backend == "pass" else out.rstrip(b"\n")
 
 
 def present(backend: str, service: str) -> None:
-    """Return when the service has an item; never reads its value out of the CLI."""
+    """Return when the service has an item; only keychain, keyctl and systemd-creds check without reading its value."""
+    validate_service(service)
     if backend == "keychain":
         if run(backend, ["security", "find-generic-password", "-s", service]).returncode:
             raise missing(backend, service)
@@ -242,26 +267,30 @@ def keychain_store(service: str, value: bytes) -> None:
 
 def systemd_creds_store(service: str, value: bytes) -> None:
     path = creds_path(service)
-    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    path.parent.chmod(0o700)
     # Encrypting beside the old credential and renaming keeps the old one until the new one is whole.
     staged = path.with_name(f".{path.name}.{os.getpid()}.new")
-    staged.unlink(missing_ok=True)
     mask = os.umask(0o077)
     try:
+        path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        path.parent.chmod(0o700)
+        staged.unlink(missing_ok=True)
         argv = ["systemd-creds", "--user", "encrypt", f"--name={path.name}", "-", str(staged)]
         done = run("systemd-creds", argv, value)
         if done.returncode:
             raise failed("systemd-creds", done)
         staged.chmod(0o600)
         staged.replace(path)
+    except OSError as error:
+        raise SecretError(1, f"could not store {service} under {path.parent}: {error.strerror}") from None
     finally:
         os.umask(mask)
-        staged.unlink(missing_ok=True)
+        with contextlib.suppress(OSError):
+            staged.unlink(missing_ok=True)
 
 
 def store(backend: str, service: str, value: bytes) -> None:
     """Write the value, then read it back through the same backend and fail when it differs."""
+    validate_service(service)
     if backend in ("op", "bw"):
         raise SecretError(1, f"the {backend} secret backend can't store here; store it with {backend} yourself")
     if backend == "keychain":
@@ -280,7 +309,9 @@ def store(backend: str, service: str, value: bytes) -> None:
             raise failed(backend, done)
     try:
         written = item_read(backend, service)
-    except SecretError:
+    except SecretError as error:
+        if error.code != 3:
+            raise
         written = None
     if written != value:
         raise SecretError(1, f"{service} does not read back as typed, so don't use it")

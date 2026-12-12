@@ -21,6 +21,7 @@ PRINTABLE = re.compile(rb"[ -~]+")
 def load_backend():
     spec = importlib.util.spec_from_file_location("secret_backend", BACKEND)
     module = importlib.util.module_from_spec(spec)
+    # Keeps __pycache__ out of the installed skill directory.
     sys.dont_write_bytecode = True
     spec.loader.exec_module(module)
     return module
@@ -34,8 +35,7 @@ def read_value() -> bytes:
 
 
 def store_from_input(backend, service: str) -> None:
-    if backend.SPLITS_A_LINE.search(service):
-        raise backend.SecretError(5, "a service name can't hold whitespace, quotes or backslashes")
+    backend.validate_service(service)
     name = backend.choose()
     value = read_value()
     if not value or b"\n" in value:

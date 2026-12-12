@@ -16,7 +16,7 @@ class TestPresent(SecretCase):
             with self.subTest(backend=backend):
                 self.pick(backend)
                 missing = self.present(SERVICE)
-                self.assert_exit(missing, 3)
+                self.assert_exit(missing, 1 if backend == "op" else 3)
                 self.seed(backend, SERVICE)
                 found = self.present(SERVICE)
                 self.assert_exit(found, 0)
@@ -52,6 +52,24 @@ class TestPresent(SecretCase):
         done = self.present(SERVICE)
         self.assert_exit(done, 1)
         self.assertEqual(self.tool_calls("keyctl"), [])
+
+    def test_cli_that_fails_or_is_not_installed_is_exit_1_not_missing(self):
+        for backend in ("pass", "op", "bw"):
+            with self.subTest(backend=backend):
+                self.pick(backend)
+                self.env[f"FAKE_{backend.upper()}_MODE"] = "error"
+                self.assert_exit(self.present(SERVICE), 1)
+                self.use()
+                self.env["AGENT_SECRET_BACKEND"] = backend
+                self.assert_exit(self.present(SERVICE), 1)
+
+    def test_service_starting_with_a_dash_or_empty_is_a_usage_error_before_any_cli_runs(self):
+        for backend in TOOL:
+            with self.subTest(backend=backend):
+                self.pick(backend)
+                self.assert_exit(self.present("-c"), 5)
+                self.assert_exit(self.present(""), 5)
+                self.assertEqual(self.calls(), [])
 
     def test_no_backend_exits_4(self):
         self.use()

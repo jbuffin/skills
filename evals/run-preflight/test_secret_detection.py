@@ -56,6 +56,14 @@ class TestDetection(SecretCase):
         self.env["FAKE_SYSTEMD_CREDS_VERSION"] = "255"
         self.assert_none(self.backend("systemd-creds"))
 
+    def test_systemd_creds_without_a_user_manager_is_skipped(self):
+        self.env["FAKE_SYSTEMD_CREDS_MODE"] = "no-manager"
+        self.assert_none(self.backend("systemd-creds"))
+
+    def test_systemd_creds_probe_stores_nothing(self):
+        self.assert_chosen(self.backend("systemd-creds"), "systemd-creds")
+        self.assertFalse(self.creds_dir().exists())
+
     def test_no_backend_names_the_packages_to_install(self):
         done = self.backend()
         self.assert_none(done)

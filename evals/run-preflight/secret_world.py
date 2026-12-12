@@ -89,7 +89,7 @@ sys.exit(status)
 """
 
 # One fake for every Linux secret CLI; stores are JSON files in FAKE_STORE_DIR, the credential file for systemd-creds.
-# FAKE_<TOOL>_MODE: unreachable, error, hang (bounded sleep), mangle (alters the stored value), pipe-error (keyctl).
+# FAKE_<TOOL>_MODE: unreachable, error, hang, mangle (alters the stored value), pipe-error (keyctl), no-manager (creds).
 FAKE_CLI = """\
 import base64
 import json
@@ -155,6 +155,9 @@ def secret_tool():
     fail(2, "secret-tool: unexpected command")
 
 
+KEY_MISSING = "keyctl_search: Required key not available"
+
+
 def keyctl():
     if mode == "error":
         fail(1, "keyctl: add_key: Function not implemented")
@@ -166,7 +169,8 @@ def keyctl():
     if cmd in ("search", "request2"):
         desc = args[3] if cmd == "search" else args[2]
         if desc not in state:
-            fail(1, "keyctl_search: Required key not available")
+            german = os.environ.get("LANG", "").startswith("de") and os.environ.get("LC_ALL") != "C"
+            fail(1, "keyctl_search: Erforderlicher Schluessel nicht verfuegbar" if german else KEY_MISSING)
         print(state[desc]["id"])
         sys.exit(0)
     if cmd == "padd":
@@ -202,11 +206,17 @@ def systemd_creds():
         sys.exit(0)
     if "--user" not in flags:
         fail(2, "systemd-creds: only --user credentials are stored")
+    if mode == "no-manager":
+        fail(1, "Failed to connect to io.systemd.Credentials: No such file or directory")
     if mode == "error":
         fail(1, "Failed to access the credential store")
     names = [f[7:] for f in flags if f.startswith("--name=")]
     if len(names) != 1:
         fail(2, "systemd-creds: needs --name=")
+    if rest == ["encrypt", "-", "-"]:
+        stdin_value()
+        print("fake-encrypted")
+        sys.exit(0)
     if rest[:2] == ["encrypt", "-"] and len(rest) == 3:
         value = stdin_value()
         try:
@@ -230,6 +240,8 @@ def systemd_creds():
 
 
 def passwords():
+    if mode == "error":
+        fail(2, "gpg: decryption failed: No secret key")
     state = load()
     if args[:1] == ["insert"] and {"--multiline", "--force"} <= set(args) and len(args) == 4:
         text = stdin_value() if mode != "mangle" else sys.stdin.buffer.read().decode().rstrip("\\n") + "-mangled"
@@ -245,6 +257,8 @@ def passwords():
 
 
 def one_password():
+    if mode == "error":
+        fail(1, "[ERROR] you are not signed in")
     state = load()
     if args[:2] == ["item", "get"] and args[3:] == ["--fields", "password", "--reveal"]:
         if args[2] not in state:
@@ -255,6 +269,8 @@ def one_password():
 
 
 def bitwarden():
+    if mode == "error":
+        fail(1, "You are not logged in.")
     state = load()
     if len(args) == 3 and args[:2] == ["get", "password"]:
         if args[2] not in state:
@@ -275,6 +291,8 @@ def bitwarden():
 """
 
 CALLER_KEYS = [
+    "LANG",
+    "LC_ALL",
     "AGENT_SECRET_BACKEND",
     "AGENT_SECRET_TIMEOUT",
     "SECRET_BACKEND",

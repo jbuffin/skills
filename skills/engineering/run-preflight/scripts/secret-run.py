@@ -16,6 +16,7 @@ MIN_ARGS = 3
 def load_backend():
     spec = importlib.util.spec_from_file_location("secret_backend", BACKEND)
     module = importlib.util.module_from_spec(spec)
+    # Keeps __pycache__ out of the installed skill directory.
     sys.dont_write_bytecode = True
     spec.loader.exec_module(module)
     return module

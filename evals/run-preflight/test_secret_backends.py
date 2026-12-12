@@ -64,7 +64,7 @@ class TestStoreThenRun(BackendCase):
                 self.assert_exit(done, 1)
                 self.assertTrue(done.stderr.strip())
 
-    def test_secret_service_item_is_labelled_with_the_service(self):
+    def test_secret_service_item_is_labeled_with_the_service(self):
         self.pick("secret-service")
         self.assert_exit(self.store(SERVICE), 0)
         stores = (self.stores / "secret-tool.json").read_text()
@@ -97,6 +97,24 @@ class TestStoreThenRun(BackendCase):
         del self.env["XDG_CONFIG_HOME"]
         self.assert_exit(self.store(SERVICE), 0)
         self.assertTrue((self.root / "home" / ".config" / "agent-team" / "creds" / CRED).is_file())
+
+    def test_read_back_that_fails_reports_the_backend_failure_not_a_mismatch(self):
+        self.pick("keyctl")
+        self.env["FAKE_KEYCTL_MODE"] = "pipe-error"
+        done = self.store(SERVICE)
+        self.assert_exit(done, 1)
+        self.assertIn("keyctl secret backend failed", done.stderr)
+        self.assertNotIn("read back", done.stderr)
+
+    def test_unwritable_creds_directory_is_exit_1_with_one_line(self):
+        self.pick("systemd-creds")
+        blocker = self.root / "blocker"
+        blocker.write_text("")
+        self.env["XDG_CONFIG_HOME"] = str(blocker)
+        done = self.store(SERVICE)
+        self.assert_exit(done, 1)
+        self.assertEqual(len(done.stderr.strip().splitlines()), 1)
+        self.assertNotIn("Traceback", done.stderr)
 
     def test_pass_reads_only_the_first_line(self):
         self.pick("pass")
@@ -136,7 +154,9 @@ class TestReadOnlyBackends(BackendCase):
                 self.pick(backend)
                 done = self.store(SERVICE)
                 self.assert_exit(done, 1)
-                self.assertIn(backend, done.stderr)
+                self.assertIn("yourself", done.stderr)
+                self.assertEqual(len(done.stderr.strip().splitlines()), 1)
+                self.assertNotIn("Traceback", done.stderr)
                 self.assertIsNone(self.stored_value(backend, SERVICE))
                 reads = [c["argv"][0] for c in self.tool_calls(backend)]
                 self.assertTrue(all(r in ("item", "get") for r in reads), reads)
@@ -145,7 +165,7 @@ class TestReadOnlyBackends(BackendCase):
 
 class TestRun(BackendCase):
     def test_missing_item_exits_3_without_running_the_command_and_names_the_backend(self):
-        for backend in WRITABLE + READ_ONLY:
+        for backend in WRITABLE + ["bw"]:
             with self.subTest(backend=backend):
                 self.pick(backend)
                 done = self.run_child(code="print('child ran')")
@@ -179,6 +199,42 @@ class TestRun(BackendCase):
         self.assert_exit(done, 1)
         self.assertEqual(done.stdout, "")
 
+    def test_keyctl_missing_key_is_exit_3_in_any_locale(self):
+        self.pick("keyctl")
+        self.env["LANG"] = "de_DE.UTF-8"
+        self.assert_exit(self.run_child(code="print('child ran')"), 3)
+
+    def test_failures_that_are_not_a_missing_item_are_exit_1(self):
+        for backend in ("pass", "op", "bw"):
+            with self.subTest(backend=backend):
+                self.pick(backend)
+                self.seed(backend, SERVICE)
+                self.env[f"FAKE_{backend.upper()}_MODE"] = "error"
+                done = self.run_child(code="print('child ran')")
+                self.assert_exit(done, 1)
+                self.assertEqual(done.stdout, "")
+
+    def test_cli_that_is_not_installed_is_exit_1_not_missing(self):
+        for backend in ("pass", "op", "bw"):
+            with self.subTest(backend=backend):
+                self.use()
+                self.env["AGENT_SECRET_BACKEND"] = backend
+                done = self.run_child(code="print('child ran')")
+                self.assert_exit(done, 1)
+                self.assertEqual(done.stdout, "")
+
+    def test_op_has_no_missing_item_exit_because_its_not_found_text_is_not_matched(self):
+        self.pick("op")
+        self.assert_exit(self.run_child(code="print('child ran')"), 1)
+
+    def test_service_starting_with_a_dash_is_refused_before_any_cli_runs(self):
+        for backend in WRITABLE + READ_ONLY:
+            with self.subTest(backend=backend):
+                self.pick(backend)
+                self.assert_exit(self.run_child(service="-c"), 5)
+                self.assert_exit(self.store("-c"), 5)
+                self.assertEqual(self.calls(), [])
+
     def test_exit_code_of_the_command_is_kept_on_every_backend(self):
         for backend in WRITABLE:
             with self.subTest(backend=backend):
@@ -198,6 +254,7 @@ class TestSecretServiceTimeout(BackendCase):
 
     def assert_timed_out(self, done):
         self.assert_exit(done, 1)
+        self.assertIn("unlock the collection", done.stderr)
         self.assertIn("AGENT_SECRET_BACKEND", done.stderr)
         self.assertIn("keyctl", done.stderr)
         self.assertEqual(self.tool_calls("keyctl"), [])
