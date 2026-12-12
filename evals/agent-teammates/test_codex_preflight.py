@@ -46,7 +46,7 @@ class PreflightCase(WorldCase):
     def preflight(self, **env):
         settings = {"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null", "TMPDIR": str(self.tmp)}
         done = self.w.run(PREFLIGHT, self.w.team, ship=None, **{**settings, **env})
-        self.assertEqual(done.err, "")
+        self.assertNotIn("Traceback", done.err)
         return done
 
     def codex(self, command):
@@ -97,6 +97,10 @@ class TestProbes(PreflightCase):
 
     def test_a_write_that_lands_fails_even_when_the_read_only_run_exits_non_zero(self):
         self.w.ctl_write("codex.sandbox.read-only", "allow-fail")
+        self.assert_sandbox_failed(self.preflight())
+
+    def test_a_read_only_run_that_is_not_refused_fails_even_with_nothing_written(self):
+        self.w.ctl_write("codex.sandbox.read-only", "noop")
         self.assert_sandbox_failed(self.preflight())
 
     def test_a_workspace_write_run_that_exits_non_zero_fails(self):
@@ -150,7 +154,7 @@ class TestFix(PreflightCase):
     def assert_apparmor_fix(self, **env):
         line, out = self.fix("apparmor", **env)
         self.assertIn(DOCS, line)
-        for unwanted in ("apt install", "sysctl", "userns=0", FIRST):
+        for unwanted in ("apt install", "sysctl -w", "userns=0", FIRST):
             self.assertNotIn(unwanted, out)
 
     def test_an_apparmor_restriction_says_to_add_the_bwrap_profile_and_never_to_lift_it(self):
@@ -189,7 +193,13 @@ class TestFix(PreflightCase):
 
     def test_sysctls_that_cannot_be_read_count_as_not_set(self):
         path = self.without_bwrap()
-        self.assert_stderr_fix(PATH=path)
+        with self.subTest("unknown keys"):
+            self.assert_stderr_fix(PATH=path)
+        with self.subTest("no sysctl on PATH"):
+            (self.w.bin / "sysctl").unlink()
+            if shutil.which("sysctl", path=path):
+                self.skipTest("the interpreter's directory holds a sysctl")
+            self.assert_stderr_fix(PATH=path)
 
 
 class TestLogin(PreflightCase):

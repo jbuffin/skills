@@ -173,13 +173,15 @@ if args[:1] == ["login"]:
         sys.exit(64)
     rc = int(read("codex.login.rc", "0"))
     print("Not logged in" if rc else "Logged in using ChatGPT", file=sys.stderr)
-# a read-only run is refused unless ctl/codex.sandbox.read-only is allow or allow-fail (run it, exit 1)
+# read-only is refused unless ctl/codex.sandbox.read-only: allow (run it), allow-fail (and exit 1), noop (exit 0)
 # ctl/codex.sandbox.workspace-write.rc is that run's exit code, ctl/codex.sandbox.stderr what a failing run prints
 if args[:1] == ["sandbox"]:
     command = args[args.index("--") + 1 :]
     if 'sandbox_mode="read-only"' in args:
         mode = read("codex.sandbox.read-only")
-        if mode:
+        if mode == "noop":
+            rc = 0
+        elif mode:
             rc = subprocess.call(command)
             rc = 1 if mode == "allow-fail" else rc
         else:
