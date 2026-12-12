@@ -1,5 +1,6 @@
 """A fake `security` on PATH and a clean environment for the run-preflight script tests."""
 
+import base64
 import json
 import os
 import shlex
@@ -26,7 +27,9 @@ import sys
 
 def log(args, from_stdin):
     with open(os.environ["FAKE_LOG"], "a") as fh:
-        fh.write(json.dumps({"argv": args, "from_stdin": from_stdin}) + "\\n")
+        entry = {"tool": "security", "argv": args, "from_stdin": from_stdin}
+        entry["secret_backend"] = os.environ.get("SECRET_BACKEND")
+        fh.write(json.dumps(entry) + "\\n")
 
 
 def option(args, flag):
@@ -87,8 +90,217 @@ for command in commands:
 sys.exit(status)
 """
 
+# One fake for every Linux secret CLI; stores are JSON files in FAKE_STORE_DIR, the credential file for systemd-creds.
+# FAKE_<TOOL>_MODE: unreachable, error, hang, mangle (alters the stored value), pipe-error (keyctl), no-manager (creds).
+FAKE_CLI = """\
+import base64
+import json
+import os
+import sys
+import time
+
+tool, args = sys.argv[1], sys.argv[2:]
+mode = os.environ.get("FAKE_" + tool.upper().replace("-", "_") + "_MODE", "")
+state_file = os.path.join(os.environ["FAKE_STORE_DIR"], tool + ".json")
+with open(os.environ["FAKE_LOG"], "a") as fh:
+    entry = {"tool": tool, "argv": args, "from_stdin": False}
+    entry["secret_backend"] = os.environ.get("SECRET_BACKEND")
+    fh.write(json.dumps(entry) + "\\n")
+
+
+def load():
+    try:
+        with open(state_file) as fh:
+            return json.load(fh)
+    except FileNotFoundError:
+        return {}
+
+
+def save(state):
+    with open(state_file, "w") as fh:
+        json.dump(state, fh)
+
+
+def fail(code, message=""):
+    if message:
+        print(message, file=sys.stderr)
+    sys.exit(code)
+
+
+def stdin_value():
+    value = sys.stdin.buffer.read().decode()
+    return value + "-mangled" if mode == "mangle" else value
+
+
+def secret_tool():
+    if mode == "unreachable":
+        fail(1, "secret-tool: Cannot autolaunch D-Bus without X11 $DISPLAY")
+    if mode == "hang":
+        time.sleep(20)
+        sys.exit(0)
+    state = load()
+    if len(args) == 3 and args[:2] == ["lookup", "service"]:
+        if args[2] not in state:
+            sys.exit(1)
+        sys.stdout.write(state[args[2]]["value"])
+        sys.exit(0)
+    if args[:1] == ["store"]:
+        if args[1].startswith("--label="):
+            label, rest = args[1][8:], args[2:]
+        elif args[1] == "--label":
+            label, rest = args[2], args[3:]
+        else:
+            fail(2, "secret-tool: store needs a label")
+        if len(rest) != 2 or rest[0] != "service":
+            fail(2, "secret-tool: unexpected attributes")
+        state[rest[1]] = {"label": label, "value": stdin_value()}
+        save(state)
+        sys.exit(0)
+    fail(2, "secret-tool: unexpected command")
+
+
+KEY_MISSING = "keyctl_search: Required key not available"
+
+
+def keyctl():
+    if mode == "error":
+        fail(1, "keyctl: add_key: Function not implemented")
+    state = load()
+    cmd = args[0]
+    if cmd in ("show", "describe", "list", "rlist", "id"):
+        sys.exit(0)
+    by_id = {key["id"]: desc for desc, key in state.items()}
+    if cmd in ("search", "request2"):
+        desc = args[3] if cmd == "search" else args[2]
+        if desc not in state:
+            german = os.environ.get("LANG", "").startswith("de") and os.environ.get("LC_ALL") != "C"
+            fail(1, "keyctl_search: Erforderlicher Schluessel nicht verfuegbar" if german else KEY_MISSING)
+        print(state[desc]["id"])
+        sys.exit(0)
+    if cmd == "padd":
+        if args[1] != "user" or args[3] != "@u":
+            fail(2, "keyctl: padd belongs in the user keyring")
+        key = state.setdefault(args[2], {"id": 100 + len(state), "perm": 0x3F010000})
+        key["value"] = stdin_value()
+        save(state)
+        print(key["id"])
+        sys.exit(0)
+    if cmd == "setperm":
+        if int(args[1]) not in by_id:
+            fail(1, "keyctl_setperm: Required key not available")
+        state[by_id[int(args[1])]]["perm"] = int(args[2], 0)
+        save(state)
+        sys.exit(0)
+    if cmd == "pipe":
+        if mode == "pipe-error":
+            fail(1, "keyctl_read_alloc: Permission denied")
+        if int(args[1]) not in by_id:
+            fail(1, "keyctl_read_alloc: Required key not available")
+        sys.stdout.write(state[by_id[int(args[1])]]["value"])
+        sys.exit(0)
+    fail(2, "keyctl: unexpected command " + cmd)
+
+
+def systemd_creds():
+    flags = [a for a in args if a.startswith("--")]
+    rest = [a for a in args if not a.startswith("--")]
+    if "--version" in flags:
+        version = os.environ.get("FAKE_SYSTEMD_CREDS_VERSION", "256")
+        print(f"systemd {version} ({version}.1-1)")
+        sys.exit(0)
+    if "--user" not in flags:
+        fail(2, "systemd-creds: only --user credentials are stored")
+    if mode == "no-manager":
+        fail(1, "Failed to connect to io.systemd.Credentials: No such file or directory")
+    if mode == "error":
+        fail(1, "Failed to access the credential store")
+    names = [f[7:] for f in flags if f.startswith("--name=")]
+    if len(names) != 1:
+        fail(2, "systemd-creds: needs --name=")
+    if rest == ["encrypt", "-", "-"]:
+        stdin_value()
+        print("fake-encrypted")
+        sys.exit(0)
+    if rest[:2] == ["encrypt", "-"] and len(rest) == 3:
+        value = stdin_value()
+        try:
+            fd = os.open(rest[2], os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
+        except OSError as error:
+            fail(1, f"Failed to write credential: {error.strerror}")
+        with os.fdopen(fd, "w") as fh:
+            json.dump({"name": names[0], "blob": base64.b64encode(value.encode()).decode()}, fh)
+        sys.exit(0)
+    if len(rest) == 3 and rest[0] == "decrypt" and rest[2] == "-":
+        try:
+            with open(rest[1]) as fh:
+                cred = json.load(fh)
+        except OSError as error:
+            fail(1, f"Failed to read credential: {error.strerror}")
+        if cred["name"] != names[0]:
+            fail(1, "Credential name does not match")
+        sys.stdout.write(base64.b64decode(cred["blob"]).decode())
+        sys.exit(0)
+    fail(2, "systemd-creds: unexpected command")
+
+
+def passwords():
+    if mode == "error":
+        fail(2, "gpg: decryption failed: No secret key")
+    state = load()
+    if args[:1] == ["insert"] and {"--multiline", "--force"} <= set(args) and len(args) == 4:
+        text = stdin_value() if mode != "mangle" else sys.stdin.buffer.read().decode().rstrip("\\n") + "-mangled"
+        state[args[-1]] = text
+        save(state)
+        sys.exit(0)
+    if len(args) == 2 and args[0] == "show":
+        if args[1] not in state:
+            fail(1, f"Error: {args[1]} is not in the password store.")
+        sys.stdout.write(state[args[1]])
+        sys.exit(0)
+    fail(2, "pass: unexpected command")
+
+
+def one_password():
+    if mode == "error":
+        fail(1, "[ERROR] you are not signed in")
+    state = load()
+    if args[:2] == ["item", "get"] and args[3:] == ["--fields", "password", "--reveal"]:
+        if args[2] not in state:
+            fail(1, "[ERROR] " + args[2] + " is not an item")
+        print(state[args[2]])
+        sys.exit(0)
+    fail(2, "op: unexpected command")
+
+
+def bitwarden():
+    if mode == "error":
+        fail(1, "You are not logged in.")
+    state = load()
+    if len(args) == 3 and args[:2] == ["get", "password"]:
+        if args[2] not in state:
+            fail(1, "Not found.")
+        print(state[args[2]])
+        sys.exit(0)
+    fail(2, "bw: unexpected command")
+
+
+{
+    "secret-tool": secret_tool,
+    "keyctl": keyctl,
+    "systemd-creds": systemd_creds,
+    "pass": passwords,
+    "op": one_password,
+    "bw": bitwarden,
+}[tool]()
+"""
+
 CALLER_KEYS = [
+    "LANG",
+    "LC_ALL",
     "AGENT_SECRET_BACKEND",
+    "AGENT_SECRET_TIMEOUT",
+    "AGENT_TEAM_SECRET_BACKEND",
+    "SECRET_BACKEND",
     "BASE_BRANCH",
     "BRANCH_PREFIX",
     "CI_WORKFLOW",
@@ -101,7 +313,19 @@ CALLER_KEYS = [
     "WORKTREE",
     "FAKE_SECURITY_FAIL",
     "FAKE_SECURITY_MANGLE",
+    "FAKE_SYSTEMD_CREDS_VERSION",
+    *(f"FAKE_{tool}_MODE" for tool in ("SECRET_TOOL", "KEYCTL", "SYSTEMD_CREDS", "PASS", "OP", "BW")),
 ]
+
+TOOL = {
+    "keychain": "security",
+    "secret-service": "secret-tool",
+    "keyctl": "keyctl",
+    "systemd-creds": "systemd-creds",
+    "pass": "pass",
+    "op": "op",
+    "bw": "bw",
+}
 
 
 def write_executable(path, text):
@@ -119,6 +343,14 @@ class SecretCase(unittest.TestCase):
         fake.write_text(FAKE_SECURITY)
         command = f"{shlex.quote(sys.executable)} {shlex.quote(str(fake))}"
         write_executable(cls.fake_bin / "security", f'#!/bin/sh\nexec {command} "$@"\n')
+        linux = cls.fake_bin / "linux"
+        linux.mkdir()
+        (linux / "fake_cli.py").write_text(FAKE_CLI)
+        cls.shims = {"security": cls.fake_bin / "security"}
+        for tool in ("secret-tool", "keyctl", "systemd-creds", "pass", "op", "bw"):
+            cli = f"{shlex.quote(sys.executable)} {shlex.quote(str(linux / 'fake_cli.py'))} {tool}"
+            write_executable(linux / tool, f'#!/bin/sh\nexec {cli} "$@"\n')
+            cls.shims[tool] = linux / tool
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -132,6 +364,9 @@ class SecretCase(unittest.TestCase):
         self.store_file.write_text("[]")
         self.log_file = self.root / "security.log"
         self.log_file.write_text("")
+        self.stores = self.root / "stores"
+        self.stores.mkdir()
+        (self.root / "tmp").mkdir()
         self.env = {
             k: v
             for k, v in os.environ.items()
@@ -147,6 +382,8 @@ class SecretCase(unittest.TestCase):
             AGENT_SECRET_BACKEND="keychain",
             FAKE_STORE=str(self.store_file),
             FAKE_LOG=str(self.log_file),
+            FAKE_STORE_DIR=str(self.stores),
+            TMPDIR=str(self.root / "tmp"),
         )
 
     def run_script(self, name, *args, stdin=""):
@@ -183,3 +420,62 @@ class SecretCase(unittest.TestCase):
                 argv = " ".join(call["argv"])
                 self.assertNotIn(HIDDEN, argv)
                 self.assertNotIn(VALUE.encode().hex(), argv)
+
+    def use(self, *tools):
+        """Make PATH the fake bin alone, holding only these CLIs, with no backend named."""
+        self.env["PATH"] = str(self.bin)
+        self.env.pop("AGENT_SECRET_BACKEND", None)
+        for tool in tools:
+            (self.bin / tool).symlink_to(self.shims[tool])
+
+    def pick(self, backend):
+        self.use(TOOL[backend])
+        self.env["AGENT_SECRET_BACKEND"] = backend
+
+    def tool_calls(self, tool):
+        return [c for c in self.calls() if c.get("tool") == tool]
+
+    def creds_dir(self):
+        return Path(self.env["XDG_CONFIG_HOME"]) / "agent-team" / "creds"
+
+    def seed(self, backend, service, value=VALUE):
+        if backend == "keychain":
+            self.put(service, value)
+        elif backend == "systemd-creds":
+            name = service.replace("/", "_")
+            blob = {"name": name, "blob": base64.b64encode(value.encode()).decode()}
+            self.creds_dir().mkdir(parents=True, exist_ok=True)
+            (self.creds_dir() / name).write_text(json.dumps(blob))
+        else:
+            state_file = self.stores / (TOOL[backend] + ".json")
+            state = json.loads(state_file.read_text()) if state_file.exists() else {}
+            if backend == "secret-service":
+                state[service] = {"label": service, "value": value}
+            elif backend == "keyctl":
+                state[service] = {"id": 100 + len(state), "value": value, "perm": 0x3F010000}
+            else:
+                state[service] = value
+            state_file.write_text(json.dumps(state))
+
+    def stored_value(self, backend, service):
+        """Return what the fake holds for the service, or None."""
+        if backend == "keychain":
+            return next((i["value"] for i in self.stored() if i["service"] == service), None)
+        if backend == "systemd-creds":
+            path = self.creds_dir() / service.replace("/", "_")
+            if not path.exists():
+                return None
+            return base64.b64decode(json.loads(path.read_text())["blob"]).decode()
+        state_file = self.stores / (TOOL[backend] + ".json")
+        item = (json.loads(state_file.read_text()) if state_file.exists() else {}).get(service)
+        return item["value"] if isinstance(item, dict) else item
+
+    def key_record(self, service):
+        return json.loads((self.stores / "keyctl.json").read_text())[service]
+
+    def assert_no_plaintext_file(self):
+        """No file but a fake's own store holds the value, including temp files."""
+        skip = {self.store_file, *self.stores.glob("*.json")}
+        for path in self.root.rglob("*"):
+            if path.is_file() and not path.is_symlink() and path not in skip:
+                self.assertNotIn(HIDDEN.encode(), path.read_bytes(), str(path.relative_to(self.root)))
