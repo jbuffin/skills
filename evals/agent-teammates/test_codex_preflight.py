@@ -154,18 +154,21 @@ class TestFix(PreflightCase):
     def assert_apparmor_fix(self, **env):
         line, out = self.fix("apparmor", **env)
         self.assertIn(DOCS, line)
-        for unwanted in ("apt install", "sysctl -w", "userns=0", FIRST):
+        for unwanted in ("sysctl -w", "=0", FIRST):
             self.assertNotIn(unwanted, out)
+        return line
 
     def test_an_apparmor_restriction_says_to_add_the_bwrap_profile_and_never_to_lift_it(self):
         self.w.install("bwrap", FAKE_BWRAP)
         self.sysctls({CLONE: "1", MAX_NS: "15000", APPARMOR: "1"})
-        self.assert_apparmor_fix()
+        self.assertNotIn("install", self.assert_apparmor_fix())
 
     def test_an_apparmor_restriction_is_named_without_bwrap_when_user_namespaces_are_on(self):
         path = self.without_bwrap()
         self.sysctls({CLONE: "1", MAX_NS: "15000", APPARMOR: "1"})
-        self.assert_apparmor_fix(PATH=path)
+        line = self.assert_apparmor_fix(PATH=path)
+        self.assertIn("apt install bubblewrap", line)
+        self.assertIn("dnf install bubblewrap", line)
 
     def test_a_read_only_failure_also_gets_a_fix(self):
         self.w.ctl_write("codex.sandbox.workspace-write.rc", "0")
@@ -190,6 +193,19 @@ class TestFix(PreflightCase):
             with self.subTest(case):
                 self.sysctls(values)
                 self.assert_stderr_fix()
+
+    def test_a_silent_read_only_run_does_not_hide_the_workspace_write_message(self):
+        self.w.ctl_write("codex.sandbox.read-only", "allow")
+        self.w.install("bwrap", FAKE_BWRAP)
+        line, _ = self.fix(FIRST)
+        self.assertIn(DOCS, line)
+
+    def test_the_copied_message_line_is_printable_and_short(self):
+        self.w.ctl_write("codex.sandbox.stderr", "\x1b[31mcoloured-failure " + "x" * 2000 + "\n")
+        self.w.install("bwrap", FAKE_BWRAP)
+        line, out = self.fix("coloured-failure")
+        self.assertNotIn("\x1b", out)
+        self.assertLess(len(line), 700)
 
     def test_sysctls_that_cannot_be_read_count_as_not_set(self):
         path = self.without_bwrap()

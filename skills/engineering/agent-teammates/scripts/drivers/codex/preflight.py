@@ -24,6 +24,8 @@ FORBIDDEN = 2
 PROMPT = 1
 DOCS = "https://developers.openai.com/codex/sandboxing"
 PANIC_HEADER = re.compile(r"thread '.*panicked at ")
+MAX_STDERR = 300
+INSTALL_BWRAP = "`apt install bubblewrap` or `dnf install bubblewrap`"
 
 
 def strip_comments(text):
@@ -240,13 +242,18 @@ def sysctl(key):
 
 def sandbox_fix(stderr):
     userns_off = "0" in (sysctl("kernel.unprivileged_userns_clone"), sysctl("user.max_user_namespaces"))
-    if userns_off and shutil.which("bwrap") is None:
-        return "install bubblewrap: `apt install bubblewrap` or `dnf install bubblewrap`"
+    no_bwrap = shutil.which("bwrap") is None
+    if userns_off and no_bwrap:
+        return f"install bubblewrap: {INSTALL_BWRAP}"
     # never suggest lifting the restriction: that would lift it for every program on the machine
     if sysctl("kernel.apparmor_restrict_unprivileged_userns") == "1":
-        return f"AppArmor restricts user namespaces; add the AppArmor profile for the bwrap Codex uses, from {DOCS}"
-    lines = (line.strip() for line in stderr.splitlines())
-    first = next((line for line in lines if line and not PANIC_HEADER.match(line)), "")
+        step = f"install bubblewrap ({INSTALL_BWRAP}), then " if no_bwrap else ""
+        return (
+            f"AppArmor restricts user namespaces; {step}add the AppArmor profile for the bwrap Codex uses, from {DOCS}"
+        )
+    # the line reaches a terminal and an agent, so no control sequences
+    lines = ("".join(c for c in line if c.isprintable()).strip() for line in stderr.splitlines())
+    first = next((line for line in lines if line and not PANIC_HEADER.match(line)), "")[:MAX_STDERR]
     return f"{first} (see {DOCS})" if first else f"see {DOCS}"
 
 
@@ -265,7 +272,9 @@ def check_sandbox(env):
     if not broken:
         print("OK    codex sandbox: read-only refuses a write and workspace-write runs")
         return 0
-    fix = sandbox_fix(ro_err if read_only_open else rw_err)
+    # workspace-write first: a read-only run that let the write through usually says nothing
+    failed = [err for bad, err in ((rw_code != 0, rw_err), (read_only_open, ro_err)) if bad]
+    fix = sandbox_fix("\n".join(failed))
     print(f"FAIL  codex sandbox: {'; '.join(broken)}. Fix: {fix}")
     return 1
 
