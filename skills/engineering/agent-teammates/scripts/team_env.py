@@ -121,6 +121,16 @@ def quiet(argv, **kw):
         return 127
 
 
+def child_env(over):
+    """The caller's environment plus `over`, for a harness call; None when the caller's needs no change."""
+    # libsecret reads SECRET_BACKEND as its own setting, and secret-tool hangs on a name it doesn't know
+    if not over and "SECRET_BACKEND" not in os.environ:
+        return None
+    env = dict(os.environ, **over)
+    env.pop("SECRET_BACKEND", None)
+    return env
+
+
 class Driver:
     """The driver the shared scripts call for a teammate on harness `th`, and that harness's own driver."""
 

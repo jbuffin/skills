@@ -87,7 +87,7 @@ class Launch:
         model = ["--model", self.chosen] if self.chosen else []
         # a --bg session takes the daemon's environment, so the secret backend goes in as settings
         backend = team.secret_backend()
-        settings = ["--settings", json.dumps({"env": {"SECRET_BACKEND": backend}})] if backend else []
+        settings = ["--settings", json.dumps({"env": {"AGENT_TEAM_SECRET_BACKEND": backend}})] if backend else []
         prompt = f"You are teammate {self.name}. Read {self.prompt} and do exactly what it says."
         mode = ["--permission-mode", team.get("PERMISSION_MODE")]
         return ["--bg", "-n", self.name, *deny, *settings, *adv, *model, *mode, prompt]

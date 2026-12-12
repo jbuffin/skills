@@ -1,4 +1,4 @@
-"""A teammate's shell sees the SECRET_BACKEND that team.env records, on launch and after a re-task."""
+"""A teammate gets team.env's SECRET_BACKEND as AGENT_TEAM_SECRET_BACKEND, and never a bare SECRET_BACKEND."""
 
 import json
 import sys
@@ -13,15 +13,16 @@ LAUNCH = SCRIPTS / "launch-teammate.py"
 RETASK = SCRIPTS / "retask.py"
 
 BAD_CALL = 5
-KEY = "SECRET_BACKEND"
-CODEX_SET = "shell_environment_policy.set.SECRET_BACKEND="
+KEY = "AGENT_TEAM_SECRET_BACKEND"
+BARE = "SECRET_BACKEND"
+CODEX_SET = f"shell_environment_policy.set.{KEY}="
 # flags that take one value: Admiral puts the prompt right after the last --arg
 SINGLE_VALUE = {"--permission-mode", "--model", "--advisor", "-c", "-a", "-m"}
 SERVICE_TOOLS = ("claude", "codex", "copilot", "admiral")
 
 
 def codex_value(argv):
-    """The SECRET_BACKEND a `-c shell_environment_policy.set.…` pair sets, TOML quotes removed; None without one."""
+    """The backend a `-c shell_environment_policy.set.…` pair sets, TOML quotes removed; None without one."""
     flat = [argv[i + 1].replace('"', "") for i, a in enumerate(argv[:-1]) if a == "-c"]
     values = [f.split(CODEX_SET, 1)[1] for f in flat if f.startswith(CODEX_SET)]
     assert len(values) <= 1, argv
@@ -29,14 +30,21 @@ def codex_value(argv):
 
 
 def settings_value(argv):
-    """The SECRET_BACKEND in a `--settings` JSON's env; None without one."""
+    """The backend in a `--settings` JSON's env; None without one."""
     found = [json.loads(argv[i + 1]) for i, a in enumerate(argv[:-1]) if a == "--settings"]
     assert len(found) <= 1, argv
     return found[0].get("env", {}).get(KEY) if found else None
 
 
 def mentions(argv):
-    return any(KEY in a for a in argv)
+    """Either name, anywhere in argv."""
+    return any(BARE in a for a in argv)
+
+
+def sets_bare_name(argv):
+    """Does a `--settings` env or a codex `-c` set SECRET_BACKEND itself?"""
+    envs = [json.loads(argv[i + 1]).get("env", {}) for i, a in enumerate(argv[:-1]) if a == "--settings"]
+    return any(BARE in env for env in envs) or any(f".set.{BARE}=" in a for a in argv)
 
 
 class BackendCase(WorldCase):
@@ -51,6 +59,12 @@ class BackendCase(WorldCase):
     def set_backend(self, value, harness=None):
         line = [] if value is None else [f"SECRET_BACKEND={value}"]
         self.w.write_team_env(harness=harness or self.harness, extra=line)
+
+    def bare_seen(self, tool):
+        """The SECRET_BACKEND in the environment of each call of `tool`."""
+        calls = self.w.calls(tool)
+        self.assertTrue(calls)
+        return {c["bare_backend"] for c in calls}
 
     def launch(self, *opts, ship=None, **env):
         return self.w.run(LAUNCH, "--role", "test-writer", *opts, self.w.team, "alpha", self.w.work, ship=ship, **env)
@@ -78,6 +92,16 @@ class TestClaude(BackendCase):
         done = self.launch()
         self.assertEqual(done.code, 0, done.text)
         self.assertEqual(settings_value(self.bg_argv()), "keyctl")
+        self.assertFalse(sets_bare_name(self.bg_argv()), self.bg_argv())
+
+    def test_the_callers_own_bare_name_reaches_no_claude_call(self):
+        for value in ("keyctl", None):
+            with self.subTest(team_env=value):
+                self.w.ctl_write("claude.log", "")
+                self.set_backend(value)
+                done = self.launch(SECRET_BACKEND="pass")
+                self.assertEqual(done.code, 0, done.text)
+                self.assertEqual(self.bare_seen("claude"), {None})
 
     def test_a_value_only_in_the_coordinators_environment_is_not_forwarded(self):
         self.set_backend(None)
@@ -117,6 +141,37 @@ class TestCodex(BackendCase):
         self.assertEqual(first[:1], ["exec"])
         self.assertEqual(second[:2], ["exec", "resume"])
         self.assertEqual([codex_value(first), codex_value(second)], ["keyctl", "keyctl"])
+        self.assertFalse(sets_bare_name(first) or sets_bare_name(second), self.turns())
+
+    def test_the_callers_own_bare_name_reaches_no_turn(self):
+        for value in ("keyctl", None):
+            with self.subTest(team_env=value):
+                for name in ("codex.log", "codex.finished"):
+                    self.w.ctl_write(name, "")
+                self.set_backend(value)
+                self.w.prompt(f"beta-{value}")
+                done = self.w.run(
+                    LAUNCH, "--role", "test-writer", self.w.team, f"beta-{value}", self.w.work,
+                    ship=None, SECRET_BACKEND="pass",
+                )
+                self.assertEqual(done.code, 0, done.text)
+                self.assertTrue(self.w.wait_finished("codex"))
+                self.assertEqual(self.bare_seen("codex"), {None})
+
+    def test_a_re_task_from_a_caller_with_the_bare_name_does_not_pass_it_on(self):
+        done = self.launch()
+        self.assertEqual(done.code, 0, done.text)
+        self.assertTrue(self.w.wait_finished("codex"))
+        self.w.ctl_write("codex.log", "")
+        msg = self.w.message("second job\n")
+        for _ in range(40):
+            done = self.w.run(RETASK, self.w.team, "alpha", msg, ship=None, SECRET_BACKEND="pass")
+            if "still running" not in done.text:
+                break
+            time.sleep(0.25)
+        self.assertEqual(done.code, 0, done.text)
+        self.assertTrue(self.w.wait_finished("codex", 2))
+        self.assertEqual(self.bare_seen("codex"), {None})
 
     def test_a_resumed_turn_reads_team_env_again(self):
         self.launch()
@@ -162,12 +217,23 @@ class TestCopilot(BackendCase):
         self.assertTrue(self.w.wait_finished("copilot"))
         self.retask_when_idle("copilot", 2)
         self.assertEqual(self.seen(), ["keyctl", "keyctl"])
+        self.assertEqual(self.bare_seen("copilot"), {None})
 
-    def test_team_env_wins_over_the_coordinators_environment(self):
-        done = self.launch(SECRET_BACKEND="pass")
-        self.assertEqual(done.code, 0, done.text)
-        self.assertTrue(self.w.wait_finished("copilot"))
-        self.assertEqual(self.seen(), ["keyctl"])
+    def test_the_callers_own_bare_name_reaches_no_turn(self):
+        for value in ("keyctl", None):
+            with self.subTest(team_env=value):
+                for name in ("copilot.log", "copilot.finished"):
+                    self.w.ctl_write(name, "")
+                self.set_backend(value)
+                self.w.prompt(f"beta-{value}")
+                done = self.w.run(
+                    LAUNCH, "--role", "test-writer", self.w.team, f"beta-{value}", self.w.work,
+                    ship=None, SECRET_BACKEND="pass",
+                )
+                self.assertEqual(done.code, 0, done.text)
+                self.assertTrue(self.w.wait_finished("copilot"))
+                self.assertEqual(self.bare_seen("copilot"), {None})
+                self.assertEqual(self.seen(), [value])
 
     def test_a_resumed_turn_reads_team_env_again(self):
         self.launch()
@@ -198,6 +264,7 @@ class TestAdmiralBoats(BackendCase):
     def test_a_codex_boat_gets_it_as_a_shell_environment_policy_override(self):
         args = self.crew_args("codex")
         self.assertEqual(codex_value(args), "keyctl")
+        self.assertFalse(sets_bare_name(args), args)
         self.assertIn(args[-2], SINGLE_VALUE, args)
 
     def test_a_copilot_boat_is_launched_as_before_without_it(self):

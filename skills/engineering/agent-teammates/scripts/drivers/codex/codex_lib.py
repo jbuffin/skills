@@ -15,7 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from team_env import Team, main, read_env_file, usage
+from team_env import Team, child_env, main, read_env_file, usage
 
 __all__ = [
     "Session",
@@ -63,7 +63,7 @@ def codex_env(team):
     """A `codex` call's environment: as sourcing did, team.env replaces a CODEX_HOME the caller exports."""
     # never export one the caller didn't
     key = "CODEX_HOME"
-    return dict(os.environ, **{key: team.values[key]}) if key in team.values and key in os.environ else None
+    return child_env({key: team.values[key]} if key in team.values and key in os.environ else {})
 
 
 def toml_str(value):
@@ -73,7 +73,7 @@ def toml_str(value):
 def secret_args(team):
     """The `-c` that puts team.env's secret backend in the shell's environment, past codex's *SECRET* filter."""
     backend = team.secret_backend()
-    return ["-c", f"shell_environment_policy.set.SECRET_BACKEND={toml_str(backend)}"] if backend else []
+    return ["-c", f"shell_environment_policy.set.AGENT_TEAM_SECRET_BACKEND={toml_str(backend)}"] if backend else []
 
 
 def mtime_of(path):
