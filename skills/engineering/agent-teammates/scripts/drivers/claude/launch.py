@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """usage: launch.py <team-dir> <name> <workdir> <model> <prompt-file> <read-only: 0|1>   (see ../CONTRACT.md)"""
 
+import json
 import os
 import re
 import shutil
@@ -84,8 +85,12 @@ class Launch:
         # a refused advisor pairing is dropped silently, with no error
         adv = ["--advisor", advisor] if advisor != "none" and not advisor_same_family(self.chosen, advisor) else []
         model = ["--model", self.chosen] if self.chosen else []
+        # a --bg session takes the daemon's environment, so the secret backend goes in as settings
+        backend = team.secret_backend()
+        settings = ["--settings", json.dumps({"env": {"SECRET_BACKEND": backend}})] if backend else []
         prompt = f"You are teammate {self.name}. Read {self.prompt} and do exactly what it says."
-        return ["--bg", "-n", self.name, *deny, *adv, *model, "--permission-mode", team.get("PERMISSION_MODE"), prompt]
+        mode = ["--permission-mode", team.get("PERMISSION_MODE")]
+        return ["--bg", "-n", self.name, *deny, *settings, *adv, *model, *mode, prompt]
 
     def no_bg(self, clean):
         """The launch failed: show why and name the in-process fallback."""

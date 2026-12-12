@@ -17,6 +17,7 @@ QUOTED_VALUE = re.compile(r"""\s*(["'])(.*?)\1(?:\s+#.*)?""")
 COMMENT = re.compile(r"(?:^|(?<=\s))#")
 HARNESS_NAME = re.compile(r"[a-z0-9-]+")
 TEAMMATE_NAME = re.compile(r"[A-Za-z0-9._-]+")
+SECRET_BACKENDS = ("keychain", "secret-service", "keyctl", "systemd-creds", "op", "pass", "bw")
 CMUX_DEFAULT = "/Applications/cmux.app/Contents/Resources/bin/cmux"
 # The defaults of the team.env table in SKILL.md.
 DEFAULTS = {
@@ -160,6 +161,16 @@ class Team:
         """team.env's value, else the environment's; an empty value takes the default."""
         value = self.values[key] if key in self.values else os.environ.get(key, "")
         return value or DEFAULTS.get(key, default)
+
+    def secret_backend(self):
+        """The secret backend team.env records, "" without one; any other name is refused, never passed on."""
+        value = self.values.get("SECRET_BACKEND", "")
+        if value and value not in SECRET_BACKENDS:
+            raise Refusal(
+                f"SECRET_BACKEND '{value}' in {self.dir}/team.env is not a secret backend: use one of"
+                f" {', '.join(SECRET_BACKENDS)}"
+            )
+        return value
 
     def number(self, key):
         try:

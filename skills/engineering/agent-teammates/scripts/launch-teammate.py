@@ -127,6 +127,7 @@ def run(argv):
     driver = choose_harness(team, role, opts)
     if member:
         check_member(team, driver, name, member, read_only)
+    team.secret_backend()
     workdir = workdir_of(team, where)
     # Anywhere inside the engineer's checkout counts, not only its top directory; a worktree has its own top level.
     repo = team.get("REPO")

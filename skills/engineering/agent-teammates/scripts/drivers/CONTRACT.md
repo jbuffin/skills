@@ -34,6 +34,8 @@ Optional input: the environment variable `TEAMMATE_ROLE`, set on every launch ca
 
 Optional input: the environment variable `TEAMMATE_MEMBER`, set on every launch call (empty without `--member`), is the Admiral crew member to launch as. Only the admiral driver reads it: it passes `--member` to Admiral, which applies the member's model, instructions and notes, and exits 5 for a name outside Admiral's member slug rule or an Admiral without `--member`. Admiral's own refusals exit 1. `launch-teammate.py` refuses `--member` before any driver call when the launch can't go through `admiral crew launch`.
 
+Drivers that start a harness read `SECRET_BACKEND` from `team.env` themselves, on `launch` and again on `send`, through `Team.secret_backend()`, which refuses a name that isn't a secret backend. The harness's shell gets it by a flag (claude `--settings` env, codex `-c shell_environment_policy.set.SECRET_BACKEND`) or, where the harness has no flag, through its process environment (copilot). A driver that can't carry it launches unchanged.
+
 ### status
 
 `status <team-dir>`

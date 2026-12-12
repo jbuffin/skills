@@ -35,6 +35,7 @@ def run(argv):
         return SEND_IS_A_TOOL
     if send != "script":
         raise Refusal(f"{denv} has no SEND=script or SEND=tool line")
+    team.secret_backend()
     rc, _ = team.drv(driver, "send", team.dir, mate.id, message)
     if rc == drv.MISSING:
         return 5

@@ -140,6 +140,16 @@ class TestCodex(BackendCase):
         self.assertFalse(any(mentions(a) for a in self.turns()), self.turns())
 
 
+    def test_a_re_task_with_a_bad_name_in_team_env_exits_5_before_the_harness_runs(self):
+        self.launch()
+        self.assertTrue(self.w.wait_finished(self.harness))
+        self.set_backend("lastpass")
+        done = self.w.run(RETASK, self.w.team, "alpha", self.w.message("second job\n"))
+        self.assertEqual(done.code, BAD_CALL, done.text)
+        self.assertIn("lastpass", done.text)
+        self.assertEqual(len(self.w.calls(self.harness)), 1)
+
+
 class TestCopilot(BackendCase):
     harness = "copilot"
 
@@ -165,6 +175,16 @@ class TestCopilot(BackendCase):
         self.set_backend("pass")
         self.retask_when_idle("copilot", 2)
         self.assertEqual(self.seen(), ["keyctl", "pass"])
+
+
+    def test_a_re_task_with_a_bad_name_in_team_env_exits_5_before_the_harness_runs(self):
+        self.launch()
+        self.assertTrue(self.w.wait_finished(self.harness))
+        self.set_backend("lastpass")
+        done = self.w.run(RETASK, self.w.team, "alpha", self.w.message("second job\n"))
+        self.assertEqual(done.code, BAD_CALL, done.text)
+        self.assertIn("lastpass", done.text)
+        self.assertEqual(len(self.w.calls(self.harness)), 1)
 
 
 class TestAdmiralBoats(BackendCase):

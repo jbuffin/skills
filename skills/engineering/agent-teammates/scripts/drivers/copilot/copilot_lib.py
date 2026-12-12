@@ -33,7 +33,12 @@ def setting(team, key):
 def copilot_env(team):
     """A `copilot` call's environment: as sourcing did, team.env replaces a COPILOT_HOME the caller exports."""
     key = "COPILOT_HOME"
-    return dict(os.environ, **{key: team.values[key]}) if key in team.values and key in os.environ else None
+    over = {key: team.values[key]} if key in team.values and key in os.environ else {}
+    # copilot has no flag that sets a variable, so the value rides the supervisor's environment into its shell
+    backend = team.secret_backend()
+    if backend:
+        over["SECRET_BACKEND"] = backend
+    return dict(os.environ, **over) if over else None
 
 
 def run_repo(team):

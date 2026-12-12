@@ -31,6 +31,7 @@ __all__ = [
     "read_env_file",
     "rollout_of",
     "run_repo",
+    "secret_args",
     "skill_list",
     "start_turn",
     "toml_str",
@@ -67,6 +68,12 @@ def codex_env(team):
 
 def toml_str(value):
     return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def secret_args(team):
+    """The `-c` that puts team.env's secret backend in the shell's environment, past codex's *SECRET* filter."""
+    backend = team.secret_backend()
+    return ["-c", f"shell_environment_policy.set.SECRET_BACKEND={toml_str(backend)}"] if backend else []
 
 
 def mtime_of(path):
