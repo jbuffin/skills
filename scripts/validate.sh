@@ -77,7 +77,7 @@ while IFS= read -r script; do
   [[ -x "$root/$script" ]] || fail "$script" "has a shebang but isn't executable"
 done < <(git -C "$root" grep -l -I '^#!' -- skills incubator scripts 2>/dev/null || true)
 
-# Windows leads have no bash on PATH, so skills ship Python only (ADR 0013).
+# Windows leads run PowerShell, where bash may be missing or WSL's, so skills ship Python only.
 while IFS= read -r script; do
   fail "$script" "is a shell script; skills ship only Python"
 done < <(git -C "$root" ls-files -- 'skills/*.sh' 'skills/*.zsh' 2>/dev/null || true)
