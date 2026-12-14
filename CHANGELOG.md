@@ -1,5 +1,93 @@
 # jasonbuffin-skills
 
+## 3.8.0
+
+### Minor Changes
+
+- [#320](https://github.com/jbuffin/skills/pull/320) [`0aebb73`](https://github.com/jbuffin/skills/commit/0aebb73dc608f303341b88f543aa76c139870add) Thanks [@jbuffin](https://github.com/jbuffin)! - agent-teammates: the Claude driver's `preflight.py` now fails, printing the fix, on each first-run gate of `claude --bg`: no login (`claude auth status`), an untrusted repository (formerly a WARN), and, under `PERMISSION_MODE=bypassPermissions`, an unaccepted bypass disclaimer. It never writes `~/.claude.json`.
+  
+  When Claude Code has no login of its own, teammates use a `claude setup-token` token stored as `agent-team/claude/oauth-token` (run-preflight's `secret-store.py`). `launch.py` passes it to the daemon through `secret-run.py`. With the stored token, preflight fails while a claude daemon is already running and prints the stop command; it never stops the daemon. Inside an Admiral ship the daemon line is dropped, like the other `claude --bg` lines.
+
+- [#326](https://github.com/jbuffin/skills/pull/326) [`95edee2`](https://github.com/jbuffin/skills/commit/95edee2b4bef07c386e09d948b614bd9fce0f79d) Thanks [@jbuffin](https://github.com/jbuffin)! - agent-teammates: the Codex driver's `preflight.py` now runs two commands through `codex sandbox` and fails, printing one fix, when read-only lets a write through or a workspace-write run can't start. It also fails when `codex login status` does, naming `codex login --device-auth` and the `--with-api-key` pipe. It never runs `sudo`, logs in or writes config.
+  
+  commodore's Codex reference gains the Linux prerequisites for these checks.
+
+- [#315](https://github.com/jbuffin/skills/pull/315) [`e4a5ade`](https://github.com/jbuffin/skills/commit/e4a5adec9c961a822bdfcf86365c45113f4e6e57) Thanks [@jbuffin](https://github.com/jbuffin)! - agent-teammates: the Copilot driver is Python 3.9 stdlib, so it runs on Linux without zsh, perl, jq or uuidgen. Run each operation as `python3 <teammates>/drivers/copilot/<op>.py`. Update allow rules that name the old paths:
+  
+  | Old | New |
+  | --- | --- |
+  | `scripts/drivers/copilot/available` | `python3 scripts/drivers/copilot/available.py` |
+  | `scripts/drivers/copilot/has-skill` | `python3 scripts/drivers/copilot/has-skill.py` |
+  | `scripts/drivers/copilot/launch` | `python3 scripts/drivers/copilot/launch.py` |
+  | `scripts/drivers/copilot/list-skills` | `python3 scripts/drivers/copilot/list-skills.py` |
+  | `scripts/drivers/copilot/preflight` | `python3 scripts/drivers/copilot/preflight.py` |
+  | `scripts/drivers/copilot/send` | `python3 scripts/drivers/copilot/send.py` |
+  | `scripts/drivers/copilot/status` | `python3 scripts/drivers/copilot/status.py` |
+  | `scripts/drivers/copilot/stop` | `python3 scripts/drivers/copilot/stop.py` |
+  | `scripts/drivers/copilot/tail` | `python3 scripts/drivers/copilot/tail.py` |
+  | `scripts/drivers/copilot/lib.zsh` and `skills.zsh` (sourced) | `scripts/drivers/copilot/copilot_lib.py` (module) |
+  
+  Sessions started on the zsh driver can be resumed: the state files keep their format. `team.env` is read literally, so `~` and `$VAR` are no longer expanded in the Copilot driver either, and `export KEY=` lines are ignored (the key is unset): write `KEY=value`.
+  
+  `scripts/team-env.zsh` is removed: no driver sources it now.
+
+- [#313](https://github.com/jbuffin/skills/pull/313) [`86ba4e6`](https://github.com/jbuffin/skills/commit/86ba4e6f6ca0b206ee9d2d8b361041be37c9a42a) Thanks [@jbuffin](https://github.com/jbuffin)! - agent-teammates: the Codex driver is Python 3.9 stdlib, so it runs on Linux without zsh. Run each operation as `python3 <teammates>/drivers/codex/<op>.py`. Update allow rules that name the old paths:
+  
+  | Old | New |
+  | --- | --- |
+  | `scripts/drivers/codex/available` | `python3 scripts/drivers/codex/available.py` |
+  | `scripts/drivers/codex/has-skill` | `python3 scripts/drivers/codex/has-skill.py` |
+  | `scripts/drivers/codex/launch` | `python3 scripts/drivers/codex/launch.py` |
+  | `scripts/drivers/codex/list-skills` | `python3 scripts/drivers/codex/list-skills.py` |
+  | `scripts/drivers/codex/preflight` | `python3 scripts/drivers/codex/preflight.py` |
+  | `scripts/drivers/codex/send` | `python3 scripts/drivers/codex/send.py` |
+  | `scripts/drivers/codex/status` | `python3 scripts/drivers/codex/status.py` |
+  | `scripts/drivers/codex/stop` | `python3 scripts/drivers/codex/stop.py` |
+  | `scripts/drivers/codex/tail` | `python3 scripts/drivers/codex/tail.py` |
+  | `scripts/drivers/codex/turn` | `python3 scripts/drivers/codex/turn.py` |
+  | `scripts/drivers/codex/lib.zsh`, `skills.zsh` (sourced) | `scripts/drivers/codex/codex_lib.py` (private module) |
+  
+  `team.env` values are read literally, so `$HOME`, `~` and `export` are no longer expanded. The session state file `codex-<thread>.state` is now JSON and the new scripts don't read the old zsh-written files, so close Codex teammates before upgrading. `team-env.zsh` now serves only the Copilot driver.
+  
+  Two behaviors differ for callers: `launch` and `send` leave out `-m` when the teammate has no model (the zsh passed a bare `-m`), `tail` requires a numeric line count, printing its usage and exiting 5 otherwise, and `send` exits 1 and records nothing when the teammate's working directory is gone (the zsh exited 0 and the failure surfaced later as `BLOCKED`).
+
+- [#323](https://github.com/jbuffin/skills/pull/323) [`3437f40`](https://github.com/jbuffin/skills/commit/3437f406ad2758da4580dd64d5b262cfcfc642a9) Thanks [@jbuffin](https://github.com/jbuffin)! - agent-teammates: teammates inherit the run's recorded secret backend. When `team.env` records `SECRET_BACKEND`, every plain claude, codex and copilot teammate and every Admiral codex boat sees the value in its shell as `AGENT_TEAM_SECRET_BACKEND`, on launch and after each re-task, so run-preflight's secret helpers use the same backend. The launcher never passes on a bare `SECRET_BACKEND`, even one the caller exports, because libsecret reads it as its own setting. A name that isn't a secret backend exits 5 on launch and re-task. Admiral claude and copilot boats don't get it and launch as before, because `admiral crew launch` has no way to set a boat's environment.
+
+- [#317](https://github.com/jbuffin/skills/pull/317) [`0f048e4`](https://github.com/jbuffin/skills/commit/0f048e49d3cfa6a0bc43325ab8d2666f31d2791d) Thanks [@jbuffin](https://github.com/jbuffin)! - commodore: the run scripts are Python 3.9 stdlib, so they run on Linux without zsh. Run each as `python3 <team>/<name>.py`. Update allow rules that name the old paths:
+  
+  | Old | New |
+  | --- | --- |
+  | `scripts/state-set.sh` | `python3 scripts/state-set.py` |
+  | `scripts/review-round.sh` | `python3 scripts/review-round.py` |
+  | `scripts/push-branch.sh` | `python3 scripts/push-branch.py` |
+  | `scripts/pr-ready.sh` | `python3 scripts/pr-ready.py` |
+  | `scripts/admiral-io.sh` | `python3 scripts/admiral-io.py` |
+  | `scripts/watch-ci.sh` | `python3 scripts/watch-ci.py` |
+  | `scripts/unit-worktree.sh` | `python3 scripts/unit-worktree.py` |
+  | `scripts/team-init.sh` | `python3 scripts/team-init.py` |
+  | `scripts/team-preflight.sh` | `python3 scripts/team-preflight.py` |
+  | `scripts/advisor-probe.sh` | `python3 scripts/advisor-probe.py` |
+  | `skills/engineering/agent-teammates/scripts/advisor-family.zsh` | `skills/engineering/agent-teammates/scripts/advisor_family.py` (imported, not run) |
+  
+  `team.env` values are read literally, so `$HOME`, `~` and `export` are no longer expanded. `pr-ready` no longer needs `jq`. A new `team.env` sets `REQUIRED_TOOLS="git gh python3 security"`: `jq` and `curl` are no longer required. An existing `team.env` keeps its value. agent-teammates' `advisor-family.zsh` is gone; `advisor_family.py` replaces it.
+
+- [#316](https://github.com/jbuffin/skills/pull/316) [`44e89a9`](https://github.com/jbuffin/skills/commit/44e89a9573334a64bd205ad5e094b8d74192a5b5) Thanks [@jbuffin](https://github.com/jbuffin)! - crew and setup-commodore: `context` and `crew-draft` are Python 3.9 stdlib, so they run on Linux without zsh, and crew-draft no longer needs `jq`. Run each as `python3 <skill>/scripts/<name>.py`. Update allow rules that name the old commands:
+  
+  | Old | New |
+  | --- | --- |
+  | `zsh crew/scripts/context.sh` | `python3 crew/scripts/context.py` |
+  | `zsh setup-commodore/scripts/crew-draft.sh` | `python3 setup-commodore/scripts/crew-draft.py` |
+
+- [#322](https://github.com/jbuffin/skills/pull/322) [`c62cc7d`](https://github.com/jbuffin/skills/commit/c62cc7d1457e7747051e8007898f7de35934d448) Thanks [@jbuffin](https://github.com/jbuffin)! - run-preflight: the secret helpers work on Linux. They detect the secret backend (macOS Keychain, then `secret-tool`, `keyctl`, `systemd-creds`), and `op`, `pass` and `bw` are used through `AGENT_SECRET_BACKEND`. `preflight.py` checks the backend on every run, fails naming `libsecret-tools` and `keyutils` when there is none, and records `SECRET_BACKEND` in the run's settings file. A process gets the recorded name as `AGENT_TEAM_SECRET_BACKEND`, ranked below `AGENT_SECRET_BACKEND`, because libsecret reads `SECRET_BACKEND` itself. See `references/secret-backends.md`.
+  
+  commodore: a new `team.env` sets `REQUIRED_TOOLS` to the tool of the detected secret backend instead of `security`. An existing `team.env` keeps its value.
+
+- [#325](https://github.com/jbuffin/skills/pull/325) [`15b3a25`](https://github.com/jbuffin/skills/commit/15b3a256ecfa63aefee95fed78d5331d25299024) Thanks [@jbuffin](https://github.com/jbuffin)! - agent-teammates and commodore: off macOS, `VIEWER=cmux` opens no panes and preflight warns to use `tmux` or `none`, and a new `team.env` has no `CMUX*` settings.
+
+### Patch Changes
+
+- [#327](https://github.com/jbuffin/skills/pull/327) [`fc3af01`](https://github.com/jbuffin/skills/commit/fc3af01fb5a78970c7845aa99415dc3c031fa63b) Thanks [@jbuffin](https://github.com/jbuffin)! - agent-teammates: `drv` runs only a driver operation's `<op>.py` and no longer falls back to a legacy executable.
+
 ## 3.7.0
 
 ### Minor Changes
