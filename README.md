@@ -118,16 +118,17 @@ Every platform needs `git`, `gh` (logged in with `gh auth login`), Python 3.9+ a
 | --- | --- | --- | --- |
 | macOS | Keychain | none | The Command Line Tools `python3` is enough. |
 | Linux desktop | `secret-tool` | `libsecret-tools`, plus bubblewrap for Codex | x86_64 or arm64. CI runs on `ubuntu-latest`. |
-| Linux headless | `keyctl`, then `systemd-creds` | `keyutils`, or systemd 256 or later for `systemd-creds`, plus bubblewrap for Codex | See the [first-run gates](skills/engineering/agent-teammates/references/harness-claude.md#before-the-first-launch). |
+| Linux headless | `keyctl`, then `systemd-creds` | `keyutils`, or systemd 256 or later for `systemd-creds`, plus bubblewrap for Codex | See Claude Code's [first-run gates](skills/engineering/agent-teammates/references/harness-claude.md#before-the-first-launch). |
 | WSL2 | As Linux | As Linux | Behaves as Linux. Keep the repo on the Linux filesystem, not under `/mnt/c`. |
 | Windows 11 | — | — | In progress: WSL2 works today (see the WSL2 row). |
 
-On Linux, the secret backend is detected in this order: `secret-tool` (libsecret, plus a running, unlocked
-Secret Service such as GNOME Keyring or KWallet), then `keyctl` (keyutils), then `systemd-creds`.
-`AGENT_SECRET_BACKEND` overrides detection, and there is no plaintext fallback. See
+On Linux, the secret backend is detected in this order: `secret-tool` (libsecret, plus a running Secret
+Service such as GNOME Keyring or KWallet, with its collection unlocked), then `keyctl` (keyutils; its keys are
+lost on reboot), then `systemd-creds`. `AGENT_SECRET_BACKEND` overrides detection, and there is no plaintext fallback. See
 [detection order](skills/engineering/run-preflight/references/secret-backends.md#detection-order).
 
-Codex teammates on Linux need bubblewrap (`bwrap`) or unprivileged user namespaces for Codex's sandbox. See
+Codex teammates on Linux need bubblewrap (`bwrap`) for Codex's sandbox. Where AppArmor restricts user
+namespaces, add the AppArmor profile for bwrap rather than lifting the restriction. See
 [the Codex preflight's checks](skills/engineering/agent-teammates/references/harness-codex.md#the-codexrules-lines).
 
 ## Workflow
