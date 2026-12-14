@@ -27,8 +27,7 @@ This repo publishes agent skills. Each skill is a folder with a `SKILL.md` (YAML
 - Keep skills narrow. If a skill covers two unrelated jobs, split it into two.
 - Keep `SKILL.md` focused; put long reference material in `references/`, executables in `scripts/`,
   and static files in `assets/` next to it. Link to them instead of duplicating them.
-- Scripts that ship in a skill keep LF line endings, are executable, and pass the CI linters
-  (`shellcheck` or `zsh -n`, `ruff`).
+- Scripts that ship in a skill are Python, keep LF line endings, are executable, and pass `ruff`.
 
 ## Tests
 

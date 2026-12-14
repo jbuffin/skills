@@ -1,4 +1,4 @@
-"""Run a driver operation: <driver>/<op>.py with this interpreter, else a legacy executable <driver>/<op>."""
+"""Run a driver operation: <driver>/<op>.py with this interpreter."""
 
 import os
 import subprocess
@@ -12,12 +12,7 @@ MISSING = 9
 def command(driver, op):
     """The argv that runs operation `op` of `driver`, or None when it has no such operation."""
     script = Path(driver) / f"{op}.py"
-    if script.is_file():
-        return [sys.executable, str(script)]
-    legacy = Path(driver) / op
-    if legacy.is_file() and os.access(legacy, os.X_OK):
-        return [str(legacy)]
-    return None
+    return [sys.executable, str(script)] if script.is_file() else None
 
 
 def run(driver, harness, op, args, capture=False):
