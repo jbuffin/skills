@@ -23,11 +23,14 @@ class LockCase(WorldCase):
         send = "tool" if name == "claude" else "script"
         (d / "driver.env").write_text(f"LIVE_MESSAGING={int(send == 'tool')}\nSEND={send}\nSKILL_PREFIX={prefix}\n")
         said = reason or out
-        echo = f'echo "{said}"\n' if said else ""
-        answer = echo + ("exit 1\n" if reason else "exit 0\n")
-        stub = d / "available"
-        stub.write_text(f'#!/bin/sh\necho "$TEAMMATE_HARNESS" >> "{self.avail_log}"\n{answer}')
-        stub.chmod(0o755)
+        answer = f"print({said!r})\n" if said else ""
+        (d / "available.py").write_text(
+            "import os\n"
+            f"with open({str(self.avail_log)!r}, 'a') as out:\n"
+            "    out.write(os.environ.get('TEAMMATE_HARNESS', '') + '\\n')\n"
+            f"{answer}"
+            f"raise SystemExit({1 if reason else 0})\n"
+        )
 
     def member(self, role, name, harness="codex", model=None, **kw):
         extra = f"harness: {harness}\n" if harness else ""

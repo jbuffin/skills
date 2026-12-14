@@ -386,6 +386,13 @@ class SecretCase(unittest.TestCase):
             TMPDIR=str(self.root / "tmp"),
         )
 
+    def fake_platform(self, platform):
+        """Make every child Python see `platform` as sys.platform."""
+        rig = self.root / "platform"
+        rig.mkdir(exist_ok=True)
+        (rig / "sitecustomize.py").write_text(f"import sys\n\nsys.platform = {platform!r}\n")
+        self.env["PYTHONPATH"] = str(rig)
+
     def run_script(self, name, *args, stdin=""):
         return subprocess.run(
             [sys.executable, str(SCRIPTS / name), *args],

@@ -1,4 +1,4 @@
-"""Tests for the built-in mission files: what `mission.py list` finds and what `validate.sh` enforces."""
+"""Tests for the built-in mission files: what `mission.py list` finds and what `validate.sh` refuses."""
 
 import json
 import os
@@ -107,6 +107,22 @@ class ValidateTests(unittest.TestCase):
         proc = self.validate()
         self.assertNotEqual(proc.returncode, 0, proc.stdout + proc.stderr)
         self.assertIn("skills/engineering/commodore/missions", proc.stderr)
+
+    def assert_refuses_a_shipped_shell_script(self, rel, shebang):
+        path = self.copy / rel
+        path.parent.mkdir(parents=True)
+        path.write_text(f"{shebang}\ntrue\n", encoding="utf-8")
+        path.chmod(0o755)
+        subprocess.run(["git", "add", "-A"], cwd=self.copy, check=True)
+        proc = self.validate()
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn(rel, proc.stderr)
+
+    def test_fails_on_a_tracked_sh_file_under_skills(self):
+        self.assert_refuses_a_shipped_shell_script("skills/x/scripts/a.sh", "#!/usr/bin/env bash")
+
+    def test_fails_on_a_tracked_zsh_file_under_skills(self):
+        self.assert_refuses_a_shipped_shell_script("skills/x/scripts/a.zsh", "#!/usr/bin/env zsh")
 
 
 if __name__ == "__main__":

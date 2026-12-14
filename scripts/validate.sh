@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Check every SKILL.md against the Agent Skills frontmatter rules and this repo's conventions: internal flags,
-# plugin.json categories, README rows, manifest versions, executable scripts, links and comments.
+# plugin.json categories, README rows, manifest versions, executable scripts, no shell in skills, links and comments.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -76,6 +76,11 @@ done
 while IFS= read -r script; do
   [[ -x "$root/$script" ]] || fail "$script" "has a shebang but isn't executable"
 done < <(git -C "$root" grep -l -I '^#!' -- skills incubator scripts 2>/dev/null || true)
+
+# Windows leads run PowerShell, where bash may be missing or WSL's, so skills ship Python only.
+while IFS= read -r script; do
+  fail "$script" "is a shell script; skills ship only Python"
+done < <(git -C "$root" ls-files -- 'skills/*.sh' 'skills/*.zsh' 2>/dev/null || true)
 
 # Commodore leaves merging to the engineer.
 while IFS= read -r hit; do

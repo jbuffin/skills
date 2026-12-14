@@ -1,4 +1,4 @@
-"""drv runs a driver's <op>.py with the caller's interpreter, else a legacy executable, and returns 9 without either."""
+"""drv runs a driver's <op>.py with the caller's interpreter, and returns 9 without one, whatever else is there."""
 
 import shutil
 import sys
@@ -14,7 +14,7 @@ PY_OP = """import os, sys
 print("py", os.environ.get("TEAMMATE_HARNESS"), sys.executable)
 sys.exit(1)
 """
-LEGACY_OP = '#!/bin/sh\necho "legacy $TEAMMATE_HARNESS"\nexit 1\n'
+EXECUTABLE_OP = '#!/bin/sh\necho "executable $TEAMMATE_HARNESS"\nexit 1\n'
 
 
 class DrvCase(WorldCase):
@@ -29,9 +29,9 @@ class DrvCase(WorldCase):
     def py_op(self):
         (self.driver / "available.py").write_text(PY_OP)
 
-    def legacy_op(self):
+    def executable_op(self):
         path = self.driver / "available"
-        path.write_text(LEGACY_OP)
+        path.write_text(EXECUTABLE_OP)
         path.chmod(0o755)
 
     def available(self):
@@ -39,25 +39,27 @@ class DrvCase(WorldCase):
 
     def test_a_py_operation_runs_with_the_callers_interpreter_and_the_teammates_harness(self):
         self.py_op()
+        self.executable_op()
         done = self.available()
         self.assertEqual(done.code, 1, done.text)
         self.assertEqual(done.out.split(), ["py", "fake", sys.executable])
 
-    def test_a_legacy_executable_runs_when_there_is_no_py_operation(self):
-        self.legacy_op()
-        done = self.available()
-        self.assertEqual((done.code, done.out), (1, "legacy fake\n"), done.text)
-
-    def test_the_py_operation_wins_over_a_legacy_executable(self):
-        self.py_op()
-        self.legacy_op()
-        self.assertTrue(self.available().out.startswith("py "))
-
-    def test_a_missing_operation_returns_9(self):
+    def drv(self):
         sys.path.insert(0, str(self.scripts))
         self.addCleanup(sys.path.remove, str(self.scripts))
         import drv  # noqa: PLC0415
 
+        return drv
+
+    def test_an_executable_without_a_py_file_is_no_operation(self):
+        self.executable_op()
+        drv = self.drv()
+        self.assertIsNone(drv.command(self.driver, "available"))
+        code, out = drv.run(self.driver, "fake", "available", [str(self.w.team)], capture=True)
+        self.assertEqual((code, out), (MISSING, ""))
+
+    def test_a_missing_operation_returns_9(self):
+        drv = self.drv()
         code, out = drv.run(self.driver, "fake", "available", [str(self.w.team)], capture=True)
         self.assertEqual((code, out), (MISSING, ""))
 
