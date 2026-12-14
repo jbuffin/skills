@@ -6,10 +6,13 @@ import glob
 import itertools
 import os
 import re
+import shlex
+import shutil
 import subprocess
 import sys
+import tempfile
 
-from codex_lib import codex_on_path, home_dir, read_env_file
+from codex_lib import Team, codex_env, codex_on_path, home_dir, read_env_file, toml_str
 
 ARGS = 2
 # the command prefixes writers need, as prefix_rule patterns; rules are user-level (~/.codex/rules). An allow rule runs
@@ -19,6 +22,10 @@ STRICT = {"allow": 0, "prompt": 1, "forbidden": 2}
 NO_RULE = -1
 FORBIDDEN = 2
 PROMPT = 1
+DOCS = "https://developers.openai.com/codex/sandboxing"
+PANIC_HEADER = re.compile(r"thread '.*panicked at ")
+MAX_STDERR = 300
+INSTALL_BWRAP = "`apt install bubblewrap` or `dnf install bubblewrap`"
 
 
 def strip_comments(text):
@@ -212,6 +219,78 @@ def check_hooks_path(run_dir):
     return 1
 
 
+def run(argv, env=None):
+    """(exit code, stdout, stderr) of argv; 127 when it can't start."""
+    try:
+        done = subprocess.run(
+            argv, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", check=False
+        )
+    except OSError as err:
+        return 127, "", str(err)
+    return done.returncode, done.stdout, done.stderr
+
+
+def codex_sandbox(env, mode, *command):
+    return run(["codex", "sandbox", "-c", f"sandbox_mode={toml_str(mode)}", "--", *command], env)
+
+
+def sysctl(key):
+    """The key's value, or None when it can't be read (macOS, a kernel without it)."""
+    code, out, _ = run(["sysctl", "-n", key])
+    return out.strip() if code == 0 else None
+
+
+def sandbox_fix(stderr):
+    userns_off = "0" in (sysctl("kernel.unprivileged_userns_clone"), sysctl("user.max_user_namespaces"))
+    no_bwrap = shutil.which("bwrap") is None
+    if userns_off and no_bwrap:
+        return f"install bubblewrap: {INSTALL_BWRAP}"
+    # never suggest lifting the restriction: that would lift it for every program on the machine
+    if sysctl("kernel.apparmor_restrict_unprivileged_userns") == "1":
+        step = f"install bubblewrap ({INSTALL_BWRAP}), then " if no_bwrap else ""
+        return (
+            f"AppArmor restricts user namespaces; {step}add the AppArmor profile for the bwrap Codex uses, from {DOCS}"
+        )
+    # the line reaches a terminal and an agent, so no control sequences
+    lines = ("".join(c for c in line if c.isprintable()).strip() for line in stderr.splitlines())
+    first = next((line for line in lines if line and not PANIC_HEADER.match(line)), "")[:MAX_STDERR]
+    return f"{first} (see {DOCS})" if first else f"see {DOCS}"
+
+
+def check_sandbox(env):
+    """Two real runs through codex's sandbox; returns 1 when read-only lets a write through or writers can't start."""
+    with tempfile.TemporaryDirectory() as tmp:
+        probe = os.path.join(tmp, "probe")
+        ro_code, _, ro_err = codex_sandbox(env, "read-only", "sh", "-c", f"touch {shlex.quote(probe)}")
+        read_only_open = ro_code == 0 or os.path.exists(probe)
+    rw_code, _, rw_err = codex_sandbox(env, "workspace-write", "true")
+    broken = []
+    if read_only_open:
+        broken.append("read-only isn't enforced (a write wasn't refused), so read-only roles could write")
+    if rw_code != 0:
+        broken.append(f"a workspace-write run exited {rw_code}, so writers can't start")
+    if not broken:
+        print("OK    codex sandbox: read-only refuses a write and workspace-write runs")
+        return 0
+    # workspace-write first: a read-only run that let the write through usually says nothing
+    failed = [err for bad, err in ((rw_code != 0, rw_err), (read_only_open, ro_err)) if bad]
+    fix = sandbox_fix("\n".join(failed))
+    print(f"FAIL  codex sandbox: {'; '.join(broken)}. Fix: {fix}")
+    return 1
+
+
+def check_login(env):
+    """Returns 1 when codex has no login; preflight never logs in."""
+    if run(["codex", "login", "status"], env)[0] == 0:
+        print("OK    codex logged in")
+        return 0
+    print(
+        "FAIL  codex: not logged in. Fix: `codex login --device-auth` (works over SSH) or"
+        " `printenv OPENAI_API_KEY | codex login --with-api-key`"
+    )
+    return 1
+
+
 def main():
     if len(sys.argv) != ARGS or not os.path.isfile(os.path.join(sys.argv[1], "team.env")):
         print(__doc__)
@@ -226,6 +305,11 @@ def main():
     codex_home = os.environ.get("CODEX_HOME") or os.path.join(home_dir(), ".codex")
     fail |= check_rules(os.path.join(codex_home, "rules"))
     fail |= check_hooks_path(sys.argv[1])
+    if codex_on_path():
+        # team.env is read, never prepared, so the run dir is untouched
+        env = codex_env(Team(sys.argv[1], prepare=False))
+        fail |= check_sandbox(env)
+        fail |= check_login(env)
     return fail
 
 

@@ -539,9 +539,10 @@ class TestPreflight(CodexCase):
         done = self.preflight()
         self.assertEqual(done.code, 0, done.text)
         lines = done.out.splitlines()
-        self.assertEqual(len(lines), 2, lines)
-        self.assertTrue(lines[0].startswith("OK    codex found"), lines)
-        self.assertTrue(lines[1].startswith("OK    codex rules cover"), lines)
+        self.assertGreaterEqual(len(lines), 4, lines)
+        self.assertEqual([x for x in lines if not x.startswith("OK    ")], [])
+        for start in ("OK    codex found", "OK    codex rules cover"):
+            self.assertTrue(any(x.startswith(start) for x in lines), lines)
 
     def test_a_missing_codex_fails(self):
         self.rules()
@@ -549,6 +550,7 @@ class TestPreflight(CodexCase):
         done = self.preflight()
         self.assertEqual(done.code, 1, done.text)
         self.assertIn("FAIL  codex not on PATH", done.out.splitlines())
+        self.assertNotIn("Traceback", done.err)
 
     def test_no_rule_for_a_command_writers_need_fails_naming_the_line_to_add(self):
         done = self.preflight()
