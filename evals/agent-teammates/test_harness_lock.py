@@ -228,11 +228,16 @@ def copied_scripts(world):
     return dest
 
 
-def stub(path, text):
-    """Replace a driver operation; a ported one's <op>.py would win over the stub, so it goes."""
-    path.with_name(path.name + ".py").unlink(missing_ok=True)
-    path.write_text(text)
-    path.chmod(0o755)
+def stub_status_op(driver, name, log, rows=(), rc=0):
+    """Replace a driver's status operation with one that logs its harness, prints `rows` and exits `rc`."""
+    (driver / "status.py").write_text(
+        "import os\n"
+        f"with open({str(log)!r}, 'a') as out:\n"
+        f"    out.write({name!r} + ' TEAMMATE_HARNESS=' + os.environ.get('TEAMMATE_HARNESS', '') + '\\n')\n"
+        f"for row in {list(rows)!r}:\n"
+        "    print(row)\n"
+        f"raise SystemExit({rc})\n"
+    )
 
 
 class TestWatchdogAndCloseGroupByHarness(LockCase):
@@ -245,11 +250,8 @@ class TestWatchdogAndCloseGroupByHarness(LockCase):
 
     def stub_status(self, name, rows, rc=0):
         now = int(time.time())
-        body = "".join(f"echo '{r.format(now=now)}'\n" for r in rows.split(";"))
-        stub(
-            self.scripts / "drivers" / name / "status",
-            f'#!/bin/sh\necho "{name} TEAMMATE_HARNESS=$TEAMMATE_HARNESS" >> "{self.log}"\n{body}exit {rc}\n',
-        )
+        printed = [r.format(now=now) for r in rows.split(";")]
+        stub_status_op(self.scripts / "drivers" / name, name, self.log, printed, rc)
 
     def logged(self):
         return self.log.read_text().splitlines() if self.log.exists() else []
@@ -277,7 +279,7 @@ class TestWatchdogAndCloseGroupByHarness(LockCase):
 
     def test_a_codex_driver_without_status_stops_the_watch(self):
         self.six_column_row("cx", "codex", "x1")
-        (self.scripts / "drivers" / "codex" / "status").unlink()
+        (self.scripts / "drivers" / "codex" / "status.py").unlink()
         done = self.watch(ship=None)
         self.assertEqual(done.code, 5, done.text)
         self.assertRegex(done.out, r"(?m)^WATCH .*codex")
@@ -312,10 +314,7 @@ class TestWatchdogInsideAdmiral(LockCase):
         scripts = copied_scripts(self.w)
         log = self.w.root / "driver.log"
         for name in ("admiral", "codex"):
-            stub(
-                scripts / "drivers" / name / "status",
-                f'#!/bin/sh\necho "{name} TEAMMATE_HARNESS=$TEAMMATE_HARNESS" >> "{log}"\nexit 0\n',
-            )
+            stub_status_op(scripts / "drivers" / name, name, log)
         self.w.register("ca", "c1")
         self.six_column_row("cx", "codex", "x1")
         self.w.run(scripts / "watch-teammates.py", "--until-event", "1", self.w.team, timeout=30, ADMIRAL_AUTOPILOT="1")

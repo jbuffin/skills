@@ -275,9 +275,7 @@ class TestCustomRoles(CastCase):
     def test_a_custom_role_never_writes_team_env(self):
         self.w.stub_driver("codex", prefix="$")
         (self.w.drivers / "codex" / "driver.env").write_text("LIVE_MESSAGING=0\nSEND=script\nSKILL_PREFIX=$\n")
-        available = self.w.drivers / "codex" / "available"
-        available.write_text("#!/bin/sh\nexit 0\n")
-        available.chmod(0o755)
+        (self.w.drivers / "codex" / "available.py").write_text("raise SystemExit(0)\n")
         lock = "harness: codex\n"
         self.w.write_member("user", "fast-docs", "fast-docs", based_on="scribe", model="claude-haiku-5.5", extra=lock)
         self.w.write_member("user", "lock-impl", "implementer", model="gpt-5.5", extra=lock)

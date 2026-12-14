@@ -4,7 +4,6 @@ import contextlib
 import json
 import os
 import queue
-import shutil
 import signal
 import subprocess
 import sys
@@ -307,10 +306,6 @@ def sleep(seconds):
 
 time.sleep = sleep
 """
-
-
-def needs_zsh(port):
-    return unittest.skipIf(shutil.which("zsh") is None, f"needs zsh until {port}")
 
 
 def rfc3339(epoch):

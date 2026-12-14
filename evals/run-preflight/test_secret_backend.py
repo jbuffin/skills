@@ -1,6 +1,5 @@
 """secret-backend.py names the secret backend for the platform or the override."""
 
-import sys
 import unittest
 
 from secret_world import SecretCase
@@ -26,8 +25,8 @@ class TestSecretBackend(SecretCase):
         self.env["AGENT_SECRET_BACKEND"] = "no-such-backend"
         self.assert_no_backend(self.backend())
 
-    @unittest.skipUnless(sys.platform == "darwin", "macOS default")
     def test_macos_defaults_to_keychain_when_unset_or_empty(self):
+        self.fake_platform("darwin")
         del self.env["AGENT_SECRET_BACKEND"]
         self.assert_keychain(self.backend())
         self.env["AGENT_SECRET_BACKEND"] = ""

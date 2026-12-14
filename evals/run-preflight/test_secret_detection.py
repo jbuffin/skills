@@ -1,6 +1,5 @@
 """secret-backend.py picks the secret backend by override, then by a fixed detection order."""
 
-import sys
 import unittest
 
 from secret_world import TOOL, SecretCase
@@ -21,12 +20,12 @@ class TestDetection(SecretCase):
         self.assert_exit(done, 4)
         self.assertEqual(done.stdout, "")
 
-    @unittest.skipUnless(sys.platform == "darwin", "macOS has the Keychain")
     def test_keychain_comes_first_on_macos(self):
+        self.fake_platform("darwin")
         self.assert_chosen(self.backend("security", "secret-tool", "keyctl"), "keychain")
 
-    @unittest.skipIf(sys.platform == "darwin", "security only counts on macOS")
     def test_security_on_path_off_macos_is_no_backend(self):
+        self.fake_platform("linux")
         self.assert_none(self.backend("security"))
 
     def test_secret_service_comes_before_keyctl_and_systemd_creds(self):

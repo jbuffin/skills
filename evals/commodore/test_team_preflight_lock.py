@@ -18,6 +18,18 @@ def script(path, text):
     return path
 
 
+def logging_op(path, log, line, printed=(), rc=0):
+    """A driver operation that appends the expression `line` to `log`, prints `printed` and exits `rc`."""
+    path.write_text(
+        "import os, sys\n"
+        f"with open({str(log)!r}, 'a') as out:\n"
+        f"    out.write({line} + '\\n')\n"
+        f"for row in {list(printed)!r}:\n"
+        "    print(row)\n"
+        f"sys.exit({rc})\n"
+    )
+
+
 class LockWorld:
     """A crew world whose implementer and fix-checker are locked to a fake codex driver that logs each call."""
 
@@ -34,10 +46,8 @@ class LockWorld:
             self.w.root / "probe", f'#!/bin/sh\necho "probe $2" >> "{self.log}"\necho "ADVISOR ON $2"\n'
         )
         self.locked_driver()
-        script(
-            self.w.drivers / "admiral" / "preflight",
-            f'#!/bin/sh\necho "admiral-preflight" >> "{self.log}"\necho "OK    admiral"\n',
-        )
+        admiral = self.w.drivers / "admiral" / "preflight.py"
+        logging_op(admiral, self.log, "'admiral-preflight'", ["OK    admiral"])
         self.w.write_member("repo", "lock-impl", "implementer", extra="harness: codex\n", model="gpt-5.5")
         self.w.team_env(
             lines=[
@@ -55,10 +65,11 @@ class LockWorld:
         d = self.w.drivers / "codex"
         self.w.stub_driver("codex", prefix="$")
         (d / "driver.env").write_text("LIVE_MESSAGING=0\nSEND=script\nSKILL_PREFIX=$\n")
-        printed = "".join(f"echo '{ln}'\n" for ln in preflight_lines)
-        script(d / "preflight", f'#!/bin/sh\necho "codex-preflight $1" >> "{self.log}"\n{printed}exit {preflight_rc}\n')
-        answer = f"echo '{avail_reason}'\nexit 1\n" if avail_reason else "echo 'WARN  stub dock note'\nexit 0\n"
-        script(d / "available", f'#!/bin/sh\necho "codex-available $TEAMMATE_HARNESS" >> "{self.log}"\n{answer}')
+        line = "'codex-preflight ' + sys.argv[1]"
+        logging_op(d / "preflight.py", self.log, line, preflight_lines, preflight_rc)
+        line = "'codex-available ' + os.environ.get('TEAMMATE_HARNESS', '')"
+        answer = [avail_reason or "WARN  stub dock note"]
+        logging_op(d / "available.py", self.log, line, answer, 1 if avail_reason else 0)
 
     def preflight(self, **extra):
         env = self.w.env(PATH=f"{self.bin}:{BASE_PATH}", CLAUDECODE="1", ADVISOR_PROBE=str(self.probe), **extra)
