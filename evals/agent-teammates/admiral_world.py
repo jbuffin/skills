@@ -92,7 +92,7 @@ sys.exit(64)
 """
 
 # ctl/claude-logged-out: only a CLAUDE_CODE_OAUTH_TOKEN equal to ctl/claude-token logs in; the log says if it did.
-# ctl/claude-daemon: what `claude daemon status` prints for a running daemon.
+# ctl/claude-daemon: what `claude daemon status` prints; ctl/claude-login-dir: the one CLAUDE_CONFIG_DIR logged in.
 FAKE_CLAUDE = """#!{python}
 import json, os, sys
 ctl = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ctl")
@@ -110,6 +110,8 @@ with open(os.path.join(ctl, "claude.log"), "a") as log:
     log.write(json.dumps(entry) + "\\n")
 if args[:2] == ["auth", "status"]:
     logged_in = read("claude-logged-out") is None or with_token
+    if read("claude-login-dir") is not None:
+        logged_in = os.environ.get("CLAUDE_CONFIG_DIR") == read("claude-login-dir")
     print(json.dumps({{"loggedIn": logged_in}}))
     sys.exit(0 if logged_in else 1)
 if args[:2] == ["daemon", "status"]:

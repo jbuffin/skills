@@ -18,6 +18,7 @@ from claude_lib import (
     claude_env,
     config_dir,
     credential,
+    explicit_config_dir,
     quiet,
     run_claude,
     run_repo,
@@ -41,7 +42,7 @@ def global_configs(cfg):
 
 
 def global_config_path(team):
-    cfg = team.get("CLAUDE_CONFIG_DIR")
+    cfg = explicit_config_dir(team)
     return os.path.join(cfg, ".claude.json") if cfg else os.path.expanduser("~/.claude.json")
 
 
@@ -119,7 +120,11 @@ def login_checks(team):
         yield "OK", "claude is logged in"
         return
     if cred != TOKEN:
-        yield "FAIL", f"claude is not logged in, and no stored token {TOKEN_ITEM} logs in: {login_fixes()}"
+        yield (
+            "FAIL",
+            f"claude is not logged in under {config_dir(team)}, and no stored token {TOKEN_ITEM} logs in:"
+            f" {login_fixes()}",
+        )
         return
     yield "OK", f"claude logs in with the stored token {TOKEN_ITEM}"
     pid = daemon_pid(team)

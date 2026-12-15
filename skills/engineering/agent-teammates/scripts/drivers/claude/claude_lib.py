@@ -1,5 +1,6 @@
 """Shared by the Claude driver's operations: transcripts, `claude --bg` output and the skill search."""
 
+import functools
 import glob
 import json
 import os
@@ -10,6 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from admiral_dock import dock_env
 from advisor_family import advisor_same_family
 from team_env import Team, child_env, column, git_toplevel, main, quiet, read_env_file, rows_of, usage
 
@@ -42,21 +44,36 @@ BUILTIN = (
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 TOKEN_ITEM = "agent-team/claude/oauth-token"
 TOKEN_VAR = "CLAUDE_CODE_OAUTH_TOKEN"
+CONFIG_KEY = "CLAUDE_CONFIG_DIR"
 PREFLIGHT_SCRIPTS = Path(__file__).resolve().parents[4] / "run-preflight" / "scripts"
 SECRET_RUN = PREFLIGHT_SCRIPTS / "secret-run.py"
 LOGIN = "login"
 TOKEN = "token"
 
 
+@functools.cache
+def _dock_config_dir(ship):
+    return dock_env(ship, "claude", CONFIG_KEY)[0]
+
+
+def explicit_config_dir(team):
+    """The CLAUDE_CONFIG_DIR claude runs with, or None: inside a ship its dock's, else team.env's or the caller's."""
+    # a ship on another harness has no CLAUDE_CONFIG_DIR of its own, but Admiral runs its claude boats with the dock's
+    return (team.ship and _dock_config_dir(team.ship)) or team.get(CONFIG_KEY) or None
+
+
 def config_dir(team):
-    return team.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
+    return explicit_config_dir(team) or os.path.join(os.path.expanduser("~"), ".claude")
 
 
 def claude_env(team):
-    """A `claude` call's environment: as sourcing did, team.env replaces a CLAUDE_CONFIG_DIR the caller exports."""
+    """A `claude` call's environment: the dock's CLAUDE_CONFIG_DIR inside a ship, else team.env's over the caller's."""
+    if team.ship and _dock_config_dir(team.ship):
+        return child_env({CONFIG_KEY: _dock_config_dir(team.ship)})
     # never export one the caller didn't: even ~/.claude moves where claude keeps .claude.json
-    key = "CLAUDE_CONFIG_DIR"
-    return child_env({key: team.values[key]} if key in team.values and key in os.environ else {})
+    if CONFIG_KEY in team.values and CONFIG_KEY in os.environ:
+        return child_env({CONFIG_KEY: team.values[CONFIG_KEY]})
+    return child_env({})
 
 
 def transcript_of(team, session_id):

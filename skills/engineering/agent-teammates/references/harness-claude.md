@@ -59,6 +59,7 @@ With `ADMIRAL_SHIP` set (caller's environment or `team.env`), the admiral driver
 Run `python3 <teammates>/drivers/claude/preflight.py <team-dir>` and settle every `FAIL` with the fix it prints. It fails when `claude` isn't logged in, when the repository isn't trusted, and, under `PERMISSION_MODE=bypassPermissions`, when the bypass disclaimer isn't accepted. It never changes Claude Code's settings itself.
 
 - **Login.** Teammates use Claude Code's own login when it has one. Otherwise they use a `claude setup-token` token stored as `agent-team/claude/oauth-token` with run-preflight's `secret-store.py`, and `launch` hands it to the daemon. With the stored token, preflight fails while a daemon already runs; the engineer stops it, never you.
+- **Config dir.** Inside an Admiral ship, on any harness, every `claude` call the driver makes runs with the `CLAUDE_CONFIG_DIR` of the ship's fleet dock (`fleets.<fleet>.claude.env` in `~/.admiral/config.json`), the one Admiral starts the ship's Claude boats with, so login and trust are checked there. A dock without one leaves `team.env`'s or the caller's. Outside a ship, `team.env`'s `CLAUDE_CONFIG_DIR` replaces one the caller exports.
 - **Trust.** Worktrees inside a repository the engineer has opened in Claude Code inherit its trust, and anything else fails to launch with "Workspace not trusted".
 - **Environment.** Teammates take the daemon's environment, not the launcher's: a variable set after the daemon started never reaches them.
 
