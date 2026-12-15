@@ -11,9 +11,8 @@ import shutil
 import subprocess
 import sys
 
-from admiral_lib import OLD_ADMIRAL, Team, crew_list, crew_takes, hop, main, on_path
+from admiral_lib import OLD_ADMIRAL, Team, crew_list, crew_takes, dock_env, hop, main, on_path
 
-FLEET_COLUMNS = 3
 BG_LINES = re.compile(r"(OK|FAIL) +(claude (agents|background sessions)|a claude daemon)")
 
 
@@ -50,25 +49,9 @@ def covers(repo, entry):
 
 def codex_home(ship):
     """The CODEX_HOME and where it came from: the ship's dock in Admiral's config, else the environment, else ~."""
-    try:
-        ships = subprocess.run(["admiral", "ships"], capture_output=True, text=True, check=False).stdout
-        # tab-separated NAME SESSION FLEET ...; the ship matches by its name or its session name
-        fleet = next(
-            (
-                c[2]
-                for c in (row.split("\t") for row in ships.splitlines())
-                if len(c) >= FLEET_COLUMNS and ship in (c[0], c[1])
-            ),
-            None,
-        )
-        with open(os.path.join(os.path.expanduser("~"), ".admiral", "config.json")) as config:
-            cfg = json.load(config)
-        # Admiral stores a ~ as typed
-        home = os.path.expanduser(cfg["fleets"][fleet]["codex"]["env"]["CODEX_HOME"])
-        if home:
-            return home, f"the dock of fleet {fleet} (~/.admiral/config.json)"
-    except Exception:
-        pass
+    home, fleet = dock_env(ship, "codex", "CODEX_HOME")
+    if home:
+        return home, f"the dock of fleet {fleet} (~/.admiral/config.json)"
     if os.environ.get("CODEX_HOME"):
         return os.environ["CODEX_HOME"], "the coordinator's CODEX_HOME"
     return os.path.join(os.path.expanduser("~"), ".codex"), "the default ~/.codex"

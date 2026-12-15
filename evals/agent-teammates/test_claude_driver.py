@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from admiral_world import CLAUDE_DRIVER, SCRIPTS, WorldCase
+from admiral_world import ADMIRAL_DRIVER, CLAUDE_DRIVER, SCRIPTS, WorldCase
 
 LAUNCH = SCRIPTS / "launch-teammate.py"
 CLOSE = SCRIPTS / "close-teammate.py"
@@ -50,6 +50,53 @@ class ConfigDirCase(WorldCase):
         done = self.w.run(CLAUDE_DRIVER / "preflight.py", self.w.team, ship=None, **env)
         self.assertEqual(done.code, 0, done.text)
         self.assertEqual(self.seen(), [("agents", self.profile), ("auth", self.profile)])
+
+
+class TestShipDock(WorldCase):
+    """Inside a ship, claude runs with the CLAUDE_CONFIG_DIR of the fleet's claude dock, whatever the ship runs on."""
+
+    def setUp(self):
+        super().setUp()
+        self.dock = self.w.root / "work-claude"
+        self.w.write_team_env(harness="copilot")
+        self.w.trust_checkout(config_dir=self.dock)
+        self.w.ctl_write("claude-login-dir", str(self.dock))
+        self.fleets({"work": {"claude": {"env": {"CLAUDE_CONFIG_DIR": str(self.dock)}}}})
+
+    def fleets(self, fleets):
+        path = self.w.home / ".admiral" / "config.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps({"fleets": fleets}))
+
+    def preflight(self, **env):
+        return self.w.run(CLAUDE_DRIVER / "preflight.py", self.w.team, TEAMMATE_HARNESS="claude", **env)
+
+    def configs(self):
+        return {c["config"] for c in self.w.calls("claude")}
+
+    def test_a_copilot_ship_checks_claude_under_the_docks_config_dir(self):
+        done = self.preflight()
+        self.assertEqual(done.code, 0, done.text)
+        self.assertEqual(self.configs(), {str(self.dock)})
+
+    def test_the_dock_wins_over_the_callers_config_dir(self):
+        done = self.preflight(CLAUDE_CONFIG_DIR=str(self.w.root / "callers"))
+        self.assertEqual(done.code, 0, done.text)
+        self.assertEqual(self.configs(), {str(self.dock)})
+
+    def test_the_admiral_drivers_preflight_passes_the_dock_on(self):
+        done = self.w.run(ADMIRAL_DRIVER / "preflight.py", self.w.team, TEAMMATE_HARNESS="claude")
+        self.assertFalse([ln for ln in done.out.splitlines() if ln.startswith("FAIL")], done.text)
+        self.assertEqual(self.configs(), {str(self.dock)})
+
+    def test_a_dock_without_a_config_dir_leaves_the_callers(self):
+        self.fleets({"work": {"copilot": {"env": {"COPILOT_HOME": "x"}}}})
+        done = self.preflight(CLAUDE_CONFIG_DIR=str(self.dock))
+        self.assertEqual(done.code, 0, done.text)
+        self.assertEqual(self.configs(), {str(self.dock)})
+        done = self.preflight()
+        self.assertEqual(done.code, 1, done.text)
+        self.assertTrue([ln for ln in done.out.splitlines() if ln.startswith("FAIL")], done.out)
 
 
 class TestZeroIsAValue(WorldCase):
