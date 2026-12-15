@@ -11,7 +11,7 @@
   "plugins": [
     {
       "name": "jasonbuffin",
-      "source": "./",
+      "source": "./skills",
       "description": "Promoted skills from skills/."
     }
   ]

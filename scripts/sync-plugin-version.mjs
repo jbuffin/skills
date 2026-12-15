@@ -9,9 +9,9 @@ const write = (path, data) => writeFileSync(new URL(path, root), `${JSON.stringi
 
 const { version } = read("package.json");
 
-const plugin = read(".claude-plugin/plugin.json");
+const plugin = read("skills/.claude-plugin/plugin.json");
 plugin.version = version;
-write(".claude-plugin/plugin.json", plugin);
+write("skills/.claude-plugin/plugin.json", plugin);
 
 const marketplace = read(".claude-plugin/marketplace.json");
 marketplace.metadata.version = version;

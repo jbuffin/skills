@@ -8,12 +8,13 @@ This repo publishes agent skills. Each skill is a folder with a `SKILL.md` (YAML
   `metadata.internal: true` and are never installed by `npx skills add`.
 - A skill moves to `skills/<category>/` only via `scripts/promote.sh <name> <category>`. It removes the
   internal flag, adds the skill's row to the Skills table in `README.md`, and adds a new category to the
-  `skills` array in `.claude-plugin/plugin.json` (the Claude Code plugin only loads categories listed
+  `skills` array in `skills/.claude-plugin/plugin.json` (the plugin only loads categories listed
   there). Do not hand-move skills between trees.
+- The plugin root is `skills/`. Keep symlinks out of it: Copilot CLI's plugin install fails on them.
 - When you rename or remove a skill, update its row in the README Skills table yourself.
   `scripts/validate.sh` fails if a promoted skill has no row.
 - When promoting or materially changing a skill, add a changeset (`npx changeset`; see `.changeset/README.md`).
-  Don't edit `version` in `package.json` or `.claude-plugin/*.json` by hand; the release workflow does it.
+  Don't edit `version` in `package.json` or the plugin manifests by hand; the release workflow does it.
 
 ## Writing skills
 

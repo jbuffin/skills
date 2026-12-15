@@ -44,7 +44,7 @@ def add_plugin_category(plugin_json: Path, category: str) -> None:
     data = json.loads(plugin_json.read_text(encoding="utf-8"))
     skills = data.get("skills", [])
     skills = [skills] if isinstance(skills, str) else skills
-    entry = f"./skills/{category}/"
+    entry = f"./{category}/"
     if entry not in skills:
         data["skills"] = [*skills, entry]
         plugin_json.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
@@ -61,7 +61,7 @@ def main(argv: list[str]) -> int:
     heading = category.replace("-", " ").title() if category else "General"
     add_readme_row(root / "README.md", heading, name, description(root / rel / "SKILL.md"))
     if category:
-        add_plugin_category(root / ".claude-plugin" / "plugin.json", category)
+        add_plugin_category(root / "skills" / ".claude-plugin" / "plugin.json", category)
     return 0
 
 
