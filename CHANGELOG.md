@@ -1,5 +1,13 @@
 # jasonbuffin-skills
 
+## 3.8.1
+
+### Patch Changes
+
+- [#332](https://github.com/jbuffin/skills/pull/332) [`4171e0c`](https://github.com/jbuffin/skills/commit/4171e0cae883efbbcae57e080d6c239de978af3b) Thanks [@jbuffin](https://github.com/jbuffin)! - agent-teammates: inside an Admiral ship the Claude driver runs `claude` with the fleet dock's `CLAUDE_CONFIG_DIR` (`fleets.<fleet>.claude.env` in `~/.admiral/config.json`). A Copilot or Codex ship has no `CLAUDE_CONFIG_DIR` of its own, so since the login check of [#320](https://github.com/jbuffin/skills/issues/320) the preflight checked login and trust under `~/.claude` and failed with "claude is not logged in" for a fleet whose Claude login lives elsewhere. The login `FAIL` now names the config dir it checked.
+
+- [#331](https://github.com/jbuffin/skills/pull/331) [`5c5ec09`](https://github.com/jbuffin/skills/commit/5c5ec094a5fca17116013443e2550c9ef0b69a13) Thanks [@jbuffin](https://github.com/jbuffin)! - The `jasonbuffin` plugin now installs in Copilot CLI and Codex as well as Claude Code. Its root is `skills/`, so an install copies only the promoted skills instead of the whole repo.
+
 ## 3.8.0
 
 ### Minor Changes
