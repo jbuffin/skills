@@ -84,4 +84,5 @@ jobs:
         with:
           node-version: 22
       - run: npx -y @anthropic-ai/claude-code@2.1.295 plugin validate .
+      - run: npx -y @anthropic-ai/claude-code@2.1.295 plugin validate skills
 

@@ -42,7 +42,7 @@ for file in "$root"/skills/*/SKILL.md "$root"/skills/*/*/SKILL.md "$root"/incuba
   fi
 done
 
-for json in "$root"/.claude-plugin/*.json; do
+for json in "$root"/.claude-plugin/marketplace.json "$root"/skills/.claude-plugin/plugin.json; do
   python3 -m json.tool "$json" >/dev/null 2>&1 || fail "${json#"$root"/}" "invalid JSON"
 done
 
@@ -51,19 +51,24 @@ python3 - "$root" <<'PY' || fail ".claude-plugin" "manifest versions differ from
 import json, sys
 root = sys.argv[1]
 want = json.load(open(f"{root}/package.json"))["version"]
-plugin = json.load(open(f"{root}/.claude-plugin/plugin.json")).get("version")
+plugin = json.load(open(f"{root}/skills/.claude-plugin/plugin.json")).get("version")
 market = json.load(open(f"{root}/.claude-plugin/marketplace.json")).get("metadata", {}).get("version")
 sys.exit(0 if plugin == market == want else 1)
 PY
 
 # The Claude Code plugin only loads category folders listed in plugin.json.
 plugin_skills="$(python3 -c 'import json,sys; s=json.load(open(sys.argv[1])).get("skills",[]); print("\n".join([s] if isinstance(s,str) else s))' \
-  "$root/.claude-plugin/plugin.json" 2>/dev/null || true)"
+  "$root/skills/.claude-plugin/plugin.json" 2>/dev/null || true)"
 for category in "$root"/skills/*/; do
   ls "$category"*/SKILL.md >/dev/null 2>&1 || continue
-  rel="skills/$(basename "$category")/"
-  grep -qxF "./$rel" <<<"$plugin_skills" || fail ".claude-plugin/plugin.json" "skills array is missing \"./$rel\""
+  rel="$(basename "$category")/"
+  grep -qxF "./$rel" <<<"$plugin_skills" || fail "skills/.claude-plugin/plugin.json" "skills array is missing \"./$rel\""
 done
+
+# Copilot CLI copies the plugin root (skills/) on install and aborts on a symlink it can't resolve.
+while IFS= read -r link; do
+  fail "${link#"$root"/}" "symlink inside the plugin root; commit a regular file"
+done < <(find "$root/skills" -type l)
 
 # Every promoted skill is listed in the README catalog.
 for file in "$root"/skills/*/SKILL.md "$root"/skills/*/*/SKILL.md; do

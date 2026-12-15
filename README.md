@@ -35,7 +35,9 @@ templates/AGENTS.template.md Generic AGENTS.md starting point for other repos.
 scripts/                     new-skill, promote, validate, and the check-* scripts.
 docs/                        Agent docs (docs/agents) and ADRs (docs/adr).
 .githooks/                   Optional pre-commit hook.
-.claude-plugin/              Claude Code plugin + marketplace manifests.
+.claude-plugin/              Plugin marketplace manifest (Claude Code, Copilot CLI, Codex).
+skills/.claude-plugin/       Plugin manifest. The plugin root is skills/, so installs copy only
+                             promoted skills.
 .changeset/                  Pending changesets; they become CHANGELOG.md entries on release.
 .github/ISSUE_TEMPLATE/      Issue forms: skill problem, skill idea.
 ```
@@ -49,11 +51,17 @@ npx skills add jbuffin/skills --skill <name>
 npx skills add jbuffin/skills            # all promoted skills
 ```
 
-As a Claude Code plugin, from a shell:
+As a plugin, from a shell (Claude Code, Copilot CLI or Codex):
 
 ```bash
 claude plugin marketplace add jbuffin/skills
 claude plugin install jasonbuffin@jbuffinskills
+
+copilot plugin marketplace add jbuffin/skills
+copilot plugin install jasonbuffin@jbuffinskills
+
+codex plugin marketplace add jbuffin/skills
+codex plugin add jasonbuffin@jbuffinskills
 ```
 
 Or inside a Claude Code session, type `/plugin marketplace add jbuffin/skills`, then
@@ -148,7 +156,7 @@ a PR doesn't release anything: its changeset waits on `main` until you decide to
 
 1. Run the release workflow by hand: Actions → release → Run workflow, or `gh workflow run release.yml`.
    It opens or refreshes a "Release skills" PR from the pending changesets. That PR bumps `package.json`,
-   copies the version into both `.claude-plugin/*.json` files (`scripts/sync-plugin-version.mjs`) and
+   copies the version into `.claude-plugin/marketplace.json` and `skills/.claude-plugin/plugin.json` (`scripts/sync-plugin-version.mjs`) and
    writes the changelog.
 2. Approve the PR's CI run. The PR is opened by the Actions token, so GitHub holds its checks until
    someone approves them: the "Approve workflows to run" button on the PR, or

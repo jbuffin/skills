@@ -9,6 +9,6 @@
   "repository": "https://github.com/jbuffin/skills",
   "license": "MIT",
   "skills": [
-    "./skills/engineering/"
+    "./engineering/"
   ]
 }
