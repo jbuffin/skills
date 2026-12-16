@@ -1,5 +1,6 @@
 """Shared by the Admiral driver's operations: the `admiral` CLI, harness operations and the launch helpers."""
 
+import calendar
 import json
 import os
 import re
@@ -42,6 +43,7 @@ USAGE = 5
 MISSING_OP = 127
 NAME_RULE = "lowercase letters and digits, with '-' inside (not first)"
 NAME_RE = re.compile(r"[a-z0-9][a-z0-9-]*")
+RFC3339 = re.compile(r"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(\.\d+)?(Z|[+-]\d\d:\d\d)")
 MEMBER_RULE = "lowercase letters and digits, with '-' inside (not first or last), up to 64 characters"
 OLD_ADMIRAL = "admiral crew launch has no --arg: Admiral newer than 0.3.0 is needed (main at 992f678 or later)"
 NO_MEMBER_ADMIRAL = "admiral crew launch has no --member: a newer Admiral is needed to launch a crew member"
@@ -111,24 +113,15 @@ def replace_file(path, text):
     os.replace(temp, path)
 
 
-def tasking_path(team, name):
-    return team.dir / f"admiral-{name}"
-
-
-def note_tasking(team, name, harness, since=None):
-    """Marks a boat whose report the driver saves, and when it was given its current job."""
-    replace_file(tasking_path(team, name), f"{harness} {int(time.time()) if since is None else since}\n")
-
-
-def read_tasking(team, name):
-    """(harness, since) of a boat whose report the driver saves, else None."""
-    if not NAME_RE.fullmatch(name):
+def epoch(stamp):
+    """An RFC 3339 time as epoch seconds, else None. 3.9's fromisoformat takes neither Z nor Go's fractions."""
+    found = RFC3339.fullmatch(stamp or "")
+    if not found:
         return None
-    try:
-        harness, since = tasking_path(team, name).read_text(encoding="utf-8").split()
-        return harness, int(since)
-    except (OSError, ValueError):
-        return None
+    base = calendar.timegm(time.strptime(found.group(1), "%Y-%m-%dT%H:%M:%S"))
+    zone = found.group(3)
+    offset = 0 if zone == "Z" else (1 if zone[0] == "+" else -1) * (int(zone[1:3]) * 3600 + int(zone[4:6]) * 60)
+    return base - offset + float(found.group(2) or 0)
 
 
 def boats_named(listing, name):

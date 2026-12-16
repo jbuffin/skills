@@ -5,7 +5,8 @@ import os
 import subprocess
 import sys
 
-from admiral_lib import Team, main, note_tasking, on_path, read_tasking, ship_arg, usage
+from admiral_lib import Team, main, on_path, ship_arg, usage
+from boat_report import restart_job
 
 ARGS = 3
 ANCHORED = 4
@@ -20,10 +21,8 @@ def run(argv):
     if not on_path():
         print("admiral is not on PATH")
         return 1
-    tasking = read_tasking(team, ident)
-    if tasking:
-        # before the send, so the turn it starts counts and the one before it doesn't
-        note_tasking(team, ident, tasking[0])
+    # before the send, so the message it gives counts as the new job
+    restart_job(team, ident)
     sys.stdout.flush()
     done = subprocess.run(
         ["admiral", "crew", "send", ident, *ship_arg(team)],

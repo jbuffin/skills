@@ -20,15 +20,14 @@ from admiral_lib import (
     crew_list,
     crew_takes,
     main,
-    note_tasking,
     on_path,
     secret_args,
     ship_arg,
-    tasking_path,
     toml_str,
     usage,
     zsh_quote,
 )
+from boat_report import forget_job, start_job
 
 ARGS = 6
 BAD_ARGS = 5
@@ -198,7 +197,7 @@ def run(argv):  # noqa: PLR0911, PLR0912
     for flag in raw:
         command += ["--arg", flag]
     command += ["--", f"You are teammate {name}. Read {prompt} and do exactly what it says."]
-    since = int(time.time())
+    since = time.time()
     started = subprocess.run(
         command,
         stdin=subprocess.DEVNULL,
@@ -218,9 +217,9 @@ def run(argv):  # noqa: PLR0911, PLR0912
         print(stop[1])
         return stop[0]
     if read_only and team.driver.th != "claude":
-        note_tasking(team, name, team.driver.th, since)
+        start_job(team, name, team.driver.th, since)
     else:
-        tasking_path(team, name).unlink(missing_ok=True)
+        forget_job(team, name)
     print(f"{name} -")
     print(
         f"  board: admiral attach {team.ship} {name}   ·   list: admiral crew list --ship {team.ship}   ·   "

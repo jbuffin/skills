@@ -1,6 +1,8 @@
 """Codex and Copilot teammates in an Admiral ship are crew boats, writers and read-only ones alike."""
 
 import json
+import os
+import shutil
 import sys
 import time
 import unittest
@@ -390,20 +392,44 @@ class TestCodexRawTail(WorldCase):
         self.assertEqual(len(self.w.crew_calls("list")), 1)
 
 
-def codex_turn(message, at):
+def stamped(at, kind, key, body):
+    """A transcript line; both harnesses stamp theirs to the millisecond."""
+    when = f"{time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime(at))}.{int(at % 1 * 1000):03d}Z"
+    return {"timestamp": when, "type": kind, key: body}
+
+
+def codex_job(at):
+    """The line a Codex rollout records a message given to the session with."""
+    payload = {"type": "item_completed", "turn_id": "t1", "item": {"type": "UserMessage"}}
+    return stamped(at, "event_msg", "payload", payload)
+
+
+def codex_end(message, at):
     """The line a Codex rollout ends a turn with."""
     payload = {"type": "task_complete", "turn_id": "t1", "last_agent_message": message}
-    return {"timestamp": rfc3339(at), "type": "event_msg", "payload": payload}
+    return stamped(at, "event_msg", "payload", payload)
+
+
+def codex_turn(message, at):
+    return [codex_job(at), codex_end(message, at)]
+
+
+def copilot_job(at, **data):
+    return stamped(at, "user.message", "data", {"content": "You are teammate alpha.", **data})
+
+
+def copilot_end(message, at):
+    """A Copilot turn's end: a message that calls a tool, then the closing one."""
+
+    def said(text, tools):
+        return stamped(at, "assistant.message", "data", {"content": text, "toolRequests": tools})
+
+    closed = stamped(at, "assistant.turn_end", "data", {"turnId": "1"})
+    return [said("looking first", [{"name": "view"}]), said(message, []), closed]
 
 
 def copilot_turn(message, at):
-    """A Copilot turn: a message that calls a tool, then the closing one."""
-
-    def said(text, tools):
-        return {"type": "assistant.message", "timestamp": rfc3339(at), "data": {"content": text, "toolRequests": tools}}
-
-    closed = {"type": "assistant.turn_end", "timestamp": rfc3339(at), "data": {"turnId": "1"}}
-    return [said("looking first", [{"name": "view"}]), said(message, []), closed]
+    return [copilot_job(at, delivery="idle"), *copilot_end(message, at)]
 
 
 class ReportCase(LaunchCase):
@@ -415,49 +441,84 @@ class ReportCase(LaunchCase):
         self.w.boats(boat("alpha", state, last_activity=rfc3339(time.time()), transcript=str(transcript)))
         done = self.w.run(STATUS, self.w.team)
         self.assertEqual((done.code, done.err), (OK, ""), done.text)
+        return done
 
     def report(self):
         report, marker = self.w.team / "reports" / "alpha.md", self.w.team / "reports" / "alpha.done"
         self.assertEqual(report.exists(), marker.exists())
         return report.read_text() if report.exists() else None
 
-
-class TestCodexReadOnlyReport(ReportCase):
-    def test_the_closing_message_of_a_finished_turn_is_the_report(self):
-        self.crew_launched("--read-only", "--role", "reviewer")
-        self.turns(codex_turn("## Findings\nnone", time.time()))
-        self.assertEqual(self.report(), "## Findings\nnone\n")
-
-    def test_a_finished_turn_counts_when_the_boat_reads_as_underway_again(self):
-        self.crew_launched("--read-only", "--role", "reviewer")
-        self.turns(codex_turn("findings", time.time()), state="underway")
-        self.assertEqual(self.report(), "findings\n")
-
-    def test_a_turn_that_ended_before_the_job_was_given_is_not_its_report(self):
-        self.crew_launched("--read-only", "--role", "reviewer")
-        self.turns(codex_turn("an earlier job", time.time() - 60))
-        self.assertIsNone(self.report())
-
-    def test_a_writer_boat_writes_its_own_report(self):
-        self.crew_launched("--role", "test-writer")
-        self.turns(codex_turn("done", time.time()))
-        self.assertIsNone(self.report())
-
-    def test_a_re_tasked_boat_reports_only_its_new_turn(self):
-        self.crew_launched("--read-only", "--role", "reviewer")
-        first = codex_turn("first round", time.time())
-        self.turns(first)
+    def backdated_marker(self):
         marker = self.w.team / "reports" / "alpha.done"
-        saved = marker.stat().st_mtime_ns
-        time.sleep(1.1)
+        os.utime(marker, (0, 0))
+        return marker
+
+    def retask(self):
         message = self.w.root / "round2.md"
         message.write_text("again\n")
         done = self.w.run(RETASK, self.w.team, "alpha", message)
         self.assertEqual(done.code, OK, done.text)
-        self.turns(first)
-        self.assertEqual(marker.stat().st_mtime_ns, saved)
-        self.turns(first, codex_turn("second round", time.time()))
+
+
+class TestCodexReadOnlyReport(ReportCase):
+    def test_the_closing_message_of_a_finished_turn_is_the_report(self):
+        self.crew_launched("--read-only", "--role", "reviewer")
+        self.turns(*codex_turn("## Findings\nnone", time.time()))
+        self.assertEqual(self.report(), "## Findings\nnone\n")
+
+    def test_a_finished_turn_counts_when_the_boat_reads_as_underway_again(self):
+        self.crew_launched("--read-only", "--role", "reviewer")
+        self.turns(*codex_turn("findings", time.time()), state="underway")
+        self.assertEqual(self.report(), "findings\n")
+
+    def test_a_turn_that_ended_before_the_job_was_given_is_not_its_report(self):
+        self.crew_launched("--read-only", "--role", "reviewer")
+        self.turns(*codex_turn("an earlier job", time.time() - 60))
+        self.assertIsNone(self.report())
+
+    def test_a_writer_boat_writes_its_own_report(self):
+        self.crew_launched("--role", "test-writer")
+        self.turns(*codex_turn("done", time.time()))
+        self.assertIsNone(self.report())
+
+    def test_the_old_turn_that_ends_after_a_re_task_is_not_the_new_jobs_report(self):
+        self.crew_launched("--read-only", "--role", "reviewer")
+        first_job = codex_job(time.time())
+        self.retask()
+        old_end = codex_end("first round", time.time() + 1)
+        self.turns(first_job, old_end)
+        self.assertIsNone(self.report())
+        self.turns(first_job, old_end, *codex_turn("second round", time.time() + 2))
         self.assertEqual(self.report(), "second round\n")
+
+    def test_a_re_tasked_boat_replaces_its_report_with_the_new_jobs(self):
+        self.crew_launched("--read-only", "--role", "reviewer")
+        first = codex_turn("first round", time.time())
+        self.turns(*first)
+        marker = self.backdated_marker()
+        self.retask()
+        self.turns(*first)
+        self.assertEqual(marker.stat().st_mtime, 0)
+        self.turns(*first, *codex_turn("second round", time.time() + 1))
+        self.assertEqual(self.report(), "second round\n")
+        self.assertGreater(marker.stat().st_mtime, 0)
+
+    def test_a_later_closing_message_replaces_the_report(self):
+        self.crew_launched("--read-only", "--role", "reviewer")
+        first = codex_turn("half the findings", time.time())
+        self.turns(*first)
+        marker = self.backdated_marker()
+        self.turns(*first, codex_end("all the findings", time.time() + 1))
+        self.assertEqual(self.report(), "all the findings\n")
+        self.assertGreater(marker.stat().st_mtime, 0)
+
+    def test_a_report_that_cant_be_saved_still_lists_the_boat(self):
+        self.crew_launched("--read-only", "--role", "reviewer")
+        reports = self.w.team / "reports"
+        shutil.rmtree(reports, ignore_errors=True)
+        reports.write_text("in the way\n")
+        done = self.turns(*codex_turn("findings", time.time()))
+        self.assertTrue(done.out.startswith("alpha "), done.text)
 
 
 class TestCopilotReadOnlyReport(ReportCase):
@@ -472,6 +533,25 @@ class TestCopilotReadOnlyReport(ReportCase):
         self.crew_launched("--read-only", "--role", "reviewer")
         self.turns(*copilot_turn("## Findings\nnone", time.time()))
         self.assertEqual(self.report(), "## Findings\nnone\n")
+
+    def test_a_job_steered_into_a_running_turn_gets_its_report(self):
+        self.crew_launched("--read-only", "--role", "reviewer")
+        first_job = copilot_job(time.time(), delivery="idle")
+        self.retask()
+        old = copilot_end("before the new job", time.time() + 1)
+        self.turns(first_job, *old)
+        self.assertIsNone(self.report())
+        steered = copilot_job(time.time() + 2, delivery="steering")
+        self.turns(first_job, *old, steered, *copilot_end("after it", time.time() + 3))
+        self.assertEqual(self.report(), "after it\n")
+
+    def test_a_message_copilot_writes_itself_is_not_a_new_job(self):
+        self.crew_launched("--read-only", "--role", "reviewer")
+        self.retask()
+        injected = copilot_job(time.time() + 1, source="memory")
+        sub = {**copilot_job(time.time() + 1), "agentId": "sub"}
+        self.turns(injected, sub, *copilot_end("before the new job", time.time() + 2))
+        self.assertIsNone(self.report())
 
 
 if __name__ == "__main__":

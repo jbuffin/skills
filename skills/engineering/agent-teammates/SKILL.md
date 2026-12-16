@@ -69,7 +69,7 @@ When `ADMIRAL_SHIP` is non-empty, in the caller's environment or in `team.env`, 
 - Re-task with `retask.py`, never SendMessage. The driver declares `SEND=script`, and `notify_when_idle` isn't available.
 - Find who is live with `admiral crew list --json`, not `claude agents`. Read output with `teammate-tail.py`, not `claude logs`.
 - `close-teammate.py` closes the crew boat. Board a boat with `admiral attach <ship> <crew>`.
-- A read-only Codex or Copilot boat can't write its report. Each `watch-teammates.py` poll saves the closing message of its finished turn as `reports/<name>.md` and creates the marker, so keep the watchdog armed.
+- A read-only Codex or Copilot boat can't write its report. Each `watch-teammates.py` poll saves the newest closing message that answers its latest job as `reports/<name>.md` and creates the marker, so keep the watchdog armed.
 - A launch under a name a crew boat already holds exits 5, and the launcher prints what to do next.
 - `VIEWER` is ignored: Admiral is the viewer, and no pane opens.
 - A launch never exits 2 and prints no `NO_BG`, so there is no subagent fallback. A failed launch is an error to report.

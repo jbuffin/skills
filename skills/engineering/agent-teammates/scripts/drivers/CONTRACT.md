@@ -100,4 +100,4 @@ The harness's own runtime checks: prints `OK` / `WARN` / `FAIL` lines, exits 1 i
 
 A driver may keep its own files per session under `<team-dir>` (name them after the driver, e.g. `<team-dir>/<harness>-<session-id>`). `launch` must record there whatever the driver's re-tasking (`send`) needs that `teammates.tsv` doesn't hold: the read-only flag, the model and the workdir.
 
-The admiral driver keeps `<team-dir>/admiral-<name>` for a read-only Codex or Copilot boat: its harness and when it got its current job. `status` saves the closing message of a turn that ended since then as `reports/<name>.md` and creates `reports/<name>.done`; `send` moves the time forward.
+The admiral driver keeps `<team-dir>/admiral-<name>` for a read-only Codex or Copilot boat: its harness and when it got its current job; `send` moves that time forward. `status` saves the newest closing message written after the session received that job as `reports/<name>.md` and creates `reports/<name>.done`, replacing both when a later one appears. Such a report lands only while something polls `status`, such as `watch-teammates.py`.
