@@ -262,10 +262,7 @@ def check_tools(tools: list[str]) -> None:
     for tool in tools:
         path = shutil.which(tool)
         if tool in ("python", "python3") and not (path and works_as_python(path)):
-            bad(
-                f"{tool} is not a working Python: install Python 3.9+ "
-                "(on Windows: winget install Python.Python.3.13)"
-            )
+            bad(f"{tool} is not a working Python: install Python 3.9+ (on Windows: winget install Python.Python.3.13)")
         elif path:
             ok(f"{tool} found")
         else:
