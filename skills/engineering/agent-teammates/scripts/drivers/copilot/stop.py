@@ -4,7 +4,9 @@
 import signal
 import time
 
-from copilot_lib import Team, alive, main, signal_group, state_num, state_path, state_put, usage
+from copilot_lib import Team, alive, job_of, main, signal_group, state_num, state_path, state_put, usage
+from supervisor import WINDOWS
+from supervisor import stop as stop_job
 
 ARGS = 2
 POLLS = 10
@@ -17,6 +19,10 @@ def run(argv):
     state = state_path(team.dir, argv[1])
     if not alive(state):
         return 1
+    if WINDOWS:
+        stop_job(job_of(state))
+        state_put(state, "stopped", 1)
+        return 0
     pgid = state_num(state, "pgid")
     state_put(state, "stopped", 1)
     signal_group(pgid, signal.SIGTERM)

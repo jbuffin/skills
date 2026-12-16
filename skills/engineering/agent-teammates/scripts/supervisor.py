@@ -1,0 +1,343 @@
+#!/usr/bin/env python3
+"""usage: supervisor.py <job-object-name> <command> [args...]"""
+
+import ctypes
+import re
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+from team_env import Refusal, main, usage
+
+WINDOWS = sys.platform == "win32"
+NAME = re.compile(r"agent-teammates-[A-Za-z0-9._-]+")
+# the script an npm .cmd shim hands to node, relative to the shim's folder
+SHIM_SCRIPT = re.compile(r'"%(?:~dp0|dp0%)\\?([^"%]+\.[cm]?js)"', re.IGNORECASE)
+NO_BG = 2
+START_WAIT = 30
+CLOSE_WAIT = 10
+POLL = 0.05
+
+JOB_OBJECT_QUERY = 0x0004
+JOB_OBJECT_TERMINATE = 0x0008
+KILL_ON_JOB_CLOSE = 0x2000
+BASIC_ACCOUNTING = 1
+EXTENDED_LIMITS = 9
+ALREADY_EXISTS = 183
+ACCESS_DENIED = 5
+CREATE_SUSPENDED = 0x0004
+STARTF_USESTDHANDLES = 0x0100
+HANDLE_FLAG_INHERIT = 1
+EVENT_MODIFY_STATE = 0x0002
+WAIT_OBJECT_0 = 0
+INFINITE = 0xFFFFFFFF
+FAILED = 0xFFFFFFFF
+
+# fixed-width types, so the layouts are the Windows ones wherever this is imported
+BOOL, DWORD, WORD, HANDLE, LPCWSTR = ctypes.c_int32, ctypes.c_uint32, ctypes.c_uint16, ctypes.c_void_p, ctypes.c_wchar_p
+
+
+class BasicLimits(ctypes.Structure):
+    _fields_ = [
+        ("PerProcessUserTimeLimit", ctypes.c_int64),
+        ("PerJobUserTimeLimit", ctypes.c_int64),
+        ("LimitFlags", DWORD),
+        ("MinimumWorkingSetSize", ctypes.c_size_t),
+        ("MaximumWorkingSetSize", ctypes.c_size_t),
+        ("ActiveProcessLimit", DWORD),
+        ("Affinity", ctypes.c_size_t),
+        ("PriorityClass", DWORD),
+        ("SchedulingClass", DWORD),
+    ]
+
+
+class ExtendedLimits(ctypes.Structure):
+    _fields_ = [
+        ("BasicLimitInformation", BasicLimits),
+        ("IoInfo", ctypes.c_uint64 * 6),
+        ("ProcessMemoryLimit", ctypes.c_size_t),
+        ("JobMemoryLimit", ctypes.c_size_t),
+        ("PeakProcessMemoryUsed", ctypes.c_size_t),
+        ("PeakJobMemoryUsed", ctypes.c_size_t),
+    ]
+
+
+class Accounting(ctypes.Structure):
+    _fields_ = [
+        ("TotalUserTime", ctypes.c_int64),
+        ("TotalKernelTime", ctypes.c_int64),
+        ("ThisPeriodTotalUserTime", ctypes.c_int64),
+        ("ThisPeriodTotalKernelTime", ctypes.c_int64),
+        ("TotalPageFaultCount", DWORD),
+        ("TotalProcesses", DWORD),
+        ("ActiveProcesses", DWORD),
+        ("TotalTerminatedProcesses", DWORD),
+    ]
+
+
+class StartupInfo(ctypes.Structure):
+    _fields_ = [
+        ("cb", DWORD),
+        ("lpReserved", LPCWSTR),
+        ("lpDesktop", LPCWSTR),
+        ("lpTitle", LPCWSTR),
+        ("dwX", DWORD),
+        ("dwY", DWORD),
+        ("dwXSize", DWORD),
+        ("dwYSize", DWORD),
+        ("dwXCountChars", DWORD),
+        ("dwYCountChars", DWORD),
+        ("dwFillAttribute", DWORD),
+        ("dwFlags", DWORD),
+        ("wShowWindow", WORD),
+        ("cbReserved2", WORD),
+        ("lpReserved2", ctypes.c_void_p),
+        ("hStdInput", HANDLE),
+        ("hStdOutput", HANDLE),
+        ("hStdError", HANDLE),
+    ]
+
+
+class ProcessInformation(ctypes.Structure):
+    _fields_ = [("hProcess", HANDLE), ("hThread", HANDLE), ("dwProcessId", DWORD), ("dwThreadId", DWORD)]
+
+
+class NoBreakaway(Refusal):
+    def __init__(self):
+        super().__init__(
+            "NO_BG: this shell's sandbox won't let a teammate outlive it; run the launch outside the sandbox,"
+            " through the harness's own approval",
+            NO_BG,
+        )
+
+
+def kernel32():
+    lib = ctypes.WinDLL("kernel32", use_last_error=True)
+    pointer = ctypes.c_void_p
+    for name, restype, argtypes in (
+        ("CreateJobObjectW", HANDLE, [pointer, LPCWSTR]),
+        ("OpenJobObjectW", HANDLE, [DWORD, BOOL, LPCWSTR]),
+        ("SetInformationJobObject", BOOL, [HANDLE, ctypes.c_int, pointer, DWORD]),
+        ("QueryInformationJobObject", BOOL, [HANDLE, ctypes.c_int, pointer, DWORD, pointer]),
+        ("AssignProcessToJobObject", BOOL, [HANDLE, HANDLE]),
+        ("TerminateJobObject", BOOL, [HANDLE, DWORD]),
+        (
+            "CreateProcessW",
+            BOOL,
+            [LPCWSTR, pointer, pointer, pointer, BOOL, DWORD, pointer, LPCWSTR, pointer, pointer],
+        ),
+        ("ResumeThread", DWORD, [HANDLE]),
+        ("TerminateProcess", BOOL, [HANDLE, DWORD]),
+        ("WaitForSingleObject", DWORD, [HANDLE, DWORD]),
+        ("GetExitCodeProcess", BOOL, [HANDLE, pointer]),
+        ("GetStdHandle", HANDLE, [DWORD]),
+        ("SetHandleInformation", BOOL, [HANDLE, DWORD, DWORD]),
+        ("CreateEventW", HANDLE, [pointer, BOOL, BOOL, LPCWSTR]),
+        ("OpenEventW", HANDLE, [DWORD, BOOL, LPCWSTR]),
+        ("SetEvent", BOOL, [HANDLE]),
+        ("CloseHandle", BOOL, [HANDLE]),
+    ):
+        function = getattr(lib, name)
+        function.restype, function.argtypes = restype, argtypes
+    return lib
+
+
+def last_error():
+    return ctypes.WinError(ctypes.get_last_error())
+
+
+def job_name(suffix):
+    return f"agent-teammates-{suffix}"
+
+
+def resolve_shim(shim):
+    """An npm .cmd shim as [node, script], so no argument goes through cmd.exe; None when either is missing."""
+    folder = Path(shim).parent
+    try:
+        found = SHIM_SCRIPT.search(Path(shim).read_text(encoding="utf-8", errors="replace"))
+    except OSError:
+        return None
+    if not found:
+        return None
+    script = folder.joinpath(*found.group(1).split("\\"))
+    beside = folder / "node.exe"
+    node = str(beside) if beside.is_file() else shutil.which("node")
+    return [node, str(script)] if node and script.is_file() else None
+
+
+def command(argv):
+    """argv as CreateProcessW can run it on Windows; unchanged elsewhere."""
+    if not WINDOWS:
+        return argv
+    found = shutil.which(argv[0])
+    if not found:
+        raise OSError(f"{argv[0]} is not on PATH")
+    if not found.lower().endswith((".cmd", ".bat")):
+        return [found, *argv[1:]]
+    resolved = resolve_shim(found)
+    if not resolved:
+        raise OSError(f"{found} is a batch file with no node script that can be run in its place")
+    return [*resolved, *argv[1:]]
+
+
+def active_processes(name):
+    """The named Job Object's active process count, or None when no Job Object has that name."""
+    if not NAME.fullmatch(name):
+        return None
+    k32 = kernel32()
+    job = k32.OpenJobObjectW(JOB_OBJECT_QUERY, False, name)
+    if not job:
+        return None
+    try:
+        info = Accounting()
+        ok = k32.QueryInformationJobObject(job, BASIC_ACCOUNTING, ctypes.byref(info), ctypes.sizeof(info), None)
+        return info.ActiveProcesses if ok else None
+    finally:
+        k32.CloseHandle(job)
+
+
+def wait_closed(name):
+    """A finished turn's supervisor holds the name for a moment longer."""
+    end = time.time() + CLOSE_WAIT
+    while active_processes(name) is not None and time.time() < end:
+        time.sleep(POLL)
+
+
+def spawn(argv, name, cwd, **popen):
+    """Starts a supervisor process that runs argv in the named Job Object; returns its Popen once argv runs."""
+    # never the caller's pipes: a caller reading them would wait for the whole turn
+    popen = {"stdin": subprocess.DEVNULL, "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, **popen}
+    if not NAME.fullmatch(name):
+        raise OSError(f"bad Job Object name {name!r}")
+    wait_closed(name)
+    k32 = kernel32()
+    # '+' is outside NAME, so no Job Object can take the event's name
+    ready = k32.CreateEventW(None, True, False, f"{name}+ready")
+    if not ready:
+        raise last_error()
+    try:
+        try:
+            proc = subprocess.Popen(
+                [sys.executable, str(Path(__file__).resolve()), name, *argv],
+                cwd=cwd,
+                creationflags=subprocess.CREATE_BREAKAWAY_FROM_JOB | subprocess.CREATE_NO_WINDOW,
+                **popen,
+            )
+        except PermissionError as refused:
+            if refused.winerror == ACCESS_DENIED:
+                raise NoBreakaway from refused
+            raise
+        end = time.time() + START_WAIT
+        while time.time() < end:
+            exited = proc.poll() is not None
+            # read the event after the exit, so a turn that already ended still counts as started
+            if k32.WaitForSingleObject(ready, int(POLL * 1000)) == WAIT_OBJECT_0:
+                return proc
+            if exited:
+                break
+        proc.kill()
+        proc.wait()
+        raise OSError(f"the turn's supervisor didn't start {argv[0]}")
+    finally:
+        k32.CloseHandle(ready)
+
+
+def start(argv, name, cwd):
+    """Starts a turn with no input or output; returns a JSON-able record for alive() and stop()."""
+    return {"name": name, "pid": spawn(argv, name, cwd).pid}
+
+
+def alive(record):
+    return bool(active_processes(record["name"]))
+
+
+def stop(record):
+    """Terminates the turn's Job Object and waits for its name to go; False when there is none."""
+    name = record["name"]
+    if not NAME.fullmatch(name):
+        return False
+    k32 = kernel32()
+    job = k32.OpenJobObjectW(JOB_OBJECT_QUERY | JOB_OBJECT_TERMINATE, False, name)
+    if not job:
+        return False
+    try:
+        stopped = bool(k32.TerminateJobObject(job, 1))
+    finally:
+        k32.CloseHandle(job)
+    wait_closed(name)
+    return stopped
+
+
+def create_job(k32, name):
+    job = k32.CreateJobObjectW(None, name)
+    if not job:
+        raise last_error()
+    if ctypes.get_last_error() == ALREADY_EXISTS:
+        raise OSError(f"a turn already holds the Job Object {name}")
+    limits = ExtendedLimits()
+    limits.BasicLimitInformation.LimitFlags = KILL_ON_JOB_CLOSE
+    if not k32.SetInformationJobObject(job, EXTENDED_LIMITS, ctypes.byref(limits), ctypes.sizeof(limits)):
+        raise last_error()
+    return job
+
+
+def std_handles(k32):
+    """This process's stdin, stdout and stderr, made inheritable."""
+    handles = [k32.GetStdHandle(DWORD(number).value) for number in (-10, -11, -12)]
+    for handle in handles:
+        k32.SetHandleInformation(handle, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT)
+    return handles
+
+
+def run_in_job(name, argv):
+    """Runs argv in a new Job Object to its end: its exit code. This process's exit closes the job."""
+    argv = command(argv)
+    k32 = kernel32()
+    job = create_job(k32, name)
+    startup = StartupInfo(cb=ctypes.sizeof(StartupInfo), dwFlags=STARTF_USESTDHANDLES)
+    startup.hStdInput, startup.hStdOutput, startup.hStdError = std_handles(k32)
+    info = ProcessInformation()
+    line = ctypes.create_unicode_buffer(subprocess.list2cmdline(argv))
+    if not k32.CreateProcessW(
+        argv[0],
+        line,
+        None,
+        None,
+        True,
+        CREATE_SUSPENDED,
+        None,
+        None,
+        ctypes.byref(startup),
+        ctypes.byref(info),
+    ):
+        raise last_error()
+    if not k32.AssignProcessToJobObject(job, info.hProcess) or k32.ResumeThread(info.hThread) == FAILED:
+        problem = last_error()
+        k32.TerminateProcess(info.hProcess, 1)
+        raise problem
+    k32.CloseHandle(info.hThread)
+    ready = k32.OpenEventW(EVENT_MODIFY_STATE, False, f"{name}+ready")
+    if ready:
+        k32.SetEvent(ready)
+        k32.CloseHandle(ready)
+    k32.WaitForSingleObject(info.hProcess, INFINITE)
+    code = DWORD()
+    k32.GetExitCodeProcess(info.hProcess, ctypes.byref(code))
+    k32.CloseHandle(info.hProcess)
+    return ctypes.c_int32(code.value).value
+
+
+def run(argv):
+    if len(argv) < 2 or not WINDOWS or not NAME.fullmatch(argv[0]):  # noqa: PLR2004
+        return usage(__doc__)
+    try:
+        return run_in_job(argv[0], argv[1:])
+    except OSError as problem:
+        print(problem, file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    main(run)

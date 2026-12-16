@@ -5,6 +5,11 @@ import contextlib
 import os
 import subprocess
 import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from supervisor import command as runnable
 
 MIN_ARGS = 6
 COMPLETED = b'"type":"turn.completed"'
@@ -31,7 +36,7 @@ def main(argv):
     remove(marker)
     remove(out)
     try:
-        code = subprocess.run(command, check=False).returncode
+        code = subprocess.run(runnable(command), check=False).returncode
     except OSError as err:
         print(err, file=sys.stderr)
         code = 127
