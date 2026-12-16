@@ -329,7 +329,7 @@ class TestPython(PreflightCase):
                 self.settings(f"REQUIRED_TOOLS={name}")
                 done = self.preflight()
                 self.assert_passes(done)
-                self.line(done, "OK", f"{name} ")
+                self.assertRegex(self.line(done, "OK", name), rf"\b{name}\b")
 
     def test_helpers_never_run_under_a_python_found_on_path(self):
         ran = [self.recorder(name) for name in ("python", "python3")]
