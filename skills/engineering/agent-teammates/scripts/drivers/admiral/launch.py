@@ -118,6 +118,18 @@ def quietly(args):
     subprocess.run(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
 
 
+def name_taken(team, name):
+    """What to do about a name a boat already holds; only a boat this run launched is this run's to close."""
+    if team.field(name, 2) != name:
+        return f"this run didn't launch {name}; launch under another name"
+    close = f"close it with close-teammate.py {team.dir} {name}, then launch again"
+    row = boat_row(crew_list(team), name)
+    # an anchored boat takes no message, and an unread listing can't say it isn't anchored
+    if row and not row.startswith(("anchored", "missing")):
+        return f"{name} is still this run's crew boat: send it the new work with retask.py, or {close}"
+    return f"{name} is still this run's crew boat: {close}"
+
+
 def wait_for_activity(team, name, workdir, ships):
     """Poll until the boat shows activity. Returns an (exit code, message) to stop with, or None once it is live."""
     wait, poll = int(team.get("LAUNCH_WAIT")), float(team.get("LAUNCH_POLL"))
@@ -195,6 +207,8 @@ def run(argv):  # noqa: PLR0911, PLR0912
     )
     if started.returncode != 0:
         print(started.stdout.rstrip("\n"))
+        if started.returncode == BAD_ARGS and "crew name taken" in started.stdout:
+            print(name_taken(team, name))
         return BAD_ARGS if started.returncode in (5, 2) else 1
     stop = wait_for_activity(team, name, workdir, ships)
     if stop:

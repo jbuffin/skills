@@ -193,6 +193,41 @@ class TestLaunchExitCodes(LaunchCase):
         self.assertEqual([a for a in self.w.admiral() if a[:2] == ["crew", "launch"]], [])
 
 
+TAKEN = 'admiral: crew name taken: "alpha" is already a crew boat of this ship\n'
+
+
+class TestLaunchNameTaken(LaunchCase):
+    def taken(self, state, registered=True):
+        if registered:
+            self.w.register("alpha", "alpha")
+        self.w.boats(boat("alpha", state, last_activity=rfc3339(time.time())))
+        self.w.ctl_write("launch.rc", "5")
+        self.w.ctl_write("launch.msg", TAKEN)
+        before = self.w.registry()
+        done = self.launch("--role", "test-writer")
+        self.assertEqual(done.code, USAGE, done.text)
+        self.assertIn(TAKEN.strip(), done.text)
+        self.assertEqual(self.w.registry(), before)
+        calls = [a[:2] for a in self.w.admiral()]
+        self.assertEqual((calls.count(["crew", "launch"]), calls.count(["crew", "close"])), (1, 0), calls)
+        return done.text
+
+    def test_the_runs_own_idle_boat_is_re_tasked_or_closed(self):
+        text = self.taken("idle")
+        self.assertIn("retask.py", text)
+        self.assertIn("close-teammate.py", text)
+
+    def test_the_runs_own_anchored_boat_is_closed_first(self):
+        text = self.taken("anchored")
+        self.assertIn("close-teammate.py", text)
+        self.assertNotIn("retask.py", text)
+
+    def test_a_boat_the_run_did_not_launch_is_left_alone(self):
+        text = self.taken("idle", registered=False)
+        self.assertNotIn("close-teammate.py", text)
+        self.assertNotIn("retask.py", text)
+
+
 class TestLaunchWait(LaunchCase):
     """A launch succeeds only after the boat's first hook, as the claude driver fails fast on an untrusted folder."""
 
