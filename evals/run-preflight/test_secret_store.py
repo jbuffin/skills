@@ -8,13 +8,10 @@ import sys
 import time
 import unittest
 
+if sys.platform != "win32":
+    import pty
+
 from secret_world import SCRIPTS, USER, VALUE, SecretCase
-
-from evals.helpers import skip_on_windows
-
-skip_on_windows("run-preflight isn't ported to Windows yet: #297")
-
-import pty  # noqa: E402
 
 SERVICE = "agent-team/fake-test/token"
 PRINT_GOT = "import os, sys; sys.stdout.write(os.environ['GOT'])"
@@ -42,6 +39,7 @@ class TestSecretStore(SecretCase):
     def test_piped_value_lands_in_the_store_and_never_on_argv(self):
         self.assert_stored(self.store(SERVICE))
 
+    @unittest.skipIf(sys.platform == "win32", "Windows has no pty")
     def test_value_typed_at_a_terminal_is_stored_without_echo(self):
         pid, terminal = pty.fork()
         if pid == 0:

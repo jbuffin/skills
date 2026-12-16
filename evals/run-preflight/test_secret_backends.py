@@ -6,10 +6,6 @@ import unittest
 
 from secret_world import TOOL, VALUE, SecretCase
 
-from evals.helpers import skip_on_windows
-
-skip_on_windows("run-preflight isn't ported to Windows yet: #297")
-
 SERVICE = "agent-team/fake-test/token"
 CRED = "agent-team_fake-test_token"
 CHILD = "import os, sys; sys.exit(0 if os.environ.get('DEMO_TOKEN') == os.environ['EXPECTED'] else 9)"

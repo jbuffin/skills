@@ -22,7 +22,6 @@ UNTIL = "2026-09-30T00:00:00Z"
 PR = "https://github.com/example/fixture/pull/%d"
 COMMAND = "Bash(gh api user --jq .login)"
 TS_FORMAT = "%Y-%m-%dT%H:%M:%SZ"
-CRLF_STATE = "retro-analyze.py misses `## Autopilot calls` in a CRLF state.md, which Windows writes"
 
 
 def parse_ts(text):
@@ -318,7 +317,6 @@ class FiveReviewsTest(RetroCase):
         self.assertIsNone(f["proposed"])
 
     def test_finding_evidence_names_the_denied_command(self):
-        skip_on_windows(CRLF_STATE)
         result, teams = self.result()
         evidence = result.findings[0]["evidence"]
         self.assertEqual(
@@ -790,7 +788,6 @@ class AutopilotCallsTest(RetroCase):
         return self.analyse(log, states=states)
 
     def test_section_text_is_attached_up_to_the_next_heading(self):
-        skip_on_windows(CRLF_STATE)
         r = self.two_permission_runs({"x": order_state(1, f"- denied `{COMMAND}`"), "y": order_state(2, "- nothing")})
         calls = [e["autopilot_calls"] for e in r.findings[0]["evidence"]]
         self.assertIn(COMMAND, calls[0])
@@ -798,10 +795,21 @@ class AutopilotCallsTest(RetroCase):
         self.assertNotIn("Nothing else.", calls[0])
 
     def test_section_at_the_end_of_the_file(self):
-        skip_on_windows(CRLF_STATE)
         text = "# State\n\n- Order: <%s>\n\n## Autopilot calls\n\n- last words\n" % (PR % 1)
         r = self.two_permission_runs({"x": text})
         self.assertIn("last words", r.findings[0]["evidence"][0]["autopilot_calls"])
+
+    def test_a_crlf_state_file_reads_like_an_lf_one(self):
+        log = Log()
+        log.run("a", 1, ["permission:Bash"])
+        log.run("b", 2, ["permission:Bash"])
+        sb = self.sandbox()
+        for number, name in ((1, "x"), (2, "y")):
+            text = order_state(number, "- first\n- second").replace("\n", "\r\n")
+            (sb.write_state(name, "") / "state.md").write_bytes(text.encode())
+        r = self.analyse(log, sb=sb)
+        calls = [e["autopilot_calls"] for e in r.findings[0]["evidence"]]
+        self.assertEqual(calls, ["- first\n- second"] * 2)
 
     def test_null_without_a_state_file_or_a_section(self):
         r = self.two_permission_runs({"x": "# State\n\n- Order: <%s>\n\n## Notes\n\nNo calls here.\n" % (PR % 1)})
@@ -815,7 +823,6 @@ class AutopilotCallsTest(RetroCase):
         self.assertEqual([e["autopilot_calls"] for e in r.findings[0]["evidence"]], [None, None])
 
     def test_long_sections_are_cut_at_4000_characters(self):
-        skip_on_windows(CRLF_STATE)
         r = self.two_permission_runs({"x": order_state(1, "y" * 6000)})
         calls = r.findings[0]["evidence"][0]["autopilot_calls"]
         self.assertLessEqual(len(calls), 4000)
@@ -967,7 +974,7 @@ class ArgumentsTest(RetroCase):
 
     @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root can read any file")
     def test_unreadable_outcomes_file_exits_2(self):
-        skip_on_windows("chmod can't make a file unreadable on Windows")
+        skip_on_windows("Windows has no unreadable-file mode")
         sb = self.sandbox()
         sb.write_lines(sb.outcomes, Log())
         sb.outcomes.chmod(0)

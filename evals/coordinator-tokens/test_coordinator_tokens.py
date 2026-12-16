@@ -8,7 +8,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from evals.helpers import run_script, skip_on_windows
+from evals.helpers import run_script
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
@@ -24,7 +24,6 @@ PROMPTS = "Write prompts/ (job files)"
 RUN_DIR = "Edit/Write run directory"
 REPO_FILES = "Edit/Write repo, worktree or elsewhere"
 SCRIPTS = "commodore scripts"
-SLASH_PATHS = "coordinator-tokens.py only reads run paths written with forward slashes"
 
 SIDE_KEYS = {"active_hours", "active_hours_per_unit", "tool_calls", "tool_calls_per_unit"}
 
@@ -198,7 +197,6 @@ class MixedCase(TempDirCase):
         self.path = s.save()
 
     def test_each_category_counts_its_calls_and_they_sum_to_the_total(self):
-        skip_on_windows(SLASH_PATHS)
         out = run_json("--units", "5", self.path)
         self.assertEqual(
             counts(out),
@@ -220,13 +218,11 @@ class MixedCase(TempDirCase):
         self.assertEqual(sum(counts(out).values()), out["tool_calls"]["total"])
 
     def test_units_come_from_state_md_when_not_given(self):
-        skip_on_windows(SLASH_PATHS)
         out = run_json(self.path)
         self.assertEqual(out["units"], 5)
         self.assertEqual(out["tool_calls"]["per_unit"], 4.0)
 
     def test_units_flag_wins_over_state_md(self):
-        skip_on_windows(SLASH_PATHS)
         tc = run_json("--units", "10", self.path)["tool_calls"]
         self.assertEqual(tc["per_unit"], 2.0)
         by_category = {row["category"]: row["per_unit"] for row in tc["categories"]}
@@ -431,9 +427,22 @@ class ResultWriteKindsCase(TempDirCase):
         self.assertEqual(split["after_result"]["tool_calls"], 1)
 
 
+class BackslashPathCase(TempDirCase):
+    def test_backslash_run_paths_are_read_like_slash_ones(self):
+        run = str(make_run(self.tmp)).replace("/", "\\")
+        s = Session(self.tmp, "backslash.jsonl")
+        s.call(0, tool("Read", file_path=f"{run}\\state.md"))
+        s.call(60, tool("Write", file_path=f"{run}\\state.md", content="# State\n"))
+        s.call(120, tool("Write", file_path=f"{run}\\prompts\\alpha.md", content="brief"))
+        s.call(180, tool("Write", file_path=f"{run}\\brief.md", content="b"))
+        out = run_json(s.save())
+        self.assertEqual(counts(out), {"Read": 1, STATE_MD: 1, PROMPTS: 1, RUN_DIR: 1})
+        self.assertEqual(out["units"], 5)
+        self.assertIn("state.md", [row["source"] for row in out["breakdown"]])
+
+
 class ExistingOutputCase(TempDirCase):
     def test_context_totals_and_breakdown(self):
-        skip_on_windows(SLASH_PATHS)
         run = make_run(self.tmp)
         s = Session(self.tmp, "old.jsonl")
         s.call(0, tool("Read", file_path=f"{run}/state.md"))
