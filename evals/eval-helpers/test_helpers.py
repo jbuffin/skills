@@ -41,14 +41,13 @@ sys.exit(7)
 def temp_dir(testcase):
     tmp = tempfile.TemporaryDirectory()
     testcase.addCleanup(tmp.cleanup)
-    path = Path(tmp.name).resolve() / "with space"
-    path.mkdir()
-    return path
+    return Path(tmp.name).resolve()
 
 
 class RunScript(unittest.TestCase):
     def test_runs_the_script_with_this_interpreter_and_passes_everything_through(self):
-        root = temp_dir(self)
+        root = temp_dir(self) / "with space"
+        root.mkdir()
         script = root / "probe.py"
         script.write_text(PROBE_SCRIPT, encoding="utf-8")
         cwd = root / "cwd"
@@ -77,6 +76,7 @@ class RunScript(unittest.TestCase):
 
 class Fake(unittest.TestCase):
     def fake(self):
+        # No space in this path: cmd /c strips the outer quotes of a line that starts with one and has more.
         root = temp_dir(self)
         self.bin = root / "bin"
         self.bin.mkdir()
