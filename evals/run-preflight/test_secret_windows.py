@@ -5,7 +5,7 @@ import shutil
 import sys
 import unittest
 
-from secret_world import SCRIPTS, VALUE, SecretCase
+from secret_world import SCRIPTS, VALUE, SecretCase, write_executable
 
 SERVICE = "agent-team/fake-test/token"
 FILE_NAME = "agent-team_fake-test_token"
@@ -349,6 +349,70 @@ class TestSecretRunOnWindows(WindowsCase):
                 self.item_in(backend)
                 done = self.secret_run(code="import os, sys; sys.exit(9 if 'SECRET_BACKEND' in os.environ else 0)")
                 self.assert_exit(done, 0)
+
+
+class TestUnpassableValues(WindowsCase):
+    def test_a_wincred_value_that_is_not_printable_ascii_is_refused_without_showing_it(self):
+        # UTF-16, as the Credential Manager UI stores it, and one with a byte that is not UTF-8.
+        for text in ("ZQJ", "ZQJ\u00e9"):
+            with self.subTest(text=text):
+                self.windows("wincred")
+                self.seed_windows("wincred", SERVICE, text.encode("utf-16-le"))
+                done = self.secret_run(code="print('child ran')")
+                self.assert_exit(done, 1)
+                self.assertEqual(done.stdout, "")
+                self.assertIn(SERVICE, done.stderr)
+                self.assertIn("secret-store.py", done.stderr)
+                for leak in ("Traceback", "ZQJ", "Z\x00", "0xe9", "\u00e9"):
+                    self.assertNotIn(leak, done.stderr)
+
+
+class TestDpapiServiceNames(WindowsCase):
+    def test_a_name_that_is_not_a_plain_file_name_is_refused(self):
+        names = [f"agent-team/a{char}b" for char in ":<>|?*"] + ["agent-team/token.", "agent-team/../token", ".."]
+        self.windows("dpapi")
+        for name in names:
+            for call in (("secret-store.py", name), ("secret-backend.py", "present", name)):
+                with self.subTest(name=name, script=call[0]):
+                    done = self.script(*call, stdin=VALUE + "\n")
+                    self.assert_exit(done, 5)
+                    self.assertNotIn("Traceback", done.stderr)
+        self.assertFalse((self.root / "localappdata").exists())
+
+
+@unittest.skipIf(sys.platform == "win32", "the planted programs are shell scripts")
+class TestProgramSearchOnWindows(WindowsCase):
+    def setUp(self):
+        super().setUp()
+        self.windows("wincred")
+        self.seed_windows("wincred", SERVICE)
+
+    def program(self, folder, name, marker):
+        write_executable(folder / name, f'#!/bin/sh\necho {marker} "$0"\n')
+
+    def run_named(self, command):
+        # "" and "." are how PATH names the working directory, where the scripts run from.
+        self.env["PATH"] = os.pathsep.join(["", ".", str(self.bin), os.environ["PATH"]])
+        return self.script("secret-run.py", SERVICE, "DEMO_TOKEN", "--", command)
+
+    def test_a_bare_name_runs_the_program_on_path_and_not_the_one_in_the_working_directory(self):
+        cases = (("demo-a", "demo-a.exe"), ("demo-b", "demo-b.com"), ("demo-c.exe", "demo-c.exe"))
+        for command, file in cases:
+            with self.subTest(command=command):
+                self.program(self.root, file, "planted")
+                self.program(self.bin, file, "real")
+                done = self.run_named(command)
+                self.assert_exit(done, 0)
+                self.assertEqual(done.stdout, f"real {self.bin / file}\n")
+
+    def test_a_name_only_in_the_working_directory_exits_127(self):
+        self.program(self.root, "demo-tool.exe", "planted")
+        for command in ("demo-tool", "demo-tool.exe"):
+            with self.subTest(command=command):
+                done = self.run_named(command)
+                self.assert_exit(done, 127)
+                self.assertEqual(done.stdout, "")
+                self.assertIn(command, done.stderr)
 
 
 class TestInstalledDirectory(WindowsCase):

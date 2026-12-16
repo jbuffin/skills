@@ -8,6 +8,7 @@ from __future__ import annotations
 import contextlib
 import ctypes
 import os
+import re
 import sys
 import types
 from ctypes import wintypes
@@ -28,6 +29,10 @@ ERROR_NOT_FOUND = 1168
 # CRED_MAX_CREDENTIAL_BLOB_SIZE
 MAX_WINCRED_BYTES = 2560
 ARGS = 3
+# What secret-store.py stores; anything else can't be passed on, and a decoding error would show part of it.
+PRINTABLE = re.compile(rb"[ -~]+")
+# A colon names a drive or a data stream, and Windows drops a trailing dot.
+UNSAFE_FILE_NAME = re.compile(r'[:<>|?*"]|\.\Z|(?:\A|/)\.+(?:/|\Z)')
 
 
 class WinSecretError(Exception):
@@ -190,6 +195,8 @@ def wincred_read(service: str) -> bytes:
         raise missing("wincred", service)
     if error:
         raise wincred_error(service, error)
+    if not PRINTABLE.fullmatch(value):
+        raise WinSecretError(1, f"the value of {service} is not printable ASCII; store it again with secret-store.py")
     return value
 
 
@@ -207,6 +214,9 @@ def wincred_store(service: str, value: bytes) -> None:
 
 
 def dpapi_path(service: str) -> Path:
+    if UNSAFE_FILE_NAME.search(service):
+        rule = 'no : < > | ? * ", final dot or dot-only part'
+        raise WinSecretError(5, f"the dpapi secret backend can't use {service} as a file name: {rule}")
     base = os.environ.get("LOCALAPPDATA")
     if not base:
         raise WinSecretError(1, "the dpapi secret backend needs LOCALAPPDATA, which is not set")

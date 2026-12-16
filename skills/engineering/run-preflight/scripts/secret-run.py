@@ -3,6 +3,7 @@
 Runs <command> with a stored secret in <ENV_VAR>. The value is never printed; the command must not echo it either.
 """
 
+import errno
 import importlib.util
 import os
 import signal
@@ -12,6 +13,7 @@ from pathlib import Path
 
 BACKEND = Path(__file__).resolve().with_name("secret-backend.py")
 MIN_ARGS = 3
+WINDOWS_SUFFIXES = (".exe", ".com")
 
 
 def load_backend():
@@ -21,6 +23,21 @@ def load_backend():
     sys.dont_write_bytecode = True
     spec.loader.exec_module(module)
     return module
+
+
+def windows_program(name: str, search_path: str) -> str:
+    """Return the file to run for `name`, or raise FileNotFoundError."""
+    if "/" in name or "\\" in name:
+        return name
+    # CreateProcess would search the working directory before PATH, and so would shutil.which.
+    files = [name] if name.lower().endswith(WINDOWS_SUFFIXES) else [name + suffix for suffix in WINDOWS_SUFFIXES]
+    for folder in search_path.split(os.pathsep):
+        for file in files:
+            path = os.path.join(folder, file)
+            # An empty or relative entry means the working directory.
+            if os.path.isabs(path) and os.path.isfile(path):
+                return path
+    raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT))
 
 
 def main() -> int:
@@ -37,12 +54,13 @@ def main() -> int:
     except backend.SecretError as error:
         print(error.message, file=sys.stderr)
         return error.code
-    # fsdecode round-trips any bytes, so a value that isn't text can't end up in a decoding error.
+    # fsdecode takes any bytes on POSIX only; on Windows the backend has to hand back text.
     env = backend.child_env(**{var: os.fsdecode(value)})
     try:
         # An exec on Windows ends this process before the command does, which loses the exit code.
         if sys.platform == "win32":
-            return subprocess.run(command, env=env, check=False).returncode
+            program = windows_program(command[0], env.get("PATH", ""))
+            return subprocess.run([program, *command[1:]], env=env, check=False).returncode
         # Python ignores SIGPIPE and exec would pass that on to the command.
         signal.signal(signal.SIGPIPE, signal.SIG_DFL)
         os.execvpe(command[0], command, env)

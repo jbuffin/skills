@@ -516,7 +516,7 @@ class SecretCase(unittest.TestCase):
 
     def seed_windows(self, backend, service, value=VALUE):
         """Put an item in the fake, whatever the logon session."""
-        data = base64.b64encode(value.encode())
+        data = base64.b64encode(value if isinstance(value, bytes) else value.encode())
         if backend == "wincred":
             creds = self.credentials()
             creds[service] = {"type": 1, "persist": 2, "blob": data.decode()}
