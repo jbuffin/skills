@@ -143,7 +143,9 @@ def extra_dirs(team_env):
 
 
 READ_COMMANDS = ("git log", "git show", "git diff", "git status", "gh pr view", "gh pr diff", "gh issue view")
-READ_ONLY_TOOL_FLAGS = ("--available-tools", "bash", "view", "glob", "grep", "--deny-tool=write", "--allow-tool")
+# Copilot on Windows has no bash tool
+SHELL_TOOL = "powershell" if sys.platform == "win32" else "bash"
+READ_ONLY_TOOL_FLAGS = ("--available-tools", SHELL_TOOL, "view", "glob", "grep", "--deny-tool=write", "--allow-tool")
 READ_ONLY_TOOL_FLAGS += tuple(f"shell({c})" for c in READ_COMMANDS)
 
 
@@ -161,7 +163,7 @@ def flags(read_only, session_id, model="", effort="", dirs=()):
     for found in dirs[1:]:
         if found != dirs[0]:
             out += ["--add-dir", found]
-    out += ["--available-tools", "bash", "view", "edit", "create", "glob", "grep", "--allow-all-tools", "--deny-tool"]
+    out += ["--available-tools", SHELL_TOOL, "view", "edit", "create", "glob", "grep", "--allow-all-tools", "--deny-tool"]
     return out + [f"shell({c}:*)" for c in ("git push", "gh pr merge", "gh pr create", "gh api", "gh issue")]
 
 

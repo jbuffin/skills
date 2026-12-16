@@ -19,7 +19,7 @@ import drv
 from admiral_dock import dock_env
 from advisor_family import advisor_same_family
 from codex_lib import secret_args
-from copilot_lib import READ_ONLY_TOOL_FLAGS
+from copilot_lib import READ_ONLY_TOOL_FLAGS, SHELL_TOOL
 from team_env import DRIVERS, HARNESS_NAME, SCRIPTS, Refusal, Team, column, main, usage
 
 __all__ = [
@@ -30,6 +30,7 @@ __all__ = [
     "OLD_ADMIRAL",
     "READ_ONLY_TOOL_FLAGS",
     "Refusal",
+    "SHELL_TOOL",
     "Team",
     "advisor_same_family",
     "column",

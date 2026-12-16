@@ -13,6 +13,7 @@ from admiral_lib import (
     NO_MEMBER_ADMIRAL,
     OLD_ADMIRAL,
     READ_ONLY_TOOL_FLAGS,
+    SHELL_TOOL,
     Team,
     advisor_same_family,
     boats_named,
@@ -34,7 +35,7 @@ BAD_ARGS = 5
 MEMBER_RE = re.compile(r"[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?")
 POLL_RE = re.compile(r"[0-9]+(\.[0-9]+)?")
 EFFORT_RE = re.compile(r"[A-Za-z0-9._][A-Za-z0-9._-]*")
-COPILOT_TOOLS = ["bash", "view", "edit", "create", "glob", "grep"]
+COPILOT_TOOLS = [SHELL_TOOL, "view", "edit", "create", "glob", "grep"]
 COPILOT_DENIED = [
     "shell(git push:*)",
     "shell(gh pr merge:*)",
