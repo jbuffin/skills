@@ -42,8 +42,8 @@ def admiral(*args):
 
 def fleet_key(ship):
     crew = Path(os.environ.get("ADMIRAL_CREW_DIR", ""))
-    if len(crew.parts) >= 3 and crew.parts[-3] == "fleets" and crew.parts[-1] == "crew":
-        return crew.parts[-2]
+    if crew.match("fleets/*/crew"):
+        return crew.parent.name
     columns = None
     for line in (admiral("ships") or "").splitlines():
         # Split on tabs: crew rows leave SESSION and FLEET empty.
@@ -67,6 +67,11 @@ def verdict(harness):
     fleet = fleet_key(ship)
     if not fleet:
         return "not accepted: can't tell which fleet this ship is in", NOT_ACCEPTED
+    return recorded(harness, platform, fleet)
+
+
+def recorded(harness, platform, fleet):
+    """The verdict from the fleet's own record; an unreadable one is not accepted."""
     try:
         entries = json.loads(admiral("risks", "--fleet", fleet, "--json") or "")["entries"]
         entry = next((e for e in entries if (e["harness"], e["platform"]) == (harness, platform)), None)
