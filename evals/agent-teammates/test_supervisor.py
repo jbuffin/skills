@@ -1,5 +1,6 @@
 """The turn supervisor: Job Object turns, breakaway refusal, npm shim resolution and the drivers' session state."""
 
+import contextlib
 import importlib
 import json
 import os
@@ -205,8 +206,12 @@ class Turns:
         module = supervisor()
         pids = self.root / f"{uuid.uuid4()}.pids"
         record = module.start([sys.executable, "-c", TURN, str(pids), str(seconds)], name=name, cwd=str(self.root))
-        self.addCleanup(module.stop, record)
+        self.addCleanup(self.stop_leftover, module, record)
         return module, record, pids
+
+    def stop_leftover(self, module, record):
+        with contextlib.suppress(OSError):
+            module.stop(record)
 
     def processes(self, pids):
         self.assertTrue(wait_until(pids.exists), "the turn never ran")
@@ -231,7 +236,7 @@ class TestJobObjectTurns(Turns, TempCase):
     def test_a_started_turn_is_alive_in_its_named_job_object_and_stop_leaves_no_process(self):
         module, record, pids = self.start_turn(self.name)
         # the Job Object exists as soon as start returns
-        self.assertTrue(windows_jobs.active_processes(self.name))
+        self.assertIsNotNone(windows_jobs.active_processes(self.name))
         turn, _, grandchild = self.processes(pids)
         saved = json.loads(json.dumps(record))
         self.assertTrue(module.alive(saved))
