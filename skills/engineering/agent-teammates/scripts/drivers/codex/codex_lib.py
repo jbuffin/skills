@@ -5,6 +5,7 @@ import glob
 import json
 import os
 import re
+import secrets
 import shutil
 import signal
 import subprocess
@@ -226,8 +227,8 @@ def start_turn(session, team, argv, stdin_path):
             errlog = files.enter_context(open(session.errlog, "ab"))
             io = {"env": codex_env(team), "stdin": stdin, "stdout": events, "stderr": errlog}
             if supervisor.WINDOWS:
-                # the thread id exists only once codex has started, so each turn is named for its launcher
-                session.job_object = supervisor.job_name(f"{session.name}.{os.getpid()}")
+                # no thread id exists before codex starts, and a pid recurs, so the token tells turns apart
+                session.job_object = supervisor.job_name(f"{session.name}.{os.getpid()}.{secrets.token_hex(8)}")
                 return supervisor.spawn(argv, session.job_object, session.workdir, **io)
             return subprocess.Popen(argv, cwd=session.workdir, start_new_session=True, **io)
     except OSError as err:

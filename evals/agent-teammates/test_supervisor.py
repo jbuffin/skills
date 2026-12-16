@@ -2,6 +2,8 @@
 
 import contextlib
 import importlib
+import importlib.util
+import io
 import json
 import os
 import subprocess
@@ -19,11 +21,9 @@ DRIVERS = SCRIPTS / "drivers"
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(SCRIPTS))
 
+import supervisor  # noqa: E402
 import windows_jobs  # noqa: E402
 
-# start(argv, name=, cwd=) -> a JSON-able record for alive() and stop(); resolve_shim(codex.cmd) -> argv or None
-MODULE = "supervisor"
-# The Codex session state's new field, holding its Job Object name.
 JOB_FIELD = "job_object"
 
 ON_WINDOWS = sys.platform == "win32"
@@ -50,8 +50,16 @@ sys.exit(1)
 """
 
 
-def supervisor():
-    return importlib.import_module(MODULE)
+def driver_module(harness, name):
+    """A driver's module imported in this process; both drivers have a stop.py, so it gets its own name."""
+    folder = DRIVERS / harness
+    if str(folder) not in sys.path:
+        sys.path.insert(0, str(folder))
+    spec = importlib.util.spec_from_file_location(f"{harness}_{name}_under_test", folder / f"{name}.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
 
 
 def wait_until(condition, timeout=20):
@@ -154,25 +162,89 @@ class TestShimResolution(TempCase):
         self.addCleanup(patch.stop)
 
     def test_the_shim_resolves_to_the_node_beside_it_running_codex_js_without_cmd_exe(self):
-        module = supervisor()
         shim, js = self.layout()
         node = self.file("npm/node.exe", mode=0o755)
         self.node_on_path()
-        argv = module.resolve_shim(str(shim))
+        argv = supervisor.resolve_shim(str(shim))
         self.assertEqual([Path(a).resolve() for a in argv], [node, js])
 
     def test_without_a_node_beside_the_shim_the_one_on_path_runs_codex_js(self):
-        module = supervisor()
         shim, js = self.layout()
         self.node_on_path()
-        node, script = (Path(a).resolve() for a in module.resolve_shim(str(shim)))
+        node, script = (Path(a).resolve() for a in supervisor.resolve_shim(str(shim)))
         self.assertEqual((node.parent, node.stem.lower(), script), (self.root / "onpath", "node", js))
 
     def test_a_shim_with_no_codex_behind_it_does_not_resolve(self):
-        module = supervisor()
         shim, _ = self.layout(script=False)
         self.node_on_path()
-        self.assertIsNone(module.resolve_shim(str(shim)))
+        self.assertIsNone(supervisor.resolve_shim(str(shim)))
+
+
+class TestHarnessLookup(TempCase):
+    def setUp(self):
+        super().setUp()
+        self.work = self.root / "work"
+        for planted in ("work/codex.cmd", "work/codex.exe", "work/rel/codex.exe"):
+            self.file(planted, mode=0o755)
+        self.real = self.file("bin/codex.exe", mode=0o755)
+        self.addCleanup(os.chdir, os.getcwd())
+        os.chdir(self.work)
+
+    def lookup(self, *path):
+        env = {"PATH": os.pathsep.join(map(str, path)), "PATHEXT": os.pathsep.join([".EXE", ".CMD"])}
+        with mock.patch.dict(os.environ, env), mock.patch.object(supervisor, "WINDOWS", True):
+            return supervisor.command(["codex", "--version"], str(self.work))
+
+    def test_the_harness_comes_from_path_and_never_from_the_current_directory(self):
+        self.assertEqual(self.lookup("", ".", "rel", self.real.parent), [str(self.real), "--version"])
+
+    def test_a_harness_found_inside_the_workdir_is_refused(self):
+        with self.assertRaises(OSError):
+            self.lookup(self.work, self.real.parent)
+
+
+class TestCodexJobName(DriverCase):
+    def test_two_turns_of_one_teammate_from_one_process_get_different_job_names(self):
+        lib = driver_module("codex", "codex_lib")
+        session = lib.Session(
+            "impl", THREAD, 0, 0, "", "", False, str(self.work),
+            str(self.team / "events"), str(self.team / "err"), str(self.root / "home"), False,
+        )  # fmt: skip
+        names = []
+        with mock.patch.object(supervisor, "WINDOWS", True), mock.patch.object(supervisor, "spawn") as spawn:
+            for _ in range(2):
+                lib.start_turn(session, lib.Team(self.team, prepare=False), ["codex"], os.devnull)
+                names.append(spawn.call_args.args[1])
+        self.assertNotEqual(*names)
+        for name in names:
+            self.assertRegex(name, rf"\A(?:{supervisor.NAME.pattern})\Z")
+
+
+class TestCopilotStopOnWindows(DriverCase):
+    harness = "copilot"
+
+    def stop(self, session_id, terminated=True):
+        module = driver_module("copilot", "stop")
+        with (
+            mock.patch.object(supervisor, "WINDOWS", True),
+            mock.patch.object(supervisor, "alive", return_value=True),
+            mock.patch.object(supervisor, "stop", return_value=terminated) as job_stop,
+            mock.patch("sys.stdout", new_callable=io.StringIO),
+        ):
+            return module.run([str(self.team), session_id]), job_stop.called
+
+    def test_a_session_this_team_has_no_state_for_is_left_alone(self):
+        self.assertEqual(self.stop(THREAD), (1, False))
+        self.assertFalse((self.team / f"copilot-{THREAD}").exists())
+
+    def test_an_id_that_is_not_a_uuid_is_refused(self):
+        self.file("team/copilot-impl", "name=rev\n")
+        self.assertEqual(self.stop("impl"), (1, False))
+
+    def test_a_job_that_would_not_terminate_leaves_the_session_unmarked(self):
+        self.copilot_session()
+        self.assertEqual(self.stop(THREAD, terminated=False), (1, True))
+        self.assertNotIn("stopped=1", (self.team / f"copilot-{THREAD}").read_text(encoding="utf-8"))
 
 
 class TestSavedState(DriverCase):
@@ -203,7 +275,7 @@ class Turns:
     """Fake turns under a real Job Object, their processes held by handle and killed at cleanup."""
 
     def start_turn(self, name, seconds=120):
-        module = supervisor()
+        module = supervisor
         pids = self.root / f"{uuid.uuid4()}.pids"
         record = module.start([sys.executable, "-c", TURN, str(pids), str(seconds)], name=name, cwd=str(self.root))
         self.addCleanup(self.stop_leftover, module, record)
@@ -341,7 +413,10 @@ class TestCopilotBreakawayRefused(Refusing):
 
     def test_send_exits_2_with_no_bg_and_no_session_reads_working(self):
         self.copilot_session()
+        state = self.team / f"copilot-{THREAD}"
+        before = state.read_bytes()
         self.send_refused()
+        self.assertEqual(state.read_bytes(), before)
 
 
 if __name__ == "__main__":

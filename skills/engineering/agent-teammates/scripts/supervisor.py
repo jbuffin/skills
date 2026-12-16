@@ -2,8 +2,8 @@
 """usage: supervisor.py <job-object-name> <command> [args...]"""
 
 import ctypes
+import os
 import re
-import shutil
 import subprocess
 import sys
 import time
@@ -16,9 +16,11 @@ NAME = re.compile(r"agent-teammates-[A-Za-z0-9._-]+")
 # the script an npm .cmd shim hands to node, relative to the shim's folder
 SHIM_SCRIPT = re.compile(r'"%(?:~dp0|dp0%)\\?([^"%]+\.[cm]?js)"', re.IGNORECASE)
 NO_BG = 2
+# seconds, each overridden by its SUPERVISOR_ environment variable
 START_WAIT = 30
 CLOSE_WAIT = 10
 POLL = 0.05
+PATHEXT = os.pathsep.join([".COM", ".EXE", ".BAT", ".CMD"])
 
 JOB_OBJECT_QUERY = 0x0004
 JOB_OBJECT_TERMINATE = 0x0008
@@ -152,6 +154,32 @@ def job_name(suffix):
     return f"agent-teammates-{suffix}"
 
 
+def seconds(key, default):
+    value = os.environ.get(key, "")
+    return float(value) if re.fullmatch(r"[0-9]+(\.[0-9]+)?", value) else default
+
+
+def find_program(name, path, pathext):
+    """name under path's absolute entries only: Windows' own search tries the current directory first."""
+    for entry in path.split(os.pathsep):
+        folder = Path(entry.strip('"'))
+        if not folder.is_absolute():
+            continue
+        for extension in pathext.split(os.pathsep):
+            found = folder / f"{name}{extension.lower()}"
+            if extension and found.is_file():
+                return str(found)
+    return None
+
+
+def inside(path, folder):
+    path, folder = (os.path.normcase(os.path.realpath(p)) for p in (path, folder))
+    try:
+        return os.path.commonpath([path, folder]) == folder
+    except ValueError:
+        return False
+
+
 def resolve_shim(shim):
     """An npm .cmd shim as [node, script], so no argument goes through cmd.exe; None when either is missing."""
     folder = Path(shim).parent
@@ -163,23 +191,29 @@ def resolve_shim(shim):
         return None
     script = folder.joinpath(*found.group(1).split("\\"))
     beside = folder / "node.exe"
-    node = str(beside) if beside.is_file() else shutil.which("node")
+    node = str(beside) if beside.is_file() else find_program("node", os.environ.get("PATH", ""), ".exe")
     return [node, str(script)] if node and script.is_file() else None
 
 
-def command(argv):
-    """argv as CreateProcessW can run it on Windows; unchanged elsewhere."""
+def command(argv, workdir=None):
+    """argv as CreateProcessW can run it on Windows, a bare name looked up on PATH; unchanged elsewhere."""
     if not WINDOWS:
         return argv
-    found = shutil.which(argv[0])
+    bare = not os.path.isabs(argv[0])
+    found = argv[0]
+    if bare:
+        found = find_program(argv[0], os.environ.get("PATH", ""), os.environ.get("PATHEXT") or PATHEXT)
     if not found:
         raise OSError(f"{argv[0]} is not on PATH")
-    if not found.lower().endswith((".cmd", ".bat")):
-        return [found, *argv[1:]]
-    resolved = resolve_shim(found)
-    if not resolved:
-        raise OSError(f"{found} is a batch file with no node script that can be run in its place")
-    return [*resolved, *argv[1:]]
+    program = [found]
+    if found.lower().endswith((".cmd", ".bat")):
+        program = resolve_shim(found)
+        if not program:
+            raise OSError(f"{found} is a batch file with no node script that can be run in its place")
+    # a teammate that can write its workdir could plant a harness there
+    if bare and workdir and any(inside(part, workdir) for part in [found, *program]):
+        raise OSError(f"{found} runs from inside the working directory {workdir}, so it isn't run")
+    return [*program, *argv[1:]]
 
 
 def active_processes(name):
@@ -200,9 +234,9 @@ def active_processes(name):
 
 def wait_closed(name):
     """A finished turn's supervisor holds the name for a moment longer."""
-    end = time.time() + CLOSE_WAIT
+    end = time.time() + seconds("SUPERVISOR_CLOSE_WAIT", CLOSE_WAIT)
     while active_processes(name) is not None and time.time() < end:
-        time.sleep(POLL)
+        time.sleep(seconds("SUPERVISOR_POLL", POLL))
 
 
 def spawn(argv, name, cwd, **popen):
@@ -214,10 +248,14 @@ def spawn(argv, name, cwd, **popen):
     wait_closed(name)
     k32 = kernel32()
     # '+' is outside NAME, so no Job Object can take the event's name
+    ctypes.set_last_error(0)
     ready = k32.CreateEventW(None, True, False, f"{name}+ready")
     if not ready:
         raise last_error()
+    taken = ctypes.get_last_error() == ALREADY_EXISTS
     try:
+        if taken:
+            raise OSError(f"the ready event for {name} already exists")
         try:
             proc = subprocess.Popen(
                 [sys.executable, str(Path(__file__).resolve()), name, *argv],
@@ -229,11 +267,11 @@ def spawn(argv, name, cwd, **popen):
             if refused.winerror == ACCESS_DENIED:
                 raise NoBreakaway from refused
             raise
-        end = time.time() + START_WAIT
+        end = time.time() + seconds("SUPERVISOR_START_WAIT", START_WAIT)
         while time.time() < end:
             exited = proc.poll() is not None
             # read the event after the exit, so a turn that already ended still counts as started
-            if k32.WaitForSingleObject(ready, int(POLL * 1000)) == WAIT_OBJECT_0:
+            if k32.WaitForSingleObject(ready, int(seconds("SUPERVISOR_POLL", POLL) * 1000)) == WAIT_OBJECT_0:
                 return proc
             if exited:
                 break
@@ -271,6 +309,7 @@ def stop(record):
 
 
 def create_job(k32, name):
+    ctypes.set_last_error(0)
     job = k32.CreateJobObjectW(None, name)
     if not job:
         raise last_error()
@@ -293,7 +332,7 @@ def std_handles(k32):
 
 def run_in_job(name, argv):
     """Runs argv in a new Job Object to its end: its exit code. This process's exit closes the job."""
-    argv = command(argv)
+    argv = command(argv, os.getcwd())
     k32 = kernel32()
     job = create_job(k32, name)
     startup = StartupInfo(cb=ctypes.sizeof(StartupInfo), dwFlags=STARTF_USESTDHANDLES)

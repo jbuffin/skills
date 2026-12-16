@@ -203,7 +203,7 @@ def run_turn(team, argv, cwd, out, err):
     """Runs copilot to its end, its output in two files: its exit code, 127 when it can't start, None without cwd."""
     try:
         done = subprocess.run(
-            supervisor.command(["copilot", *argv]),
+            supervisor.command(["copilot", *argv], cwd),
             cwd=cwd,
             env=copilot_env(team),
             stdin=subprocess.DEVNULL,

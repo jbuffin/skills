@@ -36,7 +36,7 @@ def main(argv):
     remove(marker)
     remove(out)
     try:
-        code = subprocess.run(runnable(command), check=False).returncode
+        code = subprocess.run(runnable(command, os.getcwd()), check=False).returncode
     except OSError as err:
         print(err, file=sys.stderr)
         code = 127
