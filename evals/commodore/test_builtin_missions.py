@@ -163,6 +163,28 @@ class ValidateTests(unittest.TestCase):
         proc = self.assert_refuses("tools/run-it")
         self.assertNotIn("tools/notes.md", proc.stderr)
 
+    def test_reads_the_attributes_not_a_path_that_looks_like_them(self):
+        self.add("tools/fake: eol: lf", b"#!/bin/sh\ntrue\n")
+        self.assert_refuses("tools/fake: eol: lf")
+
+    def test_fails_on_a_shebang_file_the_legacy_crlf_attribute_keeps_unconverted(self):
+        self.add("tools/.gitattributes", b"legacy !text -crlf eol=lf\n", 0o644)
+        self.add("tools/legacy", b"#!/bin/sh\ntrue\n")
+        self.assert_refuses("tools/legacy")
+
+    def test_fails_on_a_crlf_blob_committed_before_its_lf_rule(self):
+        self.add("tools/.gitattributes", b"late.sh -text\n", 0o644)
+        self.add("tools/late.sh", b"#!/bin/sh\r\ntrue\r\n")
+        (self.copy / "tools" / ".gitattributes").write_bytes(b"late.sh text eol=lf\n")
+        # Adding only the rule leaves the CRLF blob in the index, as a rule added without --renormalize does.
+        subprocess.run(["git", "add", "tools/.gitattributes"], cwd=self.copy, check=True)
+        self.assert_refuses("tools/late.sh")
+
+    def test_prints_a_file_name_without_its_control_bytes(self):
+        self.add("tools/esc\x1b[2Kname", b"#!/bin/sh\ntrue\n")
+        proc = self.assert_refuses("tools/esc")
+        self.assertNotIn("\x1b", proc.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

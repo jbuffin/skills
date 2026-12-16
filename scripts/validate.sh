@@ -82,13 +82,48 @@ while IFS= read -r script; do
   [[ -x "$root/$script" ]] || fail "$script" "has a shebang but isn't executable"
 done < <(git -C "$root" grep -l -I '^#!' -- skills incubator scripts 2>/dev/null || true)
 
-# A Windows checkout gives a shebang file CRLF unless an attribute pins LF, and -text stops git applying eol.
-while IFS= read -r -d '' script; do
-  [[ "$(head -c2 "$root/$script" | tr -d '\0')" == '#!' ]] || continue
-  attrs="$(git -C "$root" check-attr eol text -- "$script")"
-  [[ "$attrs" == *": eol: lf"* && "$attrs" != *": text: unset"* ]] ||
-    fail "$script" "has a shebang but .gitattributes doesn't check it out with LF"
-done < <(git -C "$root" grep -z -l '^#!' 2>/dev/null || true)
+# A Windows checkout gives a shebang file CRLF unless an attribute pins LF, and git converts CRLF only on add.
+unpinned="$(python3 - "$root" <<'PY'
+import os, subprocess, sys
+
+root = sys.argv[1]
+
+
+def git(*args, paths=()):
+    stdin = b"".join(p + b"\0" for p in paths)
+    return subprocess.run(["git", "-C", root, *args], input=stdin, capture_output=True).stdout.split(b"\0")[:-1]
+
+
+def has_shebang(path):
+    try:
+        with open(os.path.join(os.fsencode(root), path), "rb") as f:
+            return f.read(2) == b"#!"
+    except FileNotFoundError:
+        return False
+
+
+scripts = [p for p in git("grep", "-z", "-l", "^#!") if has_shebang(p)]
+fields = git("check-attr", "-z", "--stdin", "eol", "text", "crlf", paths=scripts)
+attrs = {(path, attr): value for path, attr, value in zip(*[iter(fields)] * 3)}
+index = {}
+for record in git("ls-files", "-z", "--eol"):
+    info, path = record.split(b"\t", 1)
+    index[path] = info.split()[0]
+
+for path in scripts:
+    if attrs[path, b"eol"] != b"lf" or b"unset" in (attrs[path, b"text"], attrs[path, b"crlf"]):
+        reason = "has a shebang but .gitattributes doesn't check it out with LF"
+    elif index[path] in (b"i/crlf", b"i/mixed"):
+        reason = "is committed with CRLF; run: git add --renormalize ."
+    else:
+        continue
+    name = os.fsdecode(path)
+    print(name if name.isprintable() else ascii(name), reason, sep="\t")
+PY
+)" || fail "scripts/validate.sh" "could not check the line endings of shebang files"
+while IFS=$'\t' read -r script reason; do
+  [[ -z "$script" ]] || fail "$script" "$reason"
+done <<<"$unpinned"
 
 # Windows leads run PowerShell, where bash may be missing or WSL's, so skills ship Python only.
 while IFS= read -r script; do
