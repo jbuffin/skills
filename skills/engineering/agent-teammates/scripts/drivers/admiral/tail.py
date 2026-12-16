@@ -6,7 +6,7 @@ import re
 import sys
 import tempfile
 
-from admiral_lib import Team, boats_named, crew_list, delegate_if, hop, main, usage
+from admiral_lib import Team, boats_named, crew_list, hop, main, usage
 
 ARGS = 4
 NOT_FOUND = 3
@@ -47,7 +47,6 @@ def run(argv):  # noqa: PLR0911
         return usage(__doc__)
     team = Team(argv[0])
     label, ident, count = argv[1], argv[2], argv[3]
-    delegate_if(team, "tail", ident, argv)
     listing = crew_list(team)
     if listing is None:
         print("couldn't list crew boats (admiral crew list --json failed)")

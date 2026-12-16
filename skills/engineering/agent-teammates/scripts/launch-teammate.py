@@ -85,18 +85,12 @@ def choose_harness(team, role, opts):
     return team.select(team.harness, "HARNESS", f"{team.dir}/team.env")
 
 
-def check_member(team, driver, name, member, read_only):
-    why = ""
+def check_member(team, name, member):
     if not team.ship:
-        why = "there is no Admiral ship (ADMIRAL_SHIP is unset)"
-    elif not driver.is_admiral:
-        why = f"a {driver.th} teammate under ADMIRAL_AUTOPILOT=1 runs on its own driver, not an Admiral crew boat"
-    elif read_only and driver.th != "claude":
-        why = f"a read-only {driver.th} teammate runs headless on its own driver, not an Admiral crew boat"
-    if why:
         raise Refusal(
-            f"--member needs a launch through admiral crew launch, and {why}; put {member}'s instructions in the"
-            f" prompt file and launch {name} with --role instead"
+            "--member needs a launch through admiral crew launch, and there is no Admiral ship"
+            f" (ADMIRAL_SHIP is unset); put {member}'s instructions in the prompt file and"
+            f" launch {name} with --role instead"
         )
 
 
@@ -126,7 +120,7 @@ def run(argv):
     effort = team.get("EFFORT_" + mangle(role)) if role else ""
     driver = choose_harness(team, role, opts)
     if member:
-        check_member(team, driver, name, member, read_only)
+        check_member(team, name, member)
     team.secret_backend()
     workdir = workdir_of(team, where)
     # Anywhere inside the engineer's checkout counts, not only its top directory; a worktree has its own top level.

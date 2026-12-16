@@ -3,16 +3,14 @@
 
 import calendar
 import json
-import os
 import re
 import time
 
-from admiral_lib import Refusal, Team, column, crew_list, delegated, hop, main, usage
+from admiral_lib import Team, column, crew_list, main, usage
 
 UNLISTED = 3
 STATES = {"underway": "working", "needs_you": "blocked", "idle": "blocked", "anchored": "stopped"}
 RFC3339 = re.compile(r"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.\d+)?(Z|[+-]\d\d:\d\d)")
-HARNESS_COLUMN = 6
 
 
 def epoch(stamp):
@@ -45,22 +43,6 @@ def boat_rows(listing, ids):
     return rows
 
 
-def held_by_harness(team, held):
-    """The delegated ids grouped by their harness, column 6 of the registry; a bad one is left out."""
-    groups = {}
-    for i in held:
-        raw = ""
-        for fields in team.rows():
-            if column(fields, 2) == i:
-                raw = column(fields, HARNESS_COLUMN)
-        try:
-            th = team.select(raw or team.harness).th
-        except Refusal:
-            continue
-        groups.setdefault(th, []).append(i)
-    return groups
-
-
 def run(argv):
     if len(argv) != 1:
         return usage(__doc__)
@@ -69,22 +51,12 @@ def run(argv):
     listing = crew_list(team)
     if listing is None:
         return UNLISTED
-    # the listing is passed on so `delegated` doesn't ask Admiral again
-    held = [i for i in ids if delegated(team, i, listing)]
     try:
-        rows = boat_rows(listing, [i for i in ids if i not in held])
+        rows = boat_rows(listing, ids)
     except Exception:
         return UNLISTED
     if rows:
         print("\n".join(rows))
-    for th, wanted in held_by_harness(team, held).items():
-        env = dict(os.environ, TEAMMATE_HARNESS=th)
-        code, out = hop(team.select(th).own, "status", [team.dir], capture=True, env=env)
-        if code != 0:
-            return UNLISTED
-        for line in out.rstrip("\n").split("\n"):
-            if column(line.split(), 1) in wanted:
-                print(line)
     return 0
 
 

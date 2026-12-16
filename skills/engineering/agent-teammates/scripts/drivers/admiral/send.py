@@ -5,7 +5,7 @@ import os
 import subprocess
 import sys
 
-from admiral_lib import Team, delegate_if, main, on_path, ship_arg, usage
+from admiral_lib import Team, main, on_path, ship_arg, usage
 
 ARGS = 3
 ANCHORED = 4
@@ -17,7 +17,6 @@ def run(argv):
         return usage(__doc__)
     team = Team(argv[0])
     ident, message = argv[1], os.path.realpath(argv[2])
-    delegate_if(team, "send", ident, argv)
     if not on_path():
         print("admiral is not on PATH")
         return 1

@@ -1,4 +1,4 @@
-"""Shared by the Admiral driver's operations: the `admiral` CLI, harness delegation and the launch helpers."""
+"""Shared by the Admiral driver's operations: the `admiral` CLI, harness operations and the launch helpers."""
 
 import json
 import os
@@ -10,11 +10,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.append(str(Path(__file__).resolve().parents[1] / "codex"))
+sys.path.append(str(Path(__file__).resolve().parents[1] / "copilot"))
 
 import drv
 from admiral_dock import dock_env
 from advisor_family import advisor_same_family
 from codex_lib import secret_args
+from copilot_lib import READ_ONLY_TOOL_FLAGS
 from team_env import DRIVERS, HARNESS_NAME, SCRIPTS, Refusal, Team, column, main, usage
 
 __all__ = [
@@ -22,6 +24,7 @@ __all__ = [
     "NAME_RULE",
     "NO_MEMBER_ADMIRAL",
     "OLD_ADMIRAL",
+    "READ_ONLY_TOOL_FLAGS",
     "Refusal",
     "Team",
     "advisor_same_family",
@@ -127,25 +130,6 @@ def harness_driver(directory):
     return DRIVERS / h
 
 
-def delegated(team, ident, listing=None):
-    """Is `ident` a headless launch handed to its harness driver? All four checks must hold."""
-    # the boat-listing check alone stops a Copilot writer naming a live boat in the team dir to steer stop or send
-    try:
-        marked = (team.dir / "admiral-delegated").read_text(encoding="utf-8", errors="replace").splitlines()
-    except OSError:
-        return False
-    if not ident or ident not in marked or not any(column(f, 2) == ident for f in team.rows()):
-        return False
-    if not listing:
-        listing = crew_list(team)
-        if not listing:
-            return False
-    try:
-        return not boats_named(listing, ident)
-    except ValueError:
-        return False
-
-
 def hop(driver, op, args, *, capture=False, merge=False, env=None):  # noqa: PLR0913
     """Run a harness driver's operation; returns (exit code, stdout or ""). 127 when it has neither <op>.py nor <op>."""
     argv = drv.command(driver, op)
@@ -172,12 +156,6 @@ def hop_exec(driver, op, args):
     sys.stdout.flush()
     sys.stderr.flush()
     os.execv(argv[0], [*argv, *map(str, args)])
-
-
-def delegate_if(team, op, ident, args):
-    """Hand a delegated teammate's `op` to the harness driver; returns when the teammate is a crew boat."""
-    if delegated(team, ident):
-        hop_exec(team.driver.own, op, args)
 
 
 def run_harness_op(op, doc):

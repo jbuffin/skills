@@ -142,6 +142,11 @@ def extra_dirs(team_env):
     return dirs
 
 
+READ_COMMANDS = ("git log", "git show", "git diff", "git status", "gh pr view", "gh pr diff", "gh issue view")
+READ_ONLY_TOOL_FLAGS = ("--available-tools", "bash", "view", "glob", "grep", "--deny-tool=write", "--allow-tool")
+READ_ONLY_TOOL_FLAGS += tuple(f"shell({c})" for c in READ_COMMANDS)
+
+
 def flags(read_only, session_id, model="", effort="", dirs=()):
     """The `copilot` flags before -p: anything but "0" fails closed to read-only. Variadic flags come last."""
     out = ["--no-ask-user", "-s", "--session-id", session_id]
@@ -152,9 +157,7 @@ def flags(read_only, session_id, model="", effort="", dirs=()):
     if dirs:
         out += ["--add-dir", dirs[0]]
     if read_only != "0":
-        out += ["--available-tools", "bash", "view", "glob", "grep", "--deny-tool=write", "--allow-tool"]
-        out += [f"shell({c})" for c in ("git log", "git show", "git diff", "git status", "gh pr view", "gh pr diff")]
-        return [*out, "shell(gh issue view)"]
+        return [*out, *READ_ONLY_TOOL_FLAGS]
     for found in dirs[1:]:
         if found != dirs[0]:
             out += ["--add-dir", found]
