@@ -268,7 +268,9 @@ class TestAdmiralBoats(BackendCase):
         self.set_backend(backend, harness)
         done = self.launch(*opts, ship=SHIP, **env)
         self.assertEqual((done.code, done.err), (0, ""), done.text)
-        (call,) = self.w.crew_calls("launch")
+        calls = self.w.crew_calls("launch")
+        self.assertEqual(len(calls), 1, self.w.admiral())
+        (call,) = calls
         return split_launch(self, call, "alpha")[1]
 
     def test_a_claude_boat_launches_without_it_because_admiral_refuses_settings(self):
@@ -282,6 +284,10 @@ class TestAdmiralBoats(BackendCase):
         self.assertFalse(sets_bare_name(args), args)
         self.assertIn(args[-2], SINGLE_VALUE, args)
 
+    def test_a_read_only_codex_boat_gets_it_too(self):
+        args = self.crew_args("codex", "--read-only")
+        self.assertEqual(codex_value(args), "keyctl")
+
     def test_a_copilot_boat_is_launched_as_before_without_it(self):
         args = self.crew_args("copilot")
         self.assertFalse(mentions(args), args)
@@ -293,42 +299,6 @@ class TestAdmiralBoats(BackendCase):
                 self.w.ctl_write("admiral.log", "")
                 args = self.crew_args(harness, backend=None, SECRET_BACKEND="pass")
                 self.assertFalse(mentions(args), args)
-
-
-class ReadOnlyDelegated(BackendCase):
-    ship = SHIP
-
-    """A read-only codex or copilot teammate in a ship runs on its own driver, so its team.env value must reach it."""
-
-    def setUp(self):
-        super().setUp()
-        self.w.boats()
-        self.addCleanup(lambda: self.w.run(SCRIPTS / "close-teammate.py", self.w.team, "alpha"))
-
-    def delegate(self):
-        done = self.w.run(LAUNCH, "--read-only", "--role", "reviewer", self.w.team, "alpha", self.w.work, ship=SHIP)
-        self.assertEqual(done.code, 0, done.text)
-        self.assertEqual(self.w.admiral(), [])
-        self.assertTrue(self.w.wait_finished(self.harness))
-        self.assertTrue(self.w.wait_for(self.w.team / "reports" / "alpha.done"))
-
-
-class TestDelegatedCodex(ReadOnlyDelegated):
-    harness = "codex"
-
-    def test_the_first_turn_and_a_resumed_turn_both_set_it(self):
-        self.delegate()
-        self.retask_when_idle("codex", 2)
-        self.assertEqual([codex_value(c["argv"]) for c in self.w.calls("codex")], ["keyctl", "keyctl"])
-
-
-class TestDelegatedCopilot(ReadOnlyDelegated):
-    harness = "copilot"
-
-    def test_the_first_turn_and_a_resumed_turn_both_run_with_it_in_the_environment(self):
-        self.delegate()
-        self.retask_when_idle("copilot", 2)
-        self.assertEqual([c["secret_backend"] for c in self.w.calls("copilot")], ["keyctl", "keyctl"])
 
 
 if __name__ == "__main__":

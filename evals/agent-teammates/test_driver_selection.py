@@ -81,7 +81,7 @@ class TestOutsideAdmiral(SelectionCase):
 
 
 class TestOtherHarnessesInsideAdmiral(SelectionCase):
-    """Inside a ship every HARNESS goes through Admiral, except codex and copilot under ADMIRAL_AUTOPILOT=1."""
+    """Inside a ship every HARNESS goes through Admiral."""
 
     def test_codex_selects_the_admiral_driver(self):
         self.w.write_team_env(harness="codex", extra=[f"ADMIRAL_SHIP={SHIP}"])
@@ -99,15 +99,9 @@ class TestOtherHarnessesInsideAdmiral(SelectionCase):
         self.assertIn("codex", done.text.lower())
         self.assertEqual(self.w.admiral(), [])
 
-    def test_autopilot_keeps_the_harness_driver_for_codex(self):
+    def test_autopilot_sends_codex_through_admiral_too(self):
         self.w.write_team_env(harness="codex")
-        self.assertAdmiral(self.retask())  # without autopilot the same team goes through Admiral
-        self.forget_admiral_calls()
-        done = self.retask(ADMIRAL_AUTOPILOT="1")
-        # the harness driver has no session for alpha, which is how the choice shows
-        self.assertNotEqual(done.code, OK)
-        self.assertIn("codex", done.text.lower())
-        self.assertEqual(self.w.admiral(), [])
+        self.assertAdmiral(self.retask(ADMIRAL_AUTOPILOT="1"))
 
 
 if __name__ == "__main__":
