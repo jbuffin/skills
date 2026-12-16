@@ -428,10 +428,10 @@ class TestCodexReadOnlyReport(ReportCase):
         self.turns(codex_turn("## Findings\nnone", time.time()))
         self.assertEqual(self.report(), "## Findings\nnone\n")
 
-    def test_a_boat_still_working_has_no_report(self):
+    def test_a_finished_turn_counts_when_the_boat_reads_as_underway_again(self):
         self.crew_launched("--read-only", "--role", "reviewer")
-        self.turns(codex_turn("half way", time.time()), state="underway")
-        self.assertIsNone(self.report())
+        self.turns(codex_turn("findings", time.time()), state="underway")
+        self.assertEqual(self.report(), "findings\n")
 
     def test_a_turn_that_ended_before_the_job_was_given_is_not_its_report(self):
         self.crew_launched("--read-only", "--role", "reviewer")
@@ -462,6 +462,11 @@ class TestCodexReadOnlyReport(ReportCase):
 
 class TestCopilotReadOnlyReport(ReportCase):
     harness = "copilot"
+
+    def test_a_boat_still_working_has_no_report(self):
+        self.crew_launched("--read-only", "--role", "reviewer")
+        self.turns(*copilot_turn("half way", time.time()), state="underway")
+        self.assertIsNone(self.report())
 
     def test_the_closing_message_of_a_finished_turn_is_the_report(self):
         self.crew_launched("--read-only", "--role", "reviewer")

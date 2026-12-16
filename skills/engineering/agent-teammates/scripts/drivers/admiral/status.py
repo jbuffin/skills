@@ -32,7 +32,9 @@ def closing_text(harness, entry):
         return None
     if harness == "codex":
         return body.get("last_agent_message") if kind == "event_msg" and body.get("type") == "task_complete" else None
-    return body.get("content") if kind == "assistant.message" and not body.get("toolRequests") else None
+    if kind != "assistant.message" or body.get("toolRequests") or body.get("agentId"):
+        return None
+    return body.get("content")
 
 
 def final_message(harness, transcript, since):
@@ -57,9 +59,12 @@ def final_message(harness, transcript, since):
 def save_report(team, name, boat):
     """A read-only Codex or Copilot boat can't write, so its finished turn's last message becomes its report."""
     tasking = read_tasking(team, name)
-    if not tasking or boat.get("state") != "idle":
+    if not tasking:
         return
     harness, since = tasking
+    # an idle Codex boat can read as underway again; a Copilot message doesn't say its turn is over, so that one waits
+    if harness != "codex" and boat.get("state") != "idle":
+        return
     reports = team.dir / "reports"
     marker = reports / f"{name}.done"
     if marker.is_file() and marker.stat().st_mtime >= since:
