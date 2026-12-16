@@ -247,6 +247,30 @@ class TestCopilotStopOnWindows(DriverCase):
         self.assertNotIn("stopped=1", (self.team / f"copilot-{THREAD}").read_text(encoding="utf-8"))
 
 
+class TestDescendants(unittest.TestCase):
+    """Rows are (pid, parent pid, creation time)."""
+
+    def test_a_child_and_grandchild_outside_the_job_are_found(self):
+        table = [(10, 1, 100), (20, 10, 200), (30, 20, 300)]
+        self.assertEqual(supervisor.descendants(table, {10}), {20, 30})
+
+    def test_a_process_older_than_its_parent_reused_the_pid_and_is_left_with_its_children(self):
+        table = [(10, 1, 100), (40, 10, 50), (41, 40, 60)]
+        self.assertEqual(supervisor.descendants(table, {10}), set())
+
+    def test_unrelated_processes_are_left_alone_even_in_a_cycle(self):
+        table = [(10, 1, 100), (50, 1, 400), (60, 70, 100), (70, 60, 100)]
+        self.assertEqual(supervisor.descendants(table, {10}), set())
+
+    def test_a_cycle_through_a_member_ends(self):
+        table = [(10, 30, 100), (20, 10, 100), (30, 20, 100)]
+        self.assertEqual(supervisor.descendants(table, {10}), {20, 30})
+
+    def test_nothing_is_traced_through_a_process_that_could_not_be_read(self):
+        table = [(10, 1, 100), (20, 10, None), (30, 20, 300), (80, 99, 100)]
+        self.assertEqual(supervisor.descendants(table, {10, 99}), set())
+
+
 class TestSavedState(DriverCase):
     def test_status_loads_codex_state_written_before_and_after_the_job_object_name(self):
         newer = "11111111-1111-1111-1111-111111111111"
@@ -330,6 +354,45 @@ class TestJobObjectTurns(Turns, TempCase):
         holder.kill()
         self.assertNothingLeft(self.name, turn, holder, grandchild)
         self.assertFalse(module.alive(record))
+
+
+# A Store pwsh.exe that starts a sleeping child and records "<its pid> <child pid>".
+STORE_PWSH = Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "WindowsApps" / "pwsh.exe"
+PWSH_TURN = (
+    "$c = Start-Process powershell.exe -PassThru -WindowStyle Hidden"
+    " -ArgumentList '-NoProfile','-Command','Start-Sleep 300';"
+    " Set-Content -LiteralPath '{0}.tmp' -Value \"$PID $($c.Id)\";"
+    " Move-Item -LiteralPath '{0}.tmp' -Destination '{0}';"
+    " Start-Sleep 300"
+)
+
+
+# lexists: stat fails on an app execution alias
+@unittest.skipUnless(ON_WINDOWS and os.path.lexists(STORE_PWSH), f"needs Windows with the Store pwsh.exe: {STORE_PWSH}")
+class TestEscapedDescendants(Turns, TempCase):
+    def test_stop_ends_a_store_pwsh_and_its_child_that_run_outside_the_job(self):
+        pids = self.root / "pwsh.pids"
+        # started by Python, as a CLI starts its shell, so the activation leaves the job
+        python = "import subprocess, sys; subprocess.run(sys.argv[1:])"
+        argv = [sys.executable, "-c", python, str(STORE_PWSH), "-NoProfile", "-Command", PWSH_TURN.format(pids)]
+        record = supervisor.start(argv, name=f"agent-teammates-{uuid.uuid4()}", cwd=str(self.root))
+        self.addCleanup(self.stop_leftover, supervisor, record)
+        self.assertTrue(wait_until(pids.exists, 60), "pwsh never ran")
+        processes = {int(pid): windows_jobs.Process(int(pid)) for pid in pids.read_text().split()}
+        for process in processes.values():
+            self.addCleanup(process.close)
+        self.assertTrue(supervisor.stop(record))
+        for pid, process in processes.items():
+            self.assertTrue(wait_until(process.exited), f"{pid} still runs; (pid, parent, name): {running()}")
+
+
+def running():
+    done = subprocess.run(
+        ["powershell.exe", "-NoProfile", "-Command",
+         "Get-CimInstance Win32_Process | % { '({0}, {1}, {2})' -f $_.ProcessId, $_.ParentProcessId, $_.Name }"],
+        capture_output=True, text=True, check=False,
+    )  # fmt: skip
+    return " ".join(done.stdout.split("\n"))
 
 
 @unittest.skipUnless(ON_WINDOWS, "needs Windows")

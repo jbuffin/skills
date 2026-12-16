@@ -72,7 +72,7 @@ When `ADMIRAL_SHIP` is non-empty, in the caller's environment or in `team.env`, 
 - A read-only Codex or Copilot boat can't write its report. Each `watch-teammates.py` poll saves the newest closing message that answers its latest job as `reports/<name>.md` and creates the marker, so keep the watchdog armed.
 - A launch under a name a crew boat already holds exits 5, and the launcher prints what to do next.
 - `VIEWER` is ignored: Admiral is the viewer, and no pane opens.
-- A launch never exits 2 and prints no `NO_BG`, so there is no subagent fallback. A failed launch is an error to report.
+- A crew boat's launch never exits 2 and prints no `NO_BG`, so there is no subagent fallback. A failed launch is an error to report. A headless Codex or Copilot teammate can still print `NO_BG:` on Windows (a read-only one exits 5 with it): handle that as "Fallback" says.
 - Names and roles must be lowercase letters, digits and `-`; a launch with anything else exits 5.
 - A crew boat's `last_activity` is null until its first hook, so a boat stuck before any hook never shows STALL, only STALE. An idle boat shows BLOCKED and may show STALL as well; DONE comes only from the marker.
 - On Codex and Copilot, `teammate-tail.py` prints the transcript path and its last lines raw, each cut to 300 characters, instead of `TOOL` and `SAID` lines.
@@ -140,7 +140,7 @@ When a report looks untrustworthy, the brief or its proof was weak. Sharpen it a
 
 Inside an Admiral ship a crew boat has no fallback: report the failed launch.
 
-If `launch-teammate.py` exits 2 (`NO_BG`: the harness can't run a background session here), follow the harness reference's fallback. Tell the engineer what they lose. Codex and Copilot never exit 2: their references say what to do when a launch fails.
+If `launch-teammate.py` exits 2 (`NO_BG`: the harness can't run a background session here), follow the harness reference's fallback. Tell the engineer what they lose. On Codex and Copilot, `NO_BG` happens only on Windows, from `launch-teammate.py` or `retask.py`: run the same command again outside the sandbox, through your harness's own approval.
 
 ## Parallelism
 

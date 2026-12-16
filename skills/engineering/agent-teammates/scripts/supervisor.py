@@ -26,9 +26,16 @@ JOB_OBJECT_QUERY = 0x0004
 JOB_OBJECT_TERMINATE = 0x0008
 KILL_ON_JOB_CLOSE = 0x2000
 BASIC_ACCOUNTING = 1
+BASIC_PROCESS_ID_LIST = 3
 EXTENDED_LIMITS = 9
 ALREADY_EXISTS = 183
 ACCESS_DENIED = 5
+MORE_DATA = 234
+SNAP_PROCESSES = 0x0002
+INVALID_HANDLE = ctypes.c_void_p(-1).value
+PROCESS_TERMINATE = 0x0001
+PROCESS_QUERY = 0x1000
+SYNCHRONIZE = 0x00100000
 CREATE_SUSPENDED = 0x0004
 STARTF_USESTDHANDLES = 0x0100
 HANDLE_FLAG_INHERIT = 1
@@ -106,6 +113,28 @@ class ProcessInformation(ctypes.Structure):
     _fields_ = [("hProcess", HANDLE), ("hThread", HANDLE), ("dwProcessId", DWORD), ("dwThreadId", DWORD)]
 
 
+class ProcessEntry(ctypes.Structure):
+    _fields_ = [
+        ("dwSize", DWORD),
+        ("cntUsage", DWORD),
+        ("th32ProcessID", DWORD),
+        ("th32DefaultHeapID", ctypes.c_size_t),
+        ("th32ModuleID", DWORD),
+        ("cntThreads", DWORD),
+        ("th32ParentProcessID", DWORD),
+        ("pcPriClassBase", ctypes.c_int32),
+        ("dwFlags", DWORD),
+        ("szExeFile", ctypes.c_wchar * 260),
+    ]
+
+
+def process_id_list(size):
+    class ProcessIdList(ctypes.Structure):
+        _fields_ = [("assigned", DWORD), ("listed", DWORD), ("pids", ctypes.c_size_t * size)]
+
+    return ProcessIdList()
+
+
 class NoBreakaway(Refusal):
     def __init__(self):
         super().__init__(
@@ -140,6 +169,13 @@ def kernel32():
         ("OpenEventW", HANDLE, [DWORD, BOOL, LPCWSTR]),
         ("SetEvent", BOOL, [HANDLE]),
         ("CloseHandle", BOOL, [HANDLE]),
+        ("IsProcessInJob", BOOL, [HANDLE, HANDLE, pointer]),
+        ("OpenProcess", HANDLE, [DWORD, BOOL, DWORD]),
+        ("GetProcessTimes", BOOL, [HANDLE, pointer, pointer, pointer, pointer]),
+        ("GetSystemTimeAsFileTime", None, [pointer]),
+        ("CreateToolhelp32Snapshot", HANDLE, [DWORD, DWORD]),
+        ("Process32FirstW", BOOL, [HANDLE, pointer]),
+        ("Process32NextW", BOOL, [HANDLE, pointer]),
     ):
         function = getattr(lib, name)
         function.restype, function.argtypes = restype, argtypes
@@ -291,8 +327,96 @@ def alive(record):
     return bool(active_processes(record["name"]))
 
 
+def descendants(table, members):
+    """The pids of (pid, parent pid, created) rows whose parent chain reaches members, without the members."""
+    created = {pid: at for pid, _, at in table if at is not None}
+    found = set(members)
+    while True:
+        # a child older than its parent belongs to an earlier process that had the parent's pid
+        more = {
+            pid
+            for pid, parent, _ in table
+            if pid not in found
+            and parent in found
+            and pid in created
+            and parent in created
+            and created[pid] >= created[parent]
+        }
+        if not more:
+            return found - set(members)
+        found |= more
+
+
+def job_pids(k32, job):
+    size = 64
+    while True:
+        info = process_id_list(size)
+        if k32.QueryInformationJobObject(job, BASIC_PROCESS_ID_LIST, ctypes.byref(info), ctypes.sizeof(info), None):
+            return set(info.pids[: info.listed])
+        if ctypes.get_last_error() != MORE_DATA:
+            return set()
+        size = max(info.assigned, size * 2)
+
+
+def parent_pids(k32):
+    """Every process's parent pid."""
+    snapshot = k32.CreateToolhelp32Snapshot(SNAP_PROCESSES, 0)
+    if snapshot == INVALID_HANDLE:
+        return {}
+    try:
+        entry = ProcessEntry(dwSize=ctypes.sizeof(ProcessEntry))
+        found = {}
+        more = k32.Process32FirstW(snapshot, ctypes.byref(entry))
+        while more:
+            found[entry.th32ProcessID] = entry.th32ParentProcessID
+            more = k32.Process32NextW(snapshot, ctypes.byref(entry))
+        return found
+    finally:
+        k32.CloseHandle(snapshot)
+
+
+def creation_time(k32, handle):
+    times = [ctypes.c_uint64() for _ in range(4)]
+    if not k32.GetProcessTimes(handle, *map(ctypes.byref, times)):
+        return None
+    return times[0].value
+
+
+def end_outside(k32, job):
+    """Ends the job's descendants that are outside it, as a Store pwsh.exe is; False when one still runs."""
+    # a process created after this took over the pid of one in the snapshot
+    now = ctypes.c_uint64()
+    k32.GetSystemTimeAsFileTime(ctypes.byref(now))
+    parents = parent_pids(k32)
+    listed = job_pids(k32, job)
+    # a descendant whose parent already exited can't be traced to the job, so it is left running
+    candidates = descendants([(pid, parent, 0) for pid, parent in parents.items()], listed) | listed
+    handles, table, members = {}, [], set()
+    try:
+        for pid in candidates & parents.keys():
+            handle = k32.OpenProcess(PROCESS_TERMINATE | PROCESS_QUERY | SYNCHRONIZE, False, pid)
+            handle = handle or k32.OpenProcess(PROCESS_QUERY, False, pid)
+            if not handle:
+                continue
+            # held to the end, so the pid can't pass to another process
+            handles[pid] = handle
+            created = creation_time(k32, handle)
+            table.append((pid, parents[pid], created if created is not None and created <= now.value else None))
+            inside_job = BOOL()
+            if pid in listed and k32.IsProcessInJob(handle, job, ctypes.byref(inside_job)) and inside_job.value:
+                members.add(pid)
+        ended = True
+        for pid in descendants(table, members):
+            if not k32.TerminateProcess(handles[pid], 1):
+                ended = k32.WaitForSingleObject(handles[pid], 0) == WAIT_OBJECT_0 and ended
+        return ended
+    finally:
+        for handle in handles.values():
+            k32.CloseHandle(handle)
+
+
 def stop(record):
-    """Terminates the turn's Job Object and waits for its name to go; False when there is none."""
+    """Ends the turn's processes and waits for its Job Object's name to go; False when any may still run."""
     name = record["name"]
     if not NAME.fullmatch(name):
         return False
@@ -301,7 +425,8 @@ def stop(record):
     if not job:
         return False
     try:
-        stopped = bool(k32.TerminateJobObject(job, 1))
+        ended = end_outside(k32, job)
+        stopped = bool(k32.TerminateJobObject(job, 1)) and ended
     finally:
         k32.CloseHandle(job)
     wait_closed(name)
