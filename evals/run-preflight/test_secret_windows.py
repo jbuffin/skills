@@ -46,7 +46,12 @@ class WindowsCase(SecretCase):
 class TestDetection(WindowsCase):
     def detect(self, session="console"):
         # Reachable Linux CLIs, which win32 must leave alone.
-        self.use("secret-tool", "keyctl", "systemd-creds")
+        tools = ("secret-tool", "keyctl", "systemd-creds")
+        self.use(*tools)
+        # A win32 lookup only finds names with an extension from PATHEXT.
+        for tool in tools:
+            (self.bin / f"{tool}.EXE").symlink_to(self.shims[tool])
+        self.env["PATHEXT"] = ".EXE"
         self.windows(session=session)
         return lambda: self.script("secret-backend.py")
 

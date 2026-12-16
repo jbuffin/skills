@@ -294,8 +294,8 @@ def bitwarden():
 }[tool]()
 """
 
-# Stands in for the Win32 calls. Every function returns (Win32 error code, data), 0 meaning success. It reads its
-# environment on each call, and keeps the credential map in a file because every script run is its own process.
+# Stands in for the Win32 calls, 0 meaning success: cred_write returns the Win32 error code, the others (code, data).
+# It reads its environment on each call, and keeps credentials in a file since every script run is its own process.
 FAKE_WIN = """\
 import base64
 import json

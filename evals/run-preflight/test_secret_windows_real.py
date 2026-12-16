@@ -31,9 +31,9 @@ class TestRealRoundTrip(unittest.TestCase):
     def script(self, name, *args, stdin=""):
         return subprocess.run(
             [sys.executable, str(SCRIPTS / name), *args],
-            input=stdin,
+            # Bytes, since text mode would send CRLF on Windows.
+            input=stdin.encode(),
             capture_output=True,
-            text=True,
             env=self.env,
             cwd=self.root,
             timeout=60,
@@ -42,12 +42,12 @@ class TestRealRoundTrip(unittest.TestCase):
 
     def assert_round_trip(self):
         stored = self.script("secret-store.py", self.service, stdin=VALUE + "\n")
-        self.assertEqual(stored.returncode, 0, stored.stderr)
+        self.assertEqual(stored.returncode, 0, stored.stderr.decode(errors="replace"))
         ran = self.script("secret-run.py", self.service, "DEMO_TOKEN", "--", sys.executable, "-c", CHILD)
-        self.assertEqual(ran.returncode, 0, ran.stderr)
+        self.assertEqual(ran.returncode, 0, ran.stderr.decode(errors="replace"))
 
     def test_wincred(self):
-        if self.script("secret-backend.py").stdout.strip() == "dpapi":
+        if self.script("secret-backend.py").stdout.strip() == b"dpapi":
             self.skipTest("this logon session can't reach Credential Manager")
         self.env["AGENT_SECRET_BACKEND"] = "wincred"
         self.addCleanup(delete_credential, self.service)
