@@ -76,7 +76,7 @@ Launch the reviewer, security reviewer, brief checker, triager and fix checker w
 Run `python3 <team>/fleet-acceptance.py codex` before you put the decision batch together, in two cases: an unattended run on Codex, and, on any harness, a run with a crew member locked to `codex` (`HARNESS_<ROLE>` in `team.env`). Do what its line says:
 
 - `accepted: <risk ids>`: the fleet has accepted those risks on this platform. Skip a "Known limits" item only when one of the printed ids names that same limit. `role-is-label` names "The sandbox follows `--read-only`, not `--role`". Ask every item that no printed id names, the MCP servers included, as "Caveats to settle before a Codex run" says.
-- `not accepted: <new risk ids, or why the record can't be read>`: stop before you launch anyone. Tell the engineer what the line names, and to accept Codex's risks for this fleet in Admiral's Accept sheet. Under autopilot, stop the run with that as the reason. Don't file a question item and wait.
+- `not accepted: <new risk ids, or why the record can't be read>`: stop before you launch anyone. Tell the engineer what the line names, and to accept Codex's risks for this fleet in Admiral's Accept sheet. Under autopilot, file no question item: [end the run](../SKILL.md#ending-a-run) as `partial`, with that as its `why`.
 - `no list` or `not in a ship`: ask every item.
 
 For a crew member locked to `copilot`, apply "The fleet's risk acceptance" in [`harness-copilot.md`](harness-copilot.md#the-fleets-risk-acceptance).
