@@ -3,7 +3,11 @@
 import sys
 import unittest
 
-from secret_world import VALUE, SecretCase
+from secret_world import POSIX_FAKES, VALUE, SecretCase
+
+from evals.helpers import skip_on_windows
+
+skip_on_windows(POSIX_FAKES)
 
 SERVICE = "agent-team/fake-test/token"
 # The child learns the expected value from its environment, so the value is on no argv.

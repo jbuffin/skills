@@ -7,6 +7,8 @@ import unittest
 
 from secret_world import SCRIPTS, VALUE, SecretCase, write_executable
 
+from evals.helpers import skip_on_windows
+
 SERVICE = "agent-team/fake-test/token"
 FILE_NAME = "agent-team_fake-test_token"
 SENTINEL = "agent-team/detect-probe"
@@ -159,6 +161,7 @@ class TestRoundTrip(WindowsCase):
         self.assertEqual(self.dpapi_file(SERVICE).read_bytes(), before)
 
     def test_dpapi_keeps_the_old_item_when_the_write_fails_partway(self):
+        skip_on_windows("the fake caps file size with `resource`, which Windows lacks")
         self.windows("dpapi")
         self.seed_windows("dpapi", SERVICE, "old dummy")
         before = self.dpapi_file(SERVICE).read_bytes()

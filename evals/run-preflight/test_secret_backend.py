@@ -4,6 +4,8 @@ import unittest
 
 from secret_world import SecretCase
 
+from evals.helpers import skip_on_windows
+
 
 class TestSecretBackend(SecretCase):
     def backend(self, *args):
@@ -33,6 +35,7 @@ class TestSecretBackend(SecretCase):
         self.assert_keychain(self.backend())
 
     def test_no_backend_cli_on_path_is_no_backend_on_any_platform(self):
+        skip_on_windows("Windows picks wincred or dpapi with no CLI on PATH")
         self.use()
         self.assert_no_backend(self.backend())
         self.env["AGENT_SECRET_BACKEND"] = ""

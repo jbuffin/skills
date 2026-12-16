@@ -2,7 +2,11 @@
 
 import unittest
 
-from secret_world import TOOL, SecretCase
+from secret_world import POSIX_FAKES, TOOL, SecretCase
+
+from evals.helpers import skip_on_windows
+
+skip_on_windows(POSIX_FAKES)
 
 SERVICE = "agent-team/fake-test/token"
 

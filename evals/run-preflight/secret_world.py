@@ -16,6 +16,8 @@ USER = "dummy-user"
 VALUE = "dummy val $HOME 'q' \"d\"; `x`"
 HIDDEN = "dummy val"
 
+# The scripts launch these fakes by bare name, and Windows only starts a .exe that way.
+POSIX_FAKES = "the fake macOS and Linux secret CLIs are sh scripts; test_secret_windows.py covers Windows"
 # Like the real `security`: items are keyed by service and account, a find without `-a` returns the first match, and
 # `-i` runs the command lines read from stdin. `from_stdin` marks those in the log, since they were never on an argv.
 FAKE_SECURITY = """\
