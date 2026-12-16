@@ -65,6 +65,12 @@ def files_below(root):
     return {p for p in Path(root).rglob("*") if p.is_file()}
 
 
+def without_change_time(record):
+    data = json.loads(record)
+    del data["changed"]
+    return json.dumps(data).encode()
+
+
 class CodexCase(WorldCase):
     def setUp(self):
         super().setUp()
@@ -384,19 +390,28 @@ class TestStatus(CodexCase):
         self.activity(thread)
         self.stamped(events, thread)
         rollout = self.rollout(thread, OLD + 100)
+        # the same size, so only the path tells the two transcripts apart
+        rollout.write_bytes(events.read_bytes())
+        os.utime(rollout, (OLD + 100, OLD + 100))
         self.assertEqual(self.activity(thread), OLD + 100)
         self.stamped(rollout, thread)
 
     def test_a_malformed_activity_record_counts_as_a_first_sight(self):
         thread, events = self.old_session()
-        for garbage in (b"", b"not a record\n", b"[]\n", b"\xff\xfe\x00"):
-            with self.subTest(garbage=garbage):
+        damages = {
+            "empty": lambda _: b"",
+            "text": lambda _: b"not a record\n",
+            "not utf-8": lambda _: b"\xff\xfe\x00",
+            "a field missing": without_change_time,
+        }
+        for label, damage in damages.items():
+            with self.subTest(label):
                 before = files_below(self.w.team)
                 self.activity(thread)
                 records = files_below(self.w.team) - before
                 self.assertTrue(records, "status recorded nothing under the team dir")
                 for record in records:
-                    record.write_bytes(garbage)
+                    record.write_bytes(damage(record.read_bytes()))
                 self.assertEqual(self.activity(thread), OLD)
                 self.stamped(events, thread)
                 for record in records:

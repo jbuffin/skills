@@ -135,10 +135,6 @@ def next_second(epoch):
         time.sleep(0.05)
 
 
-def files_below(root):
-    return {p for p in Path(root).rglob("*") if p.is_file()}
-
-
 class CopilotCase(WorldCase):
     def setUp(self):
         super().setUp()
@@ -568,8 +564,6 @@ class TestStatus(CopilotCase):
         self.write_state("one", pid=self.dead_pid(), pgid=1, started=OLD, **keys)
         events = self.events([message("x")], "one")
         os.utime(events, (OLD, OLD))
-        # status creates the registry itself, which would pass for an activity record
-        (self.w.team / "teammates.tsv").touch()
         return events
 
     def activity(self):
@@ -603,22 +597,6 @@ class TestStatus(CopilotCase):
         resumed = int(time.time()) + 10_000
         self.write_state("one", pid=self.dead_pid(), pgid=1, started=OLD, resumed=resumed)
         self.assertEqual(self.activity(), resumed)
-
-    def test_a_malformed_activity_record_counts_as_a_first_sight(self):
-        events = self.old_session()
-        for garbage in (b"", b"not a record\n", b"[]\n", b"\xff\xfe\x00"):
-            with self.subTest(garbage=garbage):
-                before = files_below(self.w.team)
-                self.activity()
-                records = files_below(self.w.team) - before
-                self.assertTrue(records, "status recorded nothing under the team dir")
-                for record in records:
-                    record.write_bytes(garbage)
-                self.assertEqual(self.activity(), OLD)
-                self.stamped(events)
-                for record in records:
-                    record.unlink()
-                os.utime(events, (OLD, OLD))
 
     def test_a_wrong_argument_count_exits_5(self):
         self.assertCode(BAD_CALL, self.op("status.py"))

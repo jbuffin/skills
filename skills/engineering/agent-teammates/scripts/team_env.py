@@ -153,7 +153,7 @@ def read_size_record(record):
 
 
 def write_size_record(record, data):
-    """Best effort: a lost write only delays activity, and a teammate can write the team dir, so no fixed temp name."""
+    """Best effort: a lost size change is restamped later. No fixed temp name, since teammates write the team dir."""
     with contextlib.suppress(OSError):
         handle, tmp = tempfile.mkstemp(
             dir=os.path.dirname(record), prefix=f"{os.path.basename(record)}.", suffix=".tmp"
