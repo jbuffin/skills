@@ -5,7 +5,7 @@ description: Offers the engineer's crew members (scribe, reviewer, test writer a
 
 # Crew
 
-Run every script by its absolute path: this skill's base directory (shown when the skill loads) plus the relative path below. Run it from the session's own working directory, never after `cd` into the skill directory, and never through a shell variable (`D=…; python3 $D/…`). `<skill>` below stands for the base directory. On Windows, run `python` in place of `python3`.
+Run every script by its absolute path: this skill's base directory (shown when the skill loads) plus the relative path below. Run it from the session's own working directory, never after `cd` into the skill directory, and never through a shell variable (`D=…; python3 $D/…`). `<skill>` below stands for the base directory. On Windows, run `python` in place of `python3`. If `python` or `python3` is not found, or is the Microsoft Store stub (exit 9009, or 49 in Git Bash, with "Python was not found"), stop and tell the user to install Python 3.9+ (on Windows: `winget install Python.Python.3.13`); don't try `py -3` or another spelling.
 
 ## Steps
 

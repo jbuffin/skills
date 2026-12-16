@@ -247,9 +247,26 @@ def load(target: str) -> tuple[dict[str, str], str, str] | None:
     return None
 
 
+def works_as_python(path: str) -> bool:
+    # Never bare: the Microsoft Store stub opens the Store when run without arguments.
+    try:
+        done = subprocess.run(
+            [path, "-c", "import sys"], capture_output=True, errors="replace", timeout=15, check=False
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return not (done.returncode and "Python was not found" in done.stderr)
+
+
 def check_tools(tools: list[str]) -> None:
     for tool in tools:
-        if shutil.which(tool):
+        path = shutil.which(tool)
+        if tool in ("python", "python3") and not (path and works_as_python(path)):
+            bad(
+                f"{tool} is not a working Python: install Python 3.9+ "
+                "(on Windows: winget install Python.Python.3.13)"
+            )
+        elif path:
             ok(f"{tool} found")
         else:
             bad(f"{tool} not on PATH")

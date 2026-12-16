@@ -87,6 +87,13 @@ while IFS= read -r script; do
   fail "$script" "is a shell script; skills ship only Python"
 done < <(git -C "$root" ls-files -- 'skills/*.sh' 'skills/*.zsh' 2>/dev/null || true)
 
+# On Windows, python3 is the Microsoft Store stub, so a skill that ships scripts must say what to run instead.
+for file in "$root"/skills/*/SKILL.md "$root"/skills/*/*/SKILL.md "$root"/incubator/*/SKILL.md; do
+  [[ -d "$(dirname "$file")/scripts" ]] || continue
+  grep -qF 'On Windows, run `python` in place of `python3`.' "$file" ||
+    fail "${file#"$root"/}" "ships scripts but lacks the line 'On Windows, run \`python\` in place of \`python3\`.'"
+done
+
 # Commodore leaves merging to the engineer.
 while IFS= read -r hit; do
   fail "${hit%%:*}" "merges a PR; Commodore leaves merging to the engineer"
