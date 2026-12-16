@@ -11,7 +11,7 @@ A requirement counts as settled only once it has actually been exercised. Someon
 
 `<skill-dir>` is this skill's folder; write it as a literal absolute path in every command and rule.
 
-On Windows, run `python` in place of `python3`.
+On Windows, run `python` in place of `python3`. If `python` or `python3` is not found, or is the Microsoft Store stub (exit 9009, or 49 in Git Bash, with "Python was not found"), stop and tell the user to install Python 3.9+ (on Windows: `winget install Python.Python.3.13`); don't try `py -3` or another spelling.
 
 ## 1. Requirements manifest
 
@@ -74,7 +74,7 @@ Ask the engineer one question (AskUserQuestion, or a single message) that covers
 
 ## 5. Static checks, then the probe
 
-`python3 <skill-dir>/scripts/preflight.py <dir-or-env-file>` runs the static checks. It covers tools, `gh` auth, the repository and base branch, and whether CI actually runs on the run's branches. `scripts/ci-branch-check.py` does that last check, since a filter naming only the base branch skips every stacked PR above the first. It also checks the target URL, the secret backend and whether the secret items exist, and whether plaintext credential files or secret literals have crept into the run's files. The script's header lists the settings it reads; it reads them as data, so `$VAR` and `~` stay literal, and it records the secret backend it found as `SECRET_BACKEND` in the settings file. A process gets that name as `AGENT_TEAM_SECRET_BACKEND`, never as `SECRET_BACKEND`, which libsecret reads itself.
+`python3 <skill-dir>/scripts/preflight.py <dir-or-env-file>` runs the static checks. It covers tools (a missing or Store-stub Python fails), `gh` auth, the repository and base branch, and whether CI actually runs on the run's branches. `scripts/ci-branch-check.py` does that last check, since a filter naming only the base branch skips every stacked PR above the first. It also checks the target URL, the secret backend and whether the secret items exist, and whether plaintext credential files or secret literals have crept into the run's files. The script's header lists the settings it reads; it reads them as data, so `$VAR` and `~` stay literal, and it records the secret backend it found as `SECRET_BACKEND` in the settings file. A process gets that name as `AGENT_TEAM_SECRET_BACKEND`, never as `SECRET_BACKEND`, which libsecret reads itself.
 
 Then comes the probe. It's an agent with the same runtime, model and permission mode as the run's real agents (in a team run, launched with the agent-teammates skill). It performs each gated action once, harmlessly, and reports each one as OK, DENIED or PROMPTED along with the exact message. Your own permissions as coordinator prove nothing here, because other sessions get judged separately. The probe does all of these:
 

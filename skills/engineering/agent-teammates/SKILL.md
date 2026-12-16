@@ -35,7 +35,7 @@ This can be any directory you choose, or one an orchestrating skill gives you. I
 
 - `worktrees.tsv` lists `unit branch path`, so a unit name can stand in for a directory.
 
-`<teammates>` below is this skill's `scripts/` directory, as a resolved absolute path, with forward slashes. Run every script as `python3 <teammates>/<name>.py <args>`. On Windows, run `python` in place of `python3`.
+`<teammates>` below is this skill's `scripts/` directory, as a resolved absolute path, with forward slashes. Run every script as `python3 <teammates>/<name>.py <args>`. On Windows, run `python` in place of `python3`. If `python` or `python3` is not found, or is the Microsoft Store stub (exit 9009, or 49 in Git Bash, with "Python was not found"), stop and tell the user to install Python 3.9+ (on Windows: `winget install Python.Python.3.13`); don't try `py -3` or another spelling.
 
 Make every call **bare**: one command, `python3` and the script's literal absolute path, with no `;`, `&&`, pipes, `source` or shell variables. Allow rules match the literal command, and a worktree guard refuses compound lines, so `python3 $TEAM/helper.py` misses a rule written for `python3 /abs/path/helper.py`. The contract's wait loop is the one exception, and the probe checks that it runs unprompted. Write every prompt file with literal absolute paths for the same reason, because teammates copy paths from it.
 
