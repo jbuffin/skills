@@ -440,6 +440,17 @@ class BackslashPathCase(TempDirCase):
         self.assertEqual(out["units"], 5)
         self.assertIn("state.md", [row["source"] for row in out["breakdown"]])
 
+    def test_backslash_reports_and_prompts_keep_their_source(self):
+        run = str(make_run(self.tmp)).replace("/", "\\")
+        s = Session(self.tmp, "sources.jsonl")
+        s.call(0, tool("Read", file_path=f"{run}\\reports\\x.md"))
+        s.call(60, bash(f"cat {run}\\reports\\x.md"))
+        s.call(120, bash(f"cat {run}\\prompts\\alpha.md"))
+        # A call's input is only counted once a later call carries it.
+        s.call(180, tool("ToolSearch", query="q"))
+        sources = {row["source"] for row in run_json("--raw", s.save())["breakdown"]}
+        self.assertLessEqual({"out:read:report", "out:bash:read-report", "out:bash:read-brief"}, sources)
+
 
 class ExistingOutputCase(TempDirCase):
     def test_context_totals_and_breakdown(self):

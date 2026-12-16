@@ -111,7 +111,7 @@ def slashes(path):
 
 def classify_bash(cmd):
     rules = [
-        (r"SKILL\.md|[/\\]references[/\\]", "read-skill-ref"),
+        (r"SKILL\.md|/references/", "read-skill-ref"),
         (r"[/\\]reports[/\\]", "read-report"),
         (r"state\.md", "read-state"),
         (r"[/\\]prompts[/\\]", "read-brief"),
@@ -123,9 +123,7 @@ def classify_bash(cmd):
     for rx, name in rules:
         if re.search(rx, cmd):
             return "bash:" + name
-    if re.search(r"\b(cat|grep|rg|sed|head|tail)\b", cmd) and re.search(
-        r"worktrees|[/\\]src[/\\]|[/\\]tests?[/\\]", cmd
-    ):
+    if re.search(r"\b(cat|grep|rg|sed|head|tail)\b", cmd) and re.search(r"worktrees|/src/|/tests?/", cmd):
         return "bash:read-source"
     m = re.search(r"(?:^|[;&|] *)gh (\S+ ?\S*)", cmd)
     if m:

@@ -83,7 +83,7 @@ jobs:
         shell: bash
         env:
           PYTHON: ${{ runner.os == 'Windows' && 'python' || 'python3' }}
-        run: for d in evals/*/; do "$PYTHON" -m unittest discover -v -s "$d" -t "$d" -p 'test_*.py' || exit 1; done
+        run: for d in $(dirname evals/*/test_*.py | sort -u); do "$PYTHON" -m unittest discover -v -s "$d" -t "$d" -p 'test_*.py' || exit 1; done
       - name: Run a ported skill's entry commands from PowerShell
         if: runner.os == 'Windows'
         shell: pwsh

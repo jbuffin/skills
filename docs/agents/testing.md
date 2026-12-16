@@ -35,6 +35,7 @@ A test earns its place when it would catch a bug a person could hit:
   doesn't honor.
 - Write a fake CLI with `write_fake` from `evals.helpers`, in Python: it writes the `sh` and `.cmd` forms. Code that
   launches the fake by bare name must resolve it first (`shutil.which`) to find the `.cmd` on Windows.
+  The `.cmd` form passes arguments through `cmd.exe`, so never pass it one with `cmd` metacharacters (`& | < > ^ % "`).
 - Wait on a condition (a file, a process state), never on a fixed sleep. A script that waits takes its interval from
   the environment, so the test can set it to zero.
 - A red test describes the behavior it expects. Once the code exists, the test file's docstring is one line, with no
@@ -46,7 +47,7 @@ The test helpers are imported as top-level modules, or from `evals.helpers`, so 
 the repo root:
 
 ```bash
-for d in evals/*/; do python3 -m unittest discover -s "$d" -t "$d" -p 'test_*.py' || exit 1; done
+for d in $(dirname evals/*/test_*.py | sort -u); do python3 -m unittest discover -s "$d" -t "$d" -p 'test_*.py' || exit 1; done
 ```
 
 While you work on one file, run only that file: `python3 -m unittest discover -s evals/<skill> -t evals/<skill> -p 'test_<name>.py'`.
