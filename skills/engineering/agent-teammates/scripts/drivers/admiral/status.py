@@ -9,6 +9,7 @@ from boat_report import save_report
 UNLISTED = 3
 STATES = {"underway": "working", "needs_you": "blocked", "idle": "blocked", "anchored": "stopped"}
 
+
 def open_ids(team):
     """The ids of the registered teammates whose latest row isn't closed: boats the run didn't register are left out."""
     last = {}
