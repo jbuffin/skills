@@ -138,7 +138,7 @@ class ValidateTests(unittest.TestCase):
         return proc
 
     def test_fails_on_an_extensionless_shebang_file_no_lf_rule_covers(self):
-        self.add("tools/run-it", b"#!/bin/sh\ntrue\n")
+        self.add("tools/run-it", b"#!/bin/sh\r\ntrue\r\n")
         self.assert_refuses("tools/run-it")
 
     def test_fails_on_a_shebang_file_a_rule_checks_out_as_crlf(self):
