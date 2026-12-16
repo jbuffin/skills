@@ -4,6 +4,10 @@ import unittest
 
 from secret_world import TOOL, SecretCase
 
+from evals.helpers import skip_on_windows
+
+skip_on_windows("run-preflight isn't ported to Windows yet: #297")
+
 NAMES = list(TOOL)
 
 

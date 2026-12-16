@@ -44,7 +44,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest, windows-11-arm]
+        include:
+          - os: windows-latest
+            python: "3.9"
+          # The oldest arm64 build of Python that setup-python offers is 3.11.
+          - os: windows-11-arm
+            python: "3.11"
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -62,11 +68,34 @@ jobs:
       - name: Put the stock bash first on PATH
         if: runner.os == 'macOS'
         run: echo /bin >> "$GITHUB_PATH"
+      - uses: actions/setup-python@v5
+        if: runner.os == 'Windows'
+        with:
+          python-version: ${{ matrix.python }}
       - name: Show the versions the tests run on
+        shell: bash
+        env:
+          PYTHON: ${{ runner.os == 'Windows' && 'python' || 'python3' }}
         run: |
           bash --version
-          python3 --version
-      - run: for d in evals/*/; do python3 -m unittest discover -s "$d" -t "$d" -p 'test_*.py' || exit 1; done
+          "$PYTHON" --version
+      - name: Run the script tests
+        shell: bash
+        env:
+          PYTHON: ${{ runner.os == 'Windows' && 'python' || 'python3' }}
+        run: for d in evals/*/; do "$PYTHON" -m unittest discover -v -s "$d" -t "$d" -p 'test_*.py' || exit 1; done
+      - name: Run a ported skill's entry commands from PowerShell
+        if: runner.os == 'Windows'
+        shell: pwsh
+        # Left out: unported skills' commands, retro's calls into commodore, and `admiral outcomes`, which needs the real CLI.
+        run: |
+          $source = "evals/retro/fixtures/five-reviews"
+          $out = Join-Path $env:RUNNER_TEMP "retro-run"
+          python skills/engineering/retro/scripts/retro-analyze.py --panel github-2/prs-needs-review --outcomes $source/outcomes.jsonl --out $out --teams-dir $source/teams
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $analysis = Get-Content -Raw $out/analysis.json | ConvertFrom-Json
+          if ($analysis.summary.runs -ne 5 -or $analysis.findings.Count -ne 1) { throw "retro-analyze.py: expected 5 runs and 1 finding" }
+          if (-not (Test-Path $out/retro.md)) { throw "retro-analyze.py wrote no retro.md" }
 
   workflows:
     runs-on: ubuntu-latest

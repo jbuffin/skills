@@ -31,6 +31,10 @@ A test earns its place when it would catch a bug a person could hit:
 - Test the inputs real callers send. The script's entry point validates; test it there, and trust the code behind it.
 - Fake only what the repo doesn't control: `gh`, `admiral`, the harness CLIs, `tmux`, the network, the clock. Run the
   repo's own scripts for real.
+- Launch a script under test with `run_script` from `evals.helpers`, never by its shebang or `python3`, which Windows
+  doesn't honor.
+- Write a fake CLI with `write_fake` from `evals.helpers`, in Python: it writes the `sh` and `.cmd` forms. Code that
+  launches the fake by bare name must resolve it first (`shutil.which`) to find the `.cmd` on Windows.
 - Wait on a condition (a file, a process state), never on a fixed sleep. A script that waits takes its interval from
   the environment, so the test can set it to zero.
 - A red test describes the behavior it expects. Once the code exists, the test file's docstring is one line, with no
@@ -38,7 +42,8 @@ A test earns its place when it would catch a bug a person could hit:
 
 ## Running the tests
 
-The test helpers are imported as top-level modules, so run each directory on its own, from the repo root:
+The test helpers are imported as top-level modules, or from `evals.helpers`, so run each directory on its own, from
+the repo root:
 
 ```bash
 for d in evals/*/; do python3 -m unittest discover -s "$d" -t "$d" -p 'test_*.py' || exit 1; done

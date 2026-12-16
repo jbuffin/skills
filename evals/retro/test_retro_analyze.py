@@ -3,12 +3,13 @@
 import json
 import os
 import shutil
-import subprocess
 import sys
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
+from evals.helpers import run_script, skip_on_windows, write_fake
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
@@ -149,9 +150,7 @@ class Sandbox:
         decoy.run("decoy", 999, ["permission:Bash"])
         decoy.run("decoy2", 998, ["permission:Bash"])
         self.write_lines(self.admiral / "outcomes" / "2026-09.jsonl", decoy)
-        fake = self.root / "bin" / "admiral"
-        fake.write_text(f'#!/bin/sh\ntouch "{self.marker}"\n', encoding="utf-8")
-        fake.chmod(0o755)
+        write_fake(self.root / "bin", "admiral", f"open({str(self.marker)!r}, 'w').close()\n")
 
     @staticmethod
     def write_lines(path, log, raw=()):
@@ -168,10 +167,14 @@ class Sandbox:
         env = {
             "PATH": os.pathsep.join([str(self.root / "bin"), str(Path(sys.executable).parent), "/usr/bin", "/bin"]),
             "HOME": str(self.home),
+            "USERPROFILE": str(self.home),
             "CLAUDE_CONFIG_DIR": str(self.claude),
             "ADMIRAL_HOME": str(self.admiral),
             "PYTHONDONTWRITEBYTECODE": "1",
         }
+        # A Python child dies at startup on Windows without it.
+        if "SYSTEMROOT" in os.environ:
+            env["SYSTEMROOT"] = os.environ["SYSTEMROOT"]
         env.update(extra or {})
         for key in drop:
             env.pop(key, None)
@@ -179,8 +182,9 @@ class Sandbox:
 
     def invoke(self, argv, env_extra=None, env_drop=()):
         self.tc.assertTrue(SCRIPT.is_file(), f"retro-analyze.py not found at {SCRIPT}")
-        return subprocess.run(
-            [sys.executable, str(SCRIPT), *argv],
+        return run_script(
+            SCRIPT,
+            *argv,
             cwd=self.root,
             env=self.env(env_extra, env_drop),
             capture_output=True,
@@ -958,6 +962,7 @@ class ArgumentsTest(RetroCase):
 
     @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root can read any file")
     def test_unreadable_outcomes_file_exits_2(self):
+        skip_on_windows("chmod can't make a file unreadable on Windows")
         sb = self.sandbox()
         sb.write_lines(sb.outcomes, Log())
         sb.outcomes.chmod(0)

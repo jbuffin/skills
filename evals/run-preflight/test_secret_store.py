@@ -1,7 +1,6 @@
 """secret-store.py stores a piped or typed value without putting it on argv or in its output."""
 
 import os
-import pty
 import select
 import signal
 import subprocess
@@ -10,6 +9,12 @@ import time
 import unittest
 
 from secret_world import SCRIPTS, USER, VALUE, SecretCase
+
+from evals.helpers import skip_on_windows
+
+skip_on_windows("run-preflight isn't ported to Windows yet: #297")
+
+import pty  # noqa: E402
 
 SERVICE = "agent-team/fake-test/token"
 PRINT_GOT = "import os, sys; sys.stdout.write(os.environ['GOT'])"

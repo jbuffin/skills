@@ -5,6 +5,10 @@ import unittest
 
 from crew_world import WorldCase, env_values, parse_table
 
+from evals.helpers import skip_on_windows
+
+skip_on_windows("commodore isn't ported to Windows yet: #300")
+
 HARNESS_CELL = 6
 
 

@@ -9,6 +9,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from evals.helpers import skip_on_windows
+
+skip_on_windows("commodore isn't ported to Windows yet: #300")
+
 REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "skills" / "engineering" / "commodore" / "scripts" / "admiral-io.py"
 

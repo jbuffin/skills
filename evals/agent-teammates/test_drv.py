@@ -8,6 +8,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from admiral_world import SCRIPTS, WorldCase
 
+from evals.helpers import skip_on_windows
+
+skip_on_windows("agent-teammates isn't ported to Windows yet: #299, #303, #304, #305")
+
 MISSING = 9
 
 PY_OP = """import os, sys

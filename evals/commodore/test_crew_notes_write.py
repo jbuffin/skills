@@ -11,6 +11,10 @@ from pathlib import Path
 
 from crew_world import WorldCase
 
+from evals.helpers import skip_on_windows
+
+skip_on_windows("commodore isn't ported to Windows yet: #300")
+
 OK, ERRORS, USAGE = 0, 1, 5
 CAP = 30
 MAX_BYTES = 65536

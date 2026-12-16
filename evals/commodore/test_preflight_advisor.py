@@ -4,6 +4,10 @@ import unittest
 
 from crew_world import PreflightCase
 
+from evals.helpers import skip_on_windows
+
+skip_on_windows("commodore isn't ported to Windows yet: #300")
+
 OPUS_ROLES = ["brief-checker", "reviewer", "security-reviewer", "triager"]
 
 

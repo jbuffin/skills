@@ -7,6 +7,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from evals.helpers import skip_on_windows
+
+skip_on_windows("commodore isn't ported to Windows yet: #300")
+
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 SCRIPT = REPO / "skills" / "engineering" / "commodore" / "scripts" / "unit-worktree.py"

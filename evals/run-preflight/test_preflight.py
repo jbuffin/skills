@@ -12,6 +12,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from secret_world import SCRIPTS, VALUE, SecretCase, write_executable
 
+from evals.helpers import skip_on_windows
+
+skip_on_windows("run-preflight isn't ported to Windows yet: #298")
+
 SERVICE = "agent-team/fake-test/token"
 PREFIX = "agent-team/fake-test/"
 

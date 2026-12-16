@@ -8,6 +8,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from admiral_world import USAGE_NO_MEMBER
 from test_admiral_driver import FAILED, LAUNCH, OK, USAGE, LaunchCase
 
+from evals.helpers import skip_on_windows
+
+skip_on_windows("agent-teammates isn't ported to Windows yet: #299")
+
 # Admiral puts the last --arg right before the prompt, so a flag that takes several values must not end the list.
 MULTI_VALUE_FLAGS = ("--disallowedTools", "--available-tools", "--deny-tool")
 
