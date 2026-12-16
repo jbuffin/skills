@@ -8,6 +8,7 @@ import time
 
 from admiral_lib import (
     MEMBER_RULE,
+    NAME_RE,
     NAME_RULE,
     NO_MEMBER_ADMIRAL,
     OLD_ADMIRAL,
@@ -19,9 +20,11 @@ from admiral_lib import (
     crew_list,
     crew_takes,
     main,
+    note_tasking,
     on_path,
     secret_args,
     ship_arg,
+    tasking_path,
     toml_str,
     usage,
     zsh_quote,
@@ -29,7 +32,6 @@ from admiral_lib import (
 
 ARGS = 6
 BAD_ARGS = 5
-NAME_RE = re.compile(r"[a-z0-9][a-z0-9-]*")
 MEMBER_RE = re.compile(r"[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?")
 POLL_RE = re.compile(r"[0-9]+(\.[0-9]+)?")
 EFFORT_RE = re.compile(r"[A-Za-z0-9._][A-Za-z0-9._-]*")
@@ -196,6 +198,7 @@ def run(argv):  # noqa: PLR0911, PLR0912
     for flag in raw:
         command += ["--arg", flag]
     command += ["--", f"You are teammate {name}. Read {prompt} and do exactly what it says."]
+    since = int(time.time())
     started = subprocess.run(
         command,
         stdin=subprocess.DEVNULL,
@@ -214,6 +217,10 @@ def run(argv):  # noqa: PLR0911, PLR0912
     if stop:
         print(stop[1])
         return stop[0]
+    if read_only and team.driver.th != "claude":
+        note_tasking(team, name, team.driver.th, since)
+    else:
+        tasking_path(team, name).unlink(missing_ok=True)
     print(f"{name} -")
     print(
         f"  board: admiral attach {team.ship} {name}   ·   list: admiral crew list --ship {team.ship}   ·   "

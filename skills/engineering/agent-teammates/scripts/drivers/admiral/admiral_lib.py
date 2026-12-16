@@ -6,6 +6,8 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -21,6 +23,7 @@ from team_env import DRIVERS, HARNESS_NAME, SCRIPTS, Refusal, Team, column, main
 
 __all__ = [
     "MEMBER_RULE",
+    "NAME_RE",
     "NAME_RULE",
     "NO_MEMBER_ADMIRAL",
     "OLD_ADMIRAL",
@@ -38,6 +41,7 @@ __all__ = [
 USAGE = 5
 MISSING_OP = 127
 NAME_RULE = "lowercase letters and digits, with '-' inside (not first)"
+NAME_RE = re.compile(r"[a-z0-9][a-z0-9-]*")
 MEMBER_RULE = "lowercase letters and digits, with '-' inside (not first or last), up to 64 characters"
 OLD_ADMIRAL = "admiral crew launch has no --arg: Admiral newer than 0.3.0 is needed (main at 992f678 or later)"
 NO_MEMBER_ADMIRAL = "admiral crew launch has no --member: a newer Admiral is needed to launch a crew member"
@@ -97,6 +101,34 @@ def crew_takes(flag):
     """Without a `crew launch` line in the usage text, give Admiral the benefit of the doubt."""
     text = crew_usage()
     return "crew launch" not in text or flag in text
+
+
+def replace_file(path, text):
+    """Write `path` by rename: a writer can plant a symlink in the team dir, and a plain write would follow it."""
+    handle, temp = tempfile.mkstemp(dir=path.parent)
+    with os.fdopen(handle, "w", encoding="utf-8") as out:
+        out.write(text)
+    os.replace(temp, path)
+
+
+def tasking_path(team, name):
+    return team.dir / f"admiral-{name}"
+
+
+def note_tasking(team, name, harness, since=None):
+    """Marks a boat whose report the driver saves, and when it was given its current job."""
+    replace_file(tasking_path(team, name), f"{harness} {int(time.time()) if since is None else since}\n")
+
+
+def read_tasking(team, name):
+    """(harness, since) of a boat whose report the driver saves, else None."""
+    if not NAME_RE.fullmatch(name):
+        return None
+    try:
+        harness, since = tasking_path(team, name).read_text(encoding="utf-8").split()
+        return harness, int(since)
+    except (OSError, ValueError):
+        return None
 
 
 def boats_named(listing, name):

@@ -8,6 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from admiral_world import (
+    ADMIRAL_DRIVER,
     SCRIPTS,
     WorldCase,
     boat,
@@ -21,6 +22,8 @@ skip_on_windows("agent-teammates isn't ported to Windows yet: #299, #303")
 
 LAUNCH = SCRIPTS / "launch-teammate.py"
 TAIL = SCRIPTS / "teammate-tail.py"
+RETASK = SCRIPTS / "retask.py"
+STATUS = ADMIRAL_DRIVER / "status.py"
 
 OK = 0
 FAILED = 1
@@ -385,6 +388,85 @@ class TestCodexRawTail(WorldCase):
         done = self.w.run(TAIL, self.w.team, "alpha", 5)
         self.assertEqual(done.code, NOT_LISTED, done.text)
         self.assertEqual(len(self.w.crew_calls("list")), 1)
+
+
+def codex_turn(message, at):
+    """The line a Codex rollout ends a turn with."""
+    payload = {"type": "task_complete", "turn_id": "t1", "last_agent_message": message}
+    return {"timestamp": rfc3339(at), "type": "event_msg", "payload": payload}
+
+
+def copilot_turn(message, at):
+    """A Copilot turn: a message that calls a tool, then the closing one."""
+
+    def said(text, tools):
+        return {"type": "assistant.message", "timestamp": rfc3339(at), "data": {"content": text, "toolRequests": tools}}
+
+    closed = {"type": "assistant.turn_end", "timestamp": rfc3339(at), "data": {"turnId": "1"}}
+    return [said("looking first", [{"name": "view"}]), said(message, []), closed]
+
+
+class ReportCase(LaunchCase):
+    """A read-only boat writes no file, so the status poll saves its closing message as its report."""
+
+    def turns(self, *lines, state="idle"):
+        transcript = self.w.root / "transcript.jsonl"
+        transcript.write_text("".join(json.dumps(line) + "\n" for line in lines))
+        self.w.boats(boat("alpha", state, last_activity=rfc3339(time.time()), transcript=str(transcript)))
+        done = self.w.run(STATUS, self.w.team)
+        self.assertEqual((done.code, done.err), (OK, ""), done.text)
+
+    def report(self):
+        report, marker = self.w.team / "reports" / "alpha.md", self.w.team / "reports" / "alpha.done"
+        self.assertEqual(report.exists(), marker.exists())
+        return report.read_text() if report.exists() else None
+
+
+class TestCodexReadOnlyReport(ReportCase):
+    def test_the_closing_message_of_a_finished_turn_is_the_report(self):
+        self.crew_launched("--read-only", "--role", "reviewer")
+        self.turns(codex_turn("## Findings\nnone", time.time()))
+        self.assertEqual(self.report(), "## Findings\nnone\n")
+
+    def test_a_boat_still_working_has_no_report(self):
+        self.crew_launched("--read-only", "--role", "reviewer")
+        self.turns(codex_turn("half way", time.time()), state="underway")
+        self.assertIsNone(self.report())
+
+    def test_a_turn_that_ended_before_the_job_was_given_is_not_its_report(self):
+        self.crew_launched("--read-only", "--role", "reviewer")
+        self.turns(codex_turn("an earlier job", time.time() - 60))
+        self.assertIsNone(self.report())
+
+    def test_a_writer_boat_writes_its_own_report(self):
+        self.crew_launched("--role", "test-writer")
+        self.turns(codex_turn("done", time.time()))
+        self.assertIsNone(self.report())
+
+    def test_a_re_tasked_boat_reports_only_its_new_turn(self):
+        self.crew_launched("--read-only", "--role", "reviewer")
+        first = codex_turn("first round", time.time())
+        self.turns(first)
+        marker = self.w.team / "reports" / "alpha.done"
+        saved = marker.stat().st_mtime_ns
+        time.sleep(1.1)
+        message = self.w.root / "round2.md"
+        message.write_text("again\n")
+        done = self.w.run(RETASK, self.w.team, "alpha", message)
+        self.assertEqual(done.code, OK, done.text)
+        self.turns(first)
+        self.assertEqual(marker.stat().st_mtime_ns, saved)
+        self.turns(first, codex_turn("second round", time.time()))
+        self.assertEqual(self.report(), "second round\n")
+
+
+class TestCopilotReadOnlyReport(ReportCase):
+    harness = "copilot"
+
+    def test_the_closing_message_of_a_finished_turn_is_the_report(self):
+        self.crew_launched("--read-only", "--role", "reviewer")
+        self.turns(*copilot_turn("## Findings\nnone", time.time()))
+        self.assertEqual(self.report(), "## Findings\nnone\n")
 
 
 if __name__ == "__main__":
