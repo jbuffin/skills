@@ -150,7 +150,7 @@ WORKTREE_SETUP=""
 # Ignored top-level names team-preflight.py shouldn't flag as missing from WORKTREE_SETUP
 WORKTREE_SETUP_SKIP=".DS_Store .vscode .idea coverage"
 # Checked by run-preflight's preflight.py: the tools the commodore scripts and teammates call.
-REQUIRED_TOOLS="git gh python3{backend_tool}"
+REQUIRED_TOOLS="git gh {python}{backend_tool}"
 {settings}
 # Crew layers inside Admiral (crew.py reads these as text; the environment wins when it sets them)
 {admiral}
@@ -351,6 +351,7 @@ def run(argv):
                 harness=harness,
                 repo=repo,
                 settings=settings_for(harness),
+                python="python" if sys.platform == "win32" else "python3",
                 backend_tool=backend_tool(skills),
                 admiral=admiral_lines(),
             ),

@@ -2,6 +2,7 @@
 
 import os
 import re
+import shlex
 import socket
 import subprocess
 import sys
@@ -270,6 +271,75 @@ class TestTools(PreflightCase):
                 done = self.preflight()
                 self.assert_exit(done, code)
                 self.line(done, status, text)
+
+
+def fake_command(folder, name, *argv):
+    """Put a command called `name` in `folder` that runs `argv` with the caller's arguments."""
+    write_executable(folder / name, f'#!/bin/sh\nexec {shlex.join(argv)} "$@"\n')
+
+
+class TestPython(PreflightCase):
+    INSTALL = ("3.9", "winget install Python.Python.3.13")
+
+    def script_command(self, name, source):
+        script = self.root / f"fake_{name}.py"
+        script.write_text(source)
+        fake_command(self.bin, name, sys.executable, str(script))
+
+    def recorder(self, name):
+        """Fake `name` as a command that records that it ran and fails; return the record's path."""
+        ran = self.root / f"{name}.ran"
+        self.script_command(name, f"import sys\nopen({str(ran)!r}, 'w').close()\nsys.exit(99)\n")
+        return ran
+
+    def store_stub(self, name):
+        message = (
+            "Python was not found; run without arguments to install from the Microsoft Store, or disable this "
+            "shortcut from Settings > Apps > Advanced app settings > App execution aliases."
+        )
+        self.script_command(name, f"import sys\nprint({message!r}, file=sys.stderr)\nsys.exit(49)\n")
+
+    def python_fail(self, done, name):
+        line = self.line(done, "FAIL", *self.INSTALL)
+        self.assertRegex(line, rf"\b{name}\b")
+        self.assert_exit(done, 1)
+
+    def test_the_microsoft_store_stub_fails_with_the_install_command(self):
+        launcher_ran = self.recorder("py")
+        for name in ("python", "python3"):
+            with self.subTest(name=name):
+                self.store_stub(name)
+                self.settings(f"REQUIRED_TOOLS={name}")
+                done = self.preflight()
+                self.python_fail(done, name)
+                self.assertEqual(len(self.lines(done, "FAIL")), 1, done.stdout)
+                self.assertFalse(launcher_ran.exists(), "py was run")
+
+    def test_no_python_on_an_empty_path_fails_with_the_install_command(self):
+        self.env["PATH"] = ""
+        for name in ("python", "python3"):
+            with self.subTest(name=name):
+                self.settings(f"REQUIRED_TOOLS={name}")
+                self.python_fail(self.preflight(), name)
+
+    def test_a_working_python_is_ok(self):
+        for name in ("python", "python3"):
+            with self.subTest(name=name):
+                fake_command(self.bin, name, sys.executable)
+                self.settings(f"REQUIRED_TOOLS={name}")
+                done = self.preflight()
+                self.assert_passes(done)
+                self.assertRegex(self.line(done, "OK", name), rf"\b{name}\b")
+
+    def test_helpers_never_run_under_a_python_found_on_path(self):
+        ran = [self.recorder(name) for name in ("python", "python3")]
+        self.put(SERVICE, VALUE)
+        self.settings(f"SECRETS={SERVICE}")
+        done = self.preflight()
+        self.assert_passes(done)
+        self.line(done, "OK", "secret backend", "keychain")
+        self.line(done, "OK", SERVICE)
+        self.assertEqual([path.name for path in ran if path.exists()], [])
 
 
 class RepoCase(PreflightCase):
