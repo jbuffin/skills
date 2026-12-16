@@ -124,6 +124,67 @@ class ValidateTests(unittest.TestCase):
     def test_fails_on_a_tracked_zsh_file_under_skills(self):
         self.assert_refuses_a_shipped_shell_script("skills/x/scripts/a.zsh", "#!/usr/bin/env zsh")
 
+    def add(self, rel, content, mode=0o755):
+        path = self.copy / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+        path.chmod(mode)
+        subprocess.run(["git", "-c", "core.safecrlf=false", "add", "-A"], cwd=self.copy, check=True)
+
+    def assert_refuses(self, rel):
+        proc = self.validate()
+        self.assertEqual(proc.returncode, 1, proc.stdout + proc.stderr)
+        self.assertIn(rel, proc.stderr)
+        return proc
+
+    def test_fails_on_an_extensionless_shebang_file_no_lf_rule_covers(self):
+        self.add("tools/run-it", b"#!/bin/sh\r\ntrue\r\n")
+        self.assert_refuses("tools/run-it")
+
+    def test_fails_on_a_shebang_file_a_rule_checks_out_as_crlf(self):
+        self.add("tools/.gitattributes", b"crlf-rule.sh text eol=crlf\n", 0o644)
+        self.add("tools/crlf-rule.sh", b"#!/bin/sh\ntrue\n")
+        self.assert_refuses("tools/crlf-rule.sh")
+
+    def test_fails_on_a_crlf_shebang_file_that_git_never_converts(self):
+        rel = "fixtures/crew-resolution/cases/shebang.py"
+        self.add(rel, b"#!/usr/bin/env python3\r\n")
+        self.assert_refuses(rel)
+
+    def test_judges_a_shebang_file_by_its_rule_not_its_bytes(self):
+        self.add("tools/lf-covered.sh", b"#!/bin/sh\r\ntrue\r\n")
+        self.add("tools/run-it", b"#!/bin/sh\ntrue\n")
+        proc = self.assert_refuses("tools/run-it")
+        self.assertNotIn("tools/lf-covered.sh", proc.stderr)
+
+    def test_counts_a_shebang_only_on_line_1(self):
+        self.add("tools/notes.md", b"# Notes\n\n```sh\n#!/bin/sh\n```\n", 0o644)
+        self.add("tools/run-it", b"#!/bin/sh\ntrue\n")
+        proc = self.assert_refuses("tools/run-it")
+        self.assertNotIn("tools/notes.md", proc.stderr)
+
+    def test_reads_the_attributes_not_a_path_that_looks_like_them(self):
+        self.add("tools/fake: eol: lf", b"#!/bin/sh\ntrue\n")
+        self.assert_refuses("tools/fake: eol: lf")
+
+    def test_fails_on_a_shebang_file_the_legacy_crlf_attribute_keeps_unconverted(self):
+        self.add("tools/.gitattributes", b"legacy !text -crlf eol=lf\n", 0o644)
+        self.add("tools/legacy", b"#!/bin/sh\ntrue\n")
+        self.assert_refuses("tools/legacy")
+
+    def test_fails_on_a_crlf_blob_committed_before_its_lf_rule(self):
+        self.add("tools/.gitattributes", b"late.sh -text\n", 0o644)
+        self.add("tools/late.sh", b"#!/bin/sh\r\ntrue\r\n")
+        (self.copy / "tools" / ".gitattributes").write_bytes(b"late.sh text eol=lf\n")
+        # Adding only the rule leaves the CRLF blob in the index, as a rule added without --renormalize does.
+        subprocess.run(["git", "add", "tools/.gitattributes"], cwd=self.copy, check=True)
+        self.assert_refuses("tools/late.sh")
+
+    def test_prints_a_file_name_without_its_control_bytes(self):
+        self.add("tools/esc\x1b[2Kname", b"#!/bin/sh\ntrue\n")
+        proc = self.assert_refuses("tools/esc")
+        self.assertNotIn("\x1b", proc.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
