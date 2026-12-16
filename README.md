@@ -189,7 +189,6 @@ Other workflows:
 | Workflow | What it does |
 | --- | --- |
 | `release.yml` | Run by hand: opens the Changesets release PR. On every push to `main`: tags the version if it has no tag yet |
-| `triage-label.yml` | Labels every new issue `needs-triage` |
 | `needs-info.yml` | Daily: closes issues still labeled `needs-info` 14 days later. A reply removes the label and puts the issue back in `needs-triage` |
 
 ### Local pre-commit hook
