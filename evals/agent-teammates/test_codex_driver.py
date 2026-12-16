@@ -402,6 +402,7 @@ class TestStatus(CodexCase):
             "empty": lambda _: b"",
             "text": lambda _: b"not a record\n",
             "not utf-8": lambda _: b"\xff\xfe\x00",
+            "not an object": lambda _: b"[]\n",
             "a field missing": without_change_time,
         }
         for label, damage in damages.items():
