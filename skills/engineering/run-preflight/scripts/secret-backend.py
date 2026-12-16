@@ -3,13 +3,14 @@
        secret-backend.py present <service>
 Prints the name of the secret backend; exits 4 when there is none. AGENT_SECRET_BACKEND, then
 AGENT_TEAM_SECRET_BACKEND, overrides detection. `present` exits 0 when the service has an item, 3 when it has none
-and 1 when the CLI failed.
+and 1 when the secret backend failed.
 """
 
 from __future__ import annotations
 
 import contextlib
 import getpass
+import importlib.util
 import os
 import re
 import shutil
@@ -17,7 +18,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-BACKENDS = ("keychain", "secret-service", "keyctl", "systemd-creds", "op", "pass", "bw")
+BACKENDS = ("keychain", "secret-service", "keyctl", "systemd-creds", "op", "pass", "bw", "wincred", "dpapi")
+WINDOWS_BACKENDS = ("wincred", "dpapi")
+WINDOWS_HELPER = Path(__file__).resolve().with_name("secret_win.py")
 # `security -i` splits its command line on these.
 SPLITS_A_LINE = re.compile(r"[\s\"'\\]")
 ACCOUNT = re.compile(rb'^    "acct"<blob>="(.*)"$', re.M)
@@ -81,6 +84,19 @@ def missing(backend: str, service: str) -> SecretError:
     return SecretError(MISSING_EXIT, f"no item for service {service} in the {backend} secret backend")
 
 
+def windows(call: str, *args):
+    """Call a function of secret_win.py, so the value stays in this process and off argv."""
+    spec = importlib.util.spec_from_file_location("secret_win", WINDOWS_HELPER)
+    module = importlib.util.module_from_spec(spec)
+    # Keeps __pycache__ out of the installed skill directory.
+    sys.dont_write_bytecode = True
+    spec.loader.exec_module(module)
+    try:
+        return getattr(module, call)(*args)
+    except module.WinSecretError as error:
+        raise SecretError(error.code, error.message) from None
+
+
 def reachable_secret_service() -> bool:
     try:
         done = run("secret-service", ["secret-tool", "lookup", "service", PROBE])
@@ -110,6 +126,8 @@ def has_user_credentials() -> bool:
 
 
 def detect() -> str:
+    if sys.platform == "win32":
+        return windows("probe")
     if sys.platform == "darwin" and shutil.which("security"):
         return "keychain"
     if shutil.which("secret-tool") and reachable_secret_service():
@@ -199,6 +217,8 @@ def read_systemd_creds(service: str) -> bytes:
 def item_read(backend: str, service: str) -> bytes:
     """Return the item's value, raising a SecretError with exit 3 when the service has none."""
     validate_service(service)
+    if backend in WINDOWS_BACKENDS:
+        return windows("read", backend, service)
     if backend == "secret-service":
         return read_secret_service(service).rstrip(b"\n")
     if backend == "keyctl":
@@ -226,6 +246,8 @@ def present(backend: str, service: str) -> None:
     elif backend == "systemd-creds":
         if not creds_path(service).is_file():
             raise missing(backend, service)
+    elif backend in WINDOWS_BACKENDS:
+        windows("present", backend, service)
     else:
         item_read(backend, service)
 
@@ -306,6 +328,8 @@ def store(backend: str, service: str, value: bytes) -> None:
         return
     if backend == "systemd-creds":
         systemd_creds_store(service, value)
+    elif backend in WINDOWS_BACKENDS:
+        windows("store", backend, service, value)
     else:
         argv = {
             "secret-service": ["secret-tool", "store", f"--label={service}", "service", service],

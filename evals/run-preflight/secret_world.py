@@ -1,4 +1,4 @@
-"""A fake `security` on PATH and a clean environment for the run-preflight script tests."""
+"""Fake secret CLIs, a fake Win32 adapter and a clean environment for the run-preflight script tests."""
 
 import base64
 import json
@@ -294,7 +294,103 @@ def bitwarden():
 }[tool]()
 """
 
+# Stands in for the Win32 calls, 0 meaning success: cred_write returns the Win32 error code, the others (code, data).
+# It reads its environment on each call, and keeps credentials in a file since every script run is its own process.
+FAKE_WIN = """\
+import base64
+import json
+import os
+
+NOT_FOUND = 1168
+NO_LOGON_SESSION = 1312
+INVALID_DATA = 13
+PREFIX = b"fake-dpapi:"
+
+
+def _path():
+    return os.path.join(os.environ["FAKE_WIN_DIR"], "creds.json")
+
+
+def _load():
+    try:
+        with open(_path()) as fh:
+            return json.load(fh)
+    except FileNotFoundError:
+        return {}
+
+
+def _credman_error():
+    if os.environ.get("FAKE_WIN_SESSION") == "ssh":
+        return NO_LOGON_SESSION
+    return int(os.environ.get("FAKE_WIN_CRED_ERROR", "0"))
+
+
+def _mangle(data):
+    return data + b"-mangled" if os.environ.get("FAKE_WIN_MANGLE") else data
+
+
+def cred_read(target, cred_type):
+    error = _credman_error()
+    if error:
+        return error, b""
+    item = _load().get(target)
+    if item is None or item["type"] != cred_type:
+        return NOT_FOUND, b""
+    return 0, base64.b64decode(item["blob"])
+
+
+def cred_write(target, cred_type, persist, blob):
+    error = _credman_error()
+    if error:
+        return error
+    creds = _load()
+    blob = base64.b64encode(_mangle(bytes(blob))).decode()
+    creds[target] = {"type": cred_type, "persist": persist, "blob": blob}
+    with open(_path(), "w") as fh:
+        json.dump(creds, fh)
+    return 0
+
+
+def protect(data):
+    if os.environ.get("FAKE_WIN_PROTECT_ERROR"):
+        return int(os.environ["FAKE_WIN_PROTECT_ERROR"]), b""
+    return 0, PREFIX + base64.b64encode(_mangle(bytes(data)))
+
+
+def unprotect(blob):
+    if not blob.startswith(PREFIX):
+        return INVALID_DATA, b""
+    return 0, base64.b64decode(blob[len(PREFIX) :])
+"""
+
+# The stdlib modules come first: some branch on sys.platform at import and fail off Windows.
+WIN_SITE = """\
+import base64, getpass, importlib.util, json, os, pathlib, shutil, signal, subprocess, sys, tempfile, types
+
+import fake_win
+
+sys.modules["secret_win_adapter"] = fake_win
+if os.environ.get("FAKE_WIN_FSIZE"):
+    import resource
+
+    limit = int(os.environ["FAKE_WIN_FSIZE"])
+    resource.setrlimit(resource.RLIMIT_FSIZE, (limit, limit))
+# shutil.which asks _winapi this on win32, and it was imported before the platform changed.
+if getattr(shutil, "_winapi", False) is None:
+    shutil._winapi = types.SimpleNamespace(NeedCurrentDirectoryForExePath=lambda name: False)
+# Windows has no SIGPIPE.
+if hasattr(signal, "SIGPIPE"):
+    del signal.SIGPIPE
+sys.platform = "win32"
+"""
+
 CALLER_KEYS = [
+    "LOCALAPPDATA",
+    "FAKE_WIN_SESSION",
+    "FAKE_WIN_CRED_ERROR",
+    "FAKE_WIN_PROTECT_ERROR",
+    "FAKE_WIN_MANGLE",
+    "FAKE_WIN_FSIZE",
     "LANG",
     "LC_ALL",
     "AGENT_SECRET_BACKEND",
@@ -392,6 +488,43 @@ class SecretCase(unittest.TestCase):
         rig.mkdir(exist_ok=True)
         (rig / "sitecustomize.py").write_text(f"import sys\n\nsys.platform = {platform!r}\n")
         self.env["PYTHONPATH"] = str(rig)
+
+    def fake_windows(self, session="console", backend=None):
+        """Make every child Python a win32 one over the fake adapter, with `backend` as the override or none."""
+        rig = self.root / "windows"
+        rig.mkdir(exist_ok=True)
+        (rig / "fake_win.py").write_text(FAKE_WIN)
+        (rig / "sitecustomize.py").write_text(WIN_SITE)
+        self.env.update(
+            PYTHONPATH=str(rig),
+            PYTHONDONTWRITEBYTECODE="1",
+            FAKE_WIN_DIR=str(rig),
+            FAKE_WIN_SESSION=session,
+            LOCALAPPDATA=str(self.root / "localappdata"),
+        )
+        self.env.pop("AGENT_SECRET_BACKEND", None)
+        if backend:
+            self.env["AGENT_SECRET_BACKEND"] = backend
+
+    def credentials(self):
+        """Return the fake Credential Manager's map of target to type, persist and base64 blob."""
+        path = self.root / "windows" / "creds.json"
+        return json.loads(path.read_text()) if path.exists() else {}
+
+    def dpapi_file(self, service):
+        return self.root / "localappdata" / "agent-team" / "creds" / service.replace("/", "_")
+
+    def seed_windows(self, backend, service, value=VALUE):
+        """Put an item in the fake, whatever the logon session."""
+        data = base64.b64encode(value if isinstance(value, bytes) else value.encode())
+        if backend == "wincred":
+            creds = self.credentials()
+            creds[service] = {"type": 1, "persist": 2, "blob": data.decode()}
+            (self.root / "windows" / "creds.json").write_text(json.dumps(creds))
+        else:
+            path = self.dpapi_file(service)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"fake-dpapi:" + data)
 
     def run_script(self, name, *args, stdin=""):
         return subprocess.run(
