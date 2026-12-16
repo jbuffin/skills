@@ -64,10 +64,7 @@ Launch the reviewer, security reviewer, brief checker, triager and fix checker w
 
 ## The fleet's risk acceptance
 
-Run `python3 <team>/fleet-acceptance.py copilot` before you put the decision batch together, in two cases: an unattended run on Copilot, and, on any harness, a run with a crew member locked to `copilot` (`HARNESS_<ROLE>` in `team.env`). Do what its line says:
+Read [`fleet-acceptance.md`](fleet-acceptance.md) before you put the decision batch together on an unattended run on Copilot, or with a crew member locked to `copilot` or `codex` (`HARNESS_<ROLE>` in `team.env`), and on a resume with its call open. For Copilot:
 
 - `accepted: <risk ids>`: the fleet has accepted Copilot's risks on this platform. Ask nothing about Copilot's sandbox or the "Security caveats" in agent-teammates' reference, and don't rule out the review or PR-feedback mission over them. Under autopilot, Admiral still refuses to launch a read-only Copilot boat.
-- `not accepted: <new risk ids, or why the record can't be read>`: stop before you launch anyone. Tell the engineer what the line names, and to accept Copilot's risks for this fleet in Admiral's Accept sheet. Under autopilot, file no question item: [end the run](../SKILL.md#ending-a-run) as `partial`, with that as its `why`.
 - `no list` or `not in a ship`: ask. Tell the engineer in the decision batch that until Copilot's OS sandbox (#49) lands, any teammate that reads text from people other than the engineer is unsafe: read-only teammates can write any path, and writers run as the engineer. That rules out the review mission (someone else's PR) and the PR-feedback mission's triager and fix units on comments from untrusted people. Record the answer in `state.md`. In autopilot mode this is a high-stakes call. Agent-teammates' "Security caveats" has the detail.
-
-For a crew member locked to `codex`, apply "The fleet's risk acceptance" in [`harness-codex.md`](harness-codex.md#the-fleets-risk-acceptance).

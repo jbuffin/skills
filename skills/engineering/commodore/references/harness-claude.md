@@ -38,7 +38,7 @@ Otherwise those roles still launch as background sessions, without the advisor. 
 
 ## Copilot and Codex crew members
 
-When a crew member is locked to `copilot` or `codex` (`HARNESS_<ROLE>` in `team.env`), apply "The fleet's risk acceptance" in [`harness-copilot.md`](harness-copilot.md#the-fleets-risk-acceptance) or [`harness-codex.md`](harness-codex.md#the-fleets-risk-acceptance) before you put the decision batch together.
+When a crew member is locked to `copilot` or `codex` (`HARNESS_<ROLE>` in `team.env`), read [`fleet-acceptance.md`](fleet-acceptance.md) before you put the decision batch together, and on a resume with its call open.
 
 ## Who is live
 
