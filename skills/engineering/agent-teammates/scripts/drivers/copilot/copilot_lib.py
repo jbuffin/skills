@@ -163,7 +163,8 @@ def flags(read_only, session_id, model="", effort="", dirs=()):
     for found in dirs[1:]:
         if found != dirs[0]:
             out += ["--add-dir", found]
-    out += ["--available-tools", SHELL_TOOL, "view", "edit", "create", "glob", "grep", "--allow-all-tools", "--deny-tool"]
+    out += ["--available-tools", SHELL_TOOL, "view", "edit", "create", "glob", "grep"]
+    out += ["--allow-all-tools", "--deny-tool"]
     return out + [f"shell({c}:*)" for c in ("git push", "gh pr merge", "gh pr create", "gh api", "gh issue")]
 
 
