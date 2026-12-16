@@ -3,7 +3,17 @@
 
 import os
 
-from copilot_lib import Team, alive, events_path, main, mtime, session_files, state_get, state_num, usage
+from copilot_lib import (
+    Team,
+    alive,
+    events_path,
+    main,
+    session_files,
+    state_get,
+    state_num,
+    transcript_activity,
+    usage,
+)
 
 
 def run(argv):
@@ -19,7 +29,7 @@ def run(argv):
         activity = state_num(path, "started")
         events = events_path(session_id)
         if os.path.isfile(events):
-            activity = mtime(events)
+            activity = transcript_activity(f"{path}.activity", events)
         # A resume's fresh start counts as activity until the new turn writes an event.
         resumed = state_num(path, "resumed")
         if resumed is not None and (activity is None or resumed > activity):
