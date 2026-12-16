@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Check every SKILL.md against the Agent Skills frontmatter rules and this repo's conventions: internal flags,
-# plugin.json categories, README rows, manifest versions, executable scripts, no shell in skills, links and comments.
+# plugin.json categories, README rows, manifest versions, executable scripts, LF shebangs, no shell in skills, links and comments.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -81,6 +81,14 @@ done
 while IFS= read -r script; do
   [[ -x "$root/$script" ]] || fail "$script" "has a shebang but isn't executable"
 done < <(git -C "$root" grep -l -I '^#!' -- skills incubator scripts 2>/dev/null || true)
+
+# A Windows checkout gives a shebang file CRLF unless an attribute pins LF, and -text stops git applying eol.
+while IFS= read -r -d '' script; do
+  [[ "$(head -c2 "$root/$script" | tr -d '\0')" == '#!' ]] || continue
+  attrs="$(git -C "$root" check-attr eol text -- "$script")"
+  [[ "$attrs" == *": eol: lf"* && "$attrs" != *": text: unset"* ]] ||
+    fail "$script" "has a shebang but .gitattributes doesn't check it out with LF"
+done < <(git -C "$root" grep -z -l '^#!' 2>/dev/null || true)
 
 # Windows leads run PowerShell, where bash may be missing or WSL's, so skills ship Python only.
 while IFS= read -r script; do
