@@ -6,6 +6,7 @@ Runs <command> with a stored secret in <ENV_VAR>. The value is never printed; th
 import importlib.util
 import os
 import signal
+import subprocess
 import sys
 from pathlib import Path
 
@@ -36,14 +37,14 @@ def main() -> int:
     except backend.SecretError as error:
         print(error.message, file=sys.stderr)
         return error.code
-    if os.name != "posix":
-        print("secret-run.py can't run a command on this platform", file=sys.stderr)
-        return 1
-    # Python ignores SIGPIPE and exec would pass that on to the command.
-    signal.signal(signal.SIGPIPE, signal.SIG_DFL)
     # fsdecode round-trips any bytes, so a value that isn't text can't end up in a decoding error.
     env = backend.child_env(**{var: os.fsdecode(value)})
     try:
+        # An exec on Windows ends this process before the command does, which loses the exit code.
+        if sys.platform == "win32":
+            return subprocess.run(command, env=env, check=False).returncode
+        # Python ignores SIGPIPE and exec would pass that on to the command.
+        signal.signal(signal.SIGPIPE, signal.SIG_DFL)
         os.execvpe(command[0], command, env)
     except OSError as error:
         print(f"{command[0]}: {error.strerror}", file=sys.stderr)

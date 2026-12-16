@@ -11,12 +11,18 @@ The helpers (`secret-store.py`, `secret-run.py`, `secret-backend.py`, and `prefl
 | `pass` | `pass` | `pass` | `AGENT_SECRET_BACKEND=pass` only | the entry `<service>` | `pass insert --multiline --force <service>`, `pass show <service>` (first line) | Never detected. |
 | `op` | `op` | 1Password CLI (`brew install 1password-cli`, or the vendor's package) | `AGENT_SECRET_BACKEND=op` only | the item `<service>`, field `password` | `op item get <service> --fields password --reveal` | Never detected. Read-only: store the item with `op` yourself. |
 | `bw` | `bw` | Bitwarden CLI (`brew install bitwarden-cli`, or the vendor's package) | `AGENT_SECRET_BACKEND=bw` only | the item `<service>` | `bw get password <service>` | Never detected. Read-only: store the item with `bw` yourself. The vault must be unlocked in the environment. |
+| `wincred` | none (`secret_win.py` calls Win32) | Windows has it | Windows, when reading a probe target from Credential Manager succeeds or finds nothing | a generic credential in Credential Manager whose target is exactly `<service>`, persisted to the local machine | `CredWriteW`, `CredReadW` (present reads and discards the value) | Console and RDP logons only: an SSH session gets Windows error 1312 and every call fails. A value is at most 2560 bytes. Store it with `secret-store.py`: it holds the value's bytes, while the Credential Manager UI and `cmdkey` store UTF-16, which `secret-run.py` can't pass on. |
+| `dpapi` | none (`secret_win.py` calls Win32) | Windows has it | Windows, when that probe gets error 1312 (an SSH logon) | the file `%LOCALAPPDATA%\agent-team\creds\<service>`, with `/` replaced by `_`, encrypted by DPAPI for the current user | `CryptProtectData`, `CryptUnprotectData`, file exists | Needs `LOCALAPPDATA`. The file opens only for the Windows user who stored it. |
 
-There is no plaintext or file fallback. A machine with no backend fails preflight, and each sign-in becomes a step the engineer does before leaving.
+There is no plaintext fallback. A machine with no backend fails preflight, and each sign-in becomes a step the engineer does before leaving.
 
 ## Detection order
 
-`keychain`, then `secret-service`, then `keyctl`, then `systemd-creds`. The first whose CLI is present and answers wins. `op`, `pass` and `bw` are never detected; they work only through `AGENT_SECRET_BACKEND`. With none, `secret-backend.py` exits 4 and names `libsecret-tools` and `keyutils`.
+On macOS and Linux: `keychain`, then `secret-service`, then `keyctl`, then `systemd-creds`. The first whose CLI is present and answers wins. With none, `secret-backend.py` exits 4 and names `libsecret-tools` and `keyutils`.
+
+On Windows: `wincred` or `dpapi`, by what the logon session can reach (see [Windows](#windows)). Any other probe error exits 4, with the Windows error number.
+
+`op`, `pass` and `bw` are never detected; they work only through `AGENT_SECRET_BACKEND`.
 
 ## Overrides
 
@@ -45,3 +51,11 @@ The kernel drops every key on reboot, so preflight warns about that. Store the s
 ## systemd-creds
 
 Needs systemd 256 or later, whose `--user` mode encrypts under a key only the user's manager holds, and a running user manager. Credentials live in `${XDG_CONFIG_HOME:-~/.config}/agent-team/creds/`, encrypted, in a 0700 directory with 0600 files.
+
+## Windows
+
+A run uses one secret backend, and nothing switches it for a single item. Store each secret from the same kind of logon the run uses: a `wincred` item stored at the console can't be read over SSH.
+
+When the run's backend is `wincred` and the session is SSH, the call fails and says to store the secret again with `AGENT_SECRET_BACKEND=dpapi`. Set the same override for the run. A `dpapi` item reads from both console and SSH sessions.
+
+Naming `wincred` or `dpapi` off Windows fails every store, read and present.

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """usage: secret-store.py <service>
 Stores a secret, one line of printable ASCII (no tab or carriage return), typed without echo at a terminal or else
-read from stdin. An existing item for the service is replaced and keeps its account.
+read from stdin, where a trailing newline or CRLF is dropped. An existing item for the service is replaced and keeps its account.
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ def read_value() -> bytes:
     if sys.stdin.isatty():
         return os.fsencode(getpass.getpass("secret: "))
     data = sys.stdin.buffer.read()
-    return data[:-1] if data.endswith(b"\n") else data
+    return re.sub(rb"\r?\n\Z", b"", data)
 
 
 def store_from_input(backend, service: str) -> None:
