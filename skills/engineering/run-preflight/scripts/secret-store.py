@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """usage: secret-store.py <service>
 Stores a secret, one line of printable ASCII (no tab or carriage return), typed without echo at a terminal or else
-read from stdin, where a trailing newline or CRLF is dropped. An existing item for the service is replaced and keeps its account.
+read from stdin, where a trailing newline or CRLF is dropped. An existing item for the service is replaced and keeps
+its account.
 """
 
 from __future__ import annotations

@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """usage: secret_win.py probe
-       secret_win.py read|store|present wincred|dpapi <service>
+secret_win.py read|store|present wincred|dpapi <service>
 """
 
 from __future__ import annotations
 
 import contextlib
+import ctypes
 import os
 import sys
 import types
+from ctypes import wintypes
 from pathlib import Path
 
 BACKENDS = ("wincred", "dpapi")
@@ -39,8 +41,6 @@ class WinSecretError(Exception):
 
 def ctypes_adapter() -> types.SimpleNamespace:
     """Return the Win32 calls; each gives a GetLastError code, 0 on success."""
-    import ctypes
-    from ctypes import wintypes
 
     class Credential(ctypes.Structure):
         _fields_ = [
