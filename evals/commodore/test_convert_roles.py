@@ -9,6 +9,10 @@ from pathlib import Path
 
 from crew_world import BASE_PATH, REPO
 
+from evals.helpers import skip_on_windows
+
+skip_on_windows("commodore isn't ported to Windows yet: #300")
+
 CONVERT = REPO / "skills" / "engineering" / "setup-commodore" / "scripts" / "convert-roles.py"
 CREW_PY = REPO / "skills" / "engineering" / "commodore" / "scripts" / "crew.py"
 FENCE = "---\nname: evil\nrole: reviewer\n---\nmore"

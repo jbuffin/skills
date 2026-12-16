@@ -15,6 +15,10 @@ from admiral_world import SCRIPTS as AT_SCRIPTS  # noqa: E402
 from admiral_world import WorldCase  # noqa: E402
 from crew_world import BASE_PATH  # noqa: E402
 
+from evals.helpers import skip_on_windows  # noqa: E402
+
+skip_on_windows("commodore isn't ported to Windows yet: #300")
+
 CO_SCRIPTS = REPO / "skills" / "engineering" / "commodore" / "scripts"
 REVIEW_ROUND = CO_SCRIPTS / "review-round.py"
 TEAM_INIT = CO_SCRIPTS / "team-init.py"

@@ -180,7 +180,7 @@ request cancels the run in progress.
 | shell | `shellcheck` on bash scripts outside `skills/` and `incubator/` |
 | markdown | `markdownlint-cli2` (line length off, see `.markdownlint-cli2.jsonc`) |
 | python | `ruff check` and `ruff format --check` (see `ruff.toml`) |
-| evals | the script tests in `evals/` (see [`docs/agents/testing.md`](docs/agents/testing.md)), on two runners. `ubuntu-latest` proves they pass on Python 3.9 with no zsh. `macos-latest` runs every test with the stock bash 3.2 |
+| evals | the script tests in `evals/` (see [`docs/agents/testing.md`](docs/agents/testing.md)), on four runners. `ubuntu-latest` proves they pass on Python 3.9 with no zsh. `macos-latest` runs every test with the stock bash 3.2. `windows-latest` (Python 3.9) and `windows-11-arm` (Python 3.11) run the tests of ported scripts with the default `core.autocrlf=true` checkout, skip the unported ones with a reason, and run a ported skill's entry commands from PowerShell |
 | workflows | `actionlint` |
 | plugin | `claude plugin validate .` |
 

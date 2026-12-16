@@ -16,6 +16,10 @@ from admiral_world import (
     split_launch,
 )
 
+from evals.helpers import skip_on_windows
+
+skip_on_windows("agent-teammates isn't ported to Windows yet: #299, #303, #304, #305")
+
 LAUNCH = SCRIPTS / "launch-teammate.py"
 CLOSE = SCRIPTS / "close-teammate.py"
 RETASK = SCRIPTS / "retask.py"

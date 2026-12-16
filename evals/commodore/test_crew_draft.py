@@ -7,6 +7,10 @@ from pathlib import Path
 
 from crew_world import WorldCase, member_text, parse_table
 
+from evals.helpers import skip_on_windows
+
+skip_on_windows("commodore isn't ported to Windows yet: #300")
+
 
 class DraftCase(WorldCase):
     def setUp(self):

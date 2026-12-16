@@ -17,6 +17,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from admiral_world import COPILOT_DRIVER, SCRIPTS, Result, WorldCase, alive, command, first_prompt
 
+from evals.helpers import skip_on_windows
+
+skip_on_windows("agent-teammates isn't ported to Windows yet: #303, #304")
+
 BAD_CALL = 5
 NO_EVENTS = 3
 SESSION = "0b8f7c52-6a1e-4d3b-9c40-2f6e1a7d5b93"

@@ -7,6 +7,10 @@ from pathlib import Path
 
 from crew_world import WorldCase, parse_table
 
+from evals.helpers import skip_on_windows
+
+skip_on_windows("commodore isn't ported to Windows yet: #300")
+
 MAX_BYTES = 65536
 TRICKY = 'He said "hi" \\ then: a # b'
 TRICKY_BODY = 'Line one: "quoted" \\ back\n---\n# heading: still body\n\ncafé ✓ $(not run)'

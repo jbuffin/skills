@@ -2,12 +2,13 @@
 
 import importlib.util
 import json
-import subprocess
-import sys
+import os
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
+from evals.helpers import run_script
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
@@ -124,20 +125,19 @@ def make_run(directory, units=5):
     return run
 
 
-def run_script(*args):
-    cmd = [sys.executable, str(SCRIPT), "--min-calls", "0", *args]
-    return subprocess.run(cmd, capture_output=True, text=True, check=False)
+def run_tokens(*args):
+    return run_script(SCRIPT, "--min-calls", "0", *args, capture_output=True, text=True)
 
 
 def run_json(*args):
-    proc = run_script("--json", *args)
+    proc = run_tokens("--json", *args)
     if proc.returncode != 0:
         raise AssertionError(f"exit {proc.returncode}: {proc.stderr}")
     return json.loads(proc.stdout)
 
 
 def run_text(*args):
-    proc = run_script(*args)
+    proc = run_tokens(*args)
     if proc.returncode != 0:
         raise AssertionError(f"exit {proc.returncode}: {proc.stderr}")
     return proc.stdout
@@ -328,7 +328,7 @@ class ResultSplitCase(TempDirCase):
         self.assertEqual(split["to_result"]["tool_calls_per_unit"], 1.2)
         self.assertEqual(split["after_result"]["tool_calls"], 3)
         self.assertEqual(len(split["sessions_without_result"]), 1)
-        flags = {p["path"].rsplit("/", 1)[-1]: p["has_result"] for p in out["per_session"]}
+        flags = {os.path.basename(p["path"]): p["has_result"] for p in out["per_session"]}
         self.assertEqual(flags, {"split.jsonl": True, "noresult.jsonl": False})
         self.assertEqual(out["tool_calls"]["total"], 9)
 
@@ -425,6 +425,31 @@ class ResultWriteKindsCase(TempDirCase):
         split = run_json(s.save())["result_split"]
         self.assertEqual(split["to_result"]["tool_calls"], 1)
         self.assertEqual(split["after_result"]["tool_calls"], 1)
+
+
+class BackslashPathCase(TempDirCase):
+    def test_backslash_run_paths_are_read_like_slash_ones(self):
+        run = str(make_run(self.tmp)).replace("/", "\\")
+        s = Session(self.tmp, "backslash.jsonl")
+        s.call(0, tool("Read", file_path=f"{run}\\state.md"))
+        s.call(60, tool("Write", file_path=f"{run}\\state.md", content="# State\n"))
+        s.call(120, tool("Write", file_path=f"{run}\\prompts\\alpha.md", content="brief"))
+        s.call(180, tool("Write", file_path=f"{run}\\brief.md", content="b"))
+        out = run_json(s.save())
+        self.assertEqual(counts(out), {"Read": 1, STATE_MD: 1, PROMPTS: 1, RUN_DIR: 1})
+        self.assertEqual(out["units"], 5)
+        self.assertIn("state.md", [row["source"] for row in out["breakdown"]])
+
+    def test_backslash_reports_and_prompts_keep_their_source(self):
+        run = str(make_run(self.tmp)).replace("/", "\\")
+        s = Session(self.tmp, "sources.jsonl")
+        s.call(0, tool("Read", file_path=f"{run}\\reports\\x.md"))
+        s.call(60, bash(f"cat {run}\\reports\\x.md"))
+        s.call(120, bash(f"cat {run}\\prompts\\alpha.md"))
+        # A call's input is only counted once a later call carries it.
+        s.call(180, tool("ToolSearch", query="q"))
+        sources = {row["source"] for row in run_json("--raw", s.save())["breakdown"]}
+        self.assertLessEqual({"out:read:report", "out:bash:read-report", "out:bash:read-brief"}, sources)
 
 
 class ExistingOutputCase(TempDirCase):

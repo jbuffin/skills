@@ -7,6 +7,10 @@ import unittest
 
 from crew_world import PreflightCase, WorldCase, env_values, fake_platform, fake_tool
 
+from evals.helpers import skip_on_windows
+
+skip_on_windows("commodore isn't ported to Windows yet: #300")
+
 
 class TestPreflightViewer(PreflightCase):
     def viewer_run(self, platform, *lines, **env):

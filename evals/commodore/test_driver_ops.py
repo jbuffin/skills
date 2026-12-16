@@ -8,6 +8,10 @@ import unittest
 
 from crew_world import BASE_PATH, World
 
+from evals.helpers import skip_on_windows
+
+skip_on_windows("commodore isn't ported to Windows yet: #300")
+
 FAKE_CLAUDE = '#!/bin/sh\n[ "$1" = agents ] && echo "[]"\nexit 0\n'
 
 

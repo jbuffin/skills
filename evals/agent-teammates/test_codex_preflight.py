@@ -9,6 +9,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from admiral_world import FAKE_BWRAP, FAKE_LOGGER, SCRIPTS, WorldCase
 
+from evals.helpers import skip_on_windows
+
+skip_on_windows("agent-teammates isn't ported to Windows yet: #305")
+
 PREFLIGHT = SCRIPTS / "drivers" / "codex" / "preflight.py"
 RULES = (
     'prefix_rule(pattern=["git", "add"], decision="allow")\nprefix_rule(pattern=["git", "commit"], decision="allow")\n'

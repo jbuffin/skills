@@ -1,7 +1,6 @@
 """secret-store.py stores a piped or typed value without putting it on argv or in its output."""
 
 import os
-import pty
 import select
 import signal
 import subprocess
@@ -9,7 +8,12 @@ import sys
 import time
 import unittest
 
-from secret_world import SCRIPTS, USER, VALUE, SecretCase
+if sys.platform != "win32":
+    import pty
+
+from secret_world import POSIX_FAKES, SCRIPTS, USER, VALUE, SecretCase
+
+from evals.helpers import skip_on_windows
 
 SERVICE = "agent-team/fake-test/token"
 PRINT_GOT = "import os, sys; sys.stdout.write(os.environ['GOT'])"
@@ -35,9 +39,11 @@ class TestSecretStore(SecretCase):
         self.assert_hidden(done)
 
     def test_piped_value_lands_in_the_store_and_never_on_argv(self):
+        skip_on_windows(POSIX_FAKES)
         self.assert_stored(self.store(SERVICE))
 
     def test_value_typed_at_a_terminal_is_stored_without_echo(self):
+        skip_on_windows("Windows has no pty")
         pid, terminal = pty.fork()
         if pid == 0:
             os.execve(sys.executable, [sys.executable, str(SCRIPTS / "secret-store.py"), SERVICE], self.env)
@@ -62,9 +68,11 @@ class TestSecretStore(SecretCase):
         self.assertNotIn(b"dummy val", output)
 
     def test_value_without_a_final_newline_is_stored_whole(self):
+        skip_on_windows(POSIX_FAKES)
         self.assert_stored(self.store(SERVICE, stdin=VALUE))
 
     def test_piped_value_ending_in_crlf_is_stored_without_the_cr(self):
+        skip_on_windows(POSIX_FAKES)
         # Bytes, so the script gets the same CRLF on every OS.
         done = subprocess.run(
             [sys.executable, str(SCRIPTS / "secret-store.py"), SERVICE],
@@ -79,10 +87,12 @@ class TestSecretStore(SecretCase):
         self.assertEqual(self.stored(), [item()])
 
     def test_existing_item_is_replaced(self):
+        skip_on_windows(POSIX_FAKES)
         self.put(SERVICE, "old dummy")
         self.assert_stored(self.store(SERVICE))
 
     def test_item_stored_under_another_account_is_replaced_in_place(self):
+        skip_on_windows(POSIX_FAKES)
         self.put(SERVICE, "old dummy", account="someone-else")
         done = self.store(SERVICE)
         self.assert_exit(done, 0)
@@ -91,6 +101,7 @@ class TestSecretStore(SecretCase):
         self.assertEqual(read.stdout, VALUE, read.stderr)
 
     def test_existing_account_that_cannot_be_reused_is_refused(self):
+        skip_on_windows(POSIX_FAKES)
         self.put(SERVICE, "old dummy", account="two words")
         done = self.store(SERVICE)
         self.assert_exit(done, 1)
@@ -98,6 +109,7 @@ class TestSecretStore(SecretCase):
         self.assert_hidden(done)
 
     def test_empty_existing_account_is_refused(self):
+        skip_on_windows(POSIX_FAKES)
         self.put(SERVICE, "dummy val old", account="")
         done = self.store(SERVICE)
         self.assert_exit(done, 1)
@@ -106,6 +118,7 @@ class TestSecretStore(SecretCase):
         self.assert_hidden(done)
 
     def test_second_item_that_reads_would_serve_instead_is_a_failure(self):
+        skip_on_windows(POSIX_FAKES)
         self.put(SERVICE, "dummy val old", account="probe")
         self.put(SERVICE, "dummy val older")
         done = self.store(SERVICE)
@@ -115,12 +128,14 @@ class TestSecretStore(SecretCase):
         self.assert_hidden(done)
 
     def test_value_longer_than_128_characters_is_stored_whole(self):
+        skip_on_windows(POSIX_FAKES)
         value = "d" * 200
         done = self.store(SERVICE, stdin=value)
         self.assert_exit(done, 0)
         self.assertEqual(self.stored(), [item(value)])
 
     def test_value_that_overflows_a_security_command_line_is_refused(self):
+        skip_on_windows(POSIX_FAKES)
         self.assert_refused(self.store(SERVICE, stdin="d" * 3000), 5)
 
     def test_non_ascii_value_is_refused_before_security_runs(self):
@@ -164,6 +179,7 @@ class TestSecretStore(SecretCase):
         self.assertEqual(self.calls(), [])
 
     def test_stored_value_that_reads_back_differently_exits_1(self):
+        skip_on_windows(POSIX_FAKES)
         self.env["FAKE_SECURITY_MANGLE"] = "1"
         done = self.store(SERVICE)
         self.assert_exit(done, 1)
@@ -171,6 +187,7 @@ class TestSecretStore(SecretCase):
         self.assert_hidden(done)
 
     def test_a_store_that_security_refuses_fails(self):
+        skip_on_windows(POSIX_FAKES)
         self.env["FAKE_SECURITY_FAIL"] = "51"
         done = self.store(SERVICE)
         self.assertNotEqual(done.returncode, 0)

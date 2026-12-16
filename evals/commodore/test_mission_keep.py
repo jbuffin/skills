@@ -11,6 +11,10 @@ from pathlib import Path
 from crew_world import BASE_PATH
 from test_mission_files import ERRORS, MISSION_PY, OK, USAGE, mission_text
 
+from evals.helpers import skip_on_windows
+
+skip_on_windows("commodore isn't ported to Windows yet: #300")
+
 REFUSED = ERRORS
 
 

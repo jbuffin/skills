@@ -37,7 +37,7 @@ SCRIPTS = re.compile(
 )
 COMPACTION_DROP = 2000
 RESUME_TOKENS = 35_000
-STATE_PATH = re.compile(r"[~\w/.$-]*/teams/[\w.-]+/state\.md")
+STATE_PATH = re.compile(r"(?:[A-Za-z]:)?[~\w/.$-]*/teams/[\w.-]+/state\.md")
 HANDOFF_THRESHOLDS = (150_000, 200_000, 300_000)
 MIN_TRANSCRIPT_BYTES = 200_000
 MIN_SHARE_SHOWN = 0.002
@@ -105,12 +105,16 @@ def text_len(content):
     return len(json.dumps(content)) if content else 0
 
 
+def slashes(path):
+    return path.replace("\\", "/")
+
+
 def classify_bash(cmd):
     rules = [
         (r"SKILL\.md|/references/", "read-skill-ref"),
-        (r"/reports/", "read-report"),
+        (r"[/\\]reports[/\\]", "read-report"),
         (r"state\.md", "read-state"),
-        (r"/prompts/", "read-brief"),
+        (r"[/\\]prompts[/\\]", "read-brief"),
         (r"git( -C \S+)? (diff|show)|git( -C \S+)? log[^|;&]* -p", "read-diff"),
     ]
     m = SCRIPTS.search(cmd)
@@ -144,6 +148,7 @@ def classify_path(path):
         ("/src/", "source"),
         ("/tests/", "source"),
     ]
+    path = slashes(path)
     return next((name for needle, name in rules if needle in path), "other")
 
 
@@ -292,7 +297,7 @@ def describe_tool_call(name, inp):
         plain = not cmd or COMMAND_NAME.fullmatch(cmd)
         return (CAT_SCRIPTS if SCRIPTS.fullmatch(cmd) else "bash: " + (cmd if plain else "?")), False
     if name in ("Edit", "Write"):
-        path = inp.get("file_path", "")
+        path = slashes(inp.get("file_path", ""))
         if path.endswith("/state.md"):
             if name == "Edit":
                 writes = has_new_result_line(inp.get("old_string", ""), inp.get("new_string", ""))
@@ -364,7 +369,9 @@ def read_calls(path):
                 pending += assistant_items(msg, tool_cat)
                 for b in msg.get("content") or []:
                     if b.get("type") == "tool_use":
-                        state_paths.update(STATE_PATH.findall(json.dumps(b.get("input", {}))))
+                        # JSON doubles each backslash in a Windows path.
+                        dumped = json.dumps(b.get("input", {})).replace("\\\\", "/")
+                        state_paths.update(STATE_PATH.findall(dumped))
                         if b.get("id") not in seen_tools:
                             seen_tools.add(b.get("id"))
                             cat, writes = describe_tool_call(b.get("name", "?"), b.get("input", {}))

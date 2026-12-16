@@ -4,11 +4,12 @@ import base64
 import json
 import os
 import shlex
-import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+from evals import helpers
 
 SCRIPTS = Path(__file__).resolve().parents[2] / "skills" / "engineering" / "run-preflight" / "scripts"
 USER = "dummy-user"
@@ -16,6 +17,8 @@ USER = "dummy-user"
 VALUE = "dummy val $HOME 'q' \"d\"; `x`"
 HIDDEN = "dummy val"
 
+# The scripts launch these fakes by bare name, and Windows only starts a .exe that way.
+POSIX_FAKES = "the fake macOS and Linux secret CLIs are sh scripts; test_secret_windows.py covers Windows"
 # Like the real `security`: items are keyed by service and account, a find without `-a` returns the first match, and
 # `-i` runs the command lines read from stdin. `from_stdin` marks those in the log, since they were never on an argv.
 FAKE_SECURITY = """\
@@ -505,6 +508,10 @@ class SecretCase(unittest.TestCase):
         self.env.pop("AGENT_SECRET_BACKEND", None)
         if backend:
             self.env["AGENT_SECRET_BACKEND"] = backend
+        # Python only warns when sitecustomize raises, and a script would then reach the real Credential Manager.
+        probe = "import sys; sys.exit('secret_win_adapter' not in sys.modules)"
+        done = helpers.run_script("-c", probe, capture_output=True, text=True, env=self.env, cwd=self.root, timeout=60)
+        self.assertEqual(done.returncode, 0, f"the fake Win32 adapter did not load:\n{done.stderr}")
 
     def credentials(self):
         """Return the fake Credential Manager's map of target to type, persist and base64 blob."""
@@ -527,15 +534,15 @@ class SecretCase(unittest.TestCase):
             path.write_bytes(b"fake-dpapi:" + data)
 
     def run_script(self, name, *args, stdin=""):
-        return subprocess.run(
-            [sys.executable, str(SCRIPTS / name), *args],
+        return helpers.run_script(
+            SCRIPTS / name,
+            *args,
             input=stdin,
             capture_output=True,
             text=True,
             env=self.env,
             cwd=self.root,
             timeout=60,
-            check=False,
         )
 
     def put(self, service, value, account=USER):

@@ -7,6 +7,10 @@ import unittest
 
 from crew_world import WorldCase, is_root
 
+from evals.helpers import skip_on_windows
+
+skip_on_windows("commodore isn't ported to Windows yet: #300")
+
 OK, ERRORS, USAGE = 0, 1, 5
 FLEET_NOTES = [
     "2026-11-01 (run-a): Run the tests with `make test`.",

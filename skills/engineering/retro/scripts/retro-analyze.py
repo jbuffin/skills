@@ -190,7 +190,7 @@ def list_state_files(teams_dir):
 def read_text(path):
     try:
         with open(path, "rb") as handle:
-            return handle.read().decode("utf-8", "replace")
+            return handle.read().decode("utf-8", "replace").replace("\r\n", "\n")
     except OSError:
         return ""
 

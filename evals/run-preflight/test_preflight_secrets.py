@@ -9,6 +9,10 @@ import unittest
 from secret_world import SCRIPTS, TOOL, VALUE, write_executable
 from test_preflight import PREFIX, PreflightCase
 
+from evals.helpers import skip_on_windows
+
+skip_on_windows("run-preflight isn't ported to Windows yet: #298")
+
 BACKENDS = tuple(TOOL)
 SERVICE = PREFIX + "token"
 
