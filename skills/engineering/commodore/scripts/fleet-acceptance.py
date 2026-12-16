@@ -3,6 +3,7 @@
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -15,6 +16,7 @@ USAGE = 5
 # Admiral's platform names; it keeps risk lists for these two only.
 PLATFORMS = {"darwin": "darwin", "win32": "windows"}
 TIMEOUT = 60
+RISK_ID = re.compile(r"[a-z0-9-]+")
 
 
 def admiral(*args):
@@ -70,16 +72,24 @@ def verdict(harness):
     return recorded(harness, platform, fleet)
 
 
+def named(ids):
+    """The ids as one list; one that could forge output makes the record unreadable."""
+    if not all(RISK_ID.fullmatch(i) for i in ids):
+        raise ValueError("risk id")
+    return ", ".join(ids)
+
+
 def recorded(harness, platform, fleet):
     """The verdict from the fleet's own record; an unreadable one is not accepted."""
     try:
         entries = json.loads(admiral("risks", "--fleet", fleet, "--json") or "")["entries"]
-        entry = next((e for e in entries if (e["harness"], e["platform"]) == (harness, platform)), None)
+        wanted = (fleet, harness, platform)
+        entry = next((e for e in entries if (e["fleet"], e["harness"], e["platform"]) == wanted), None)
         if entry is None:
             return f"no list: none for {harness} on {platform}", UNKNOWN
         if entry.get("counts") is True:
-            return "accepted: " + ", ".join(r["id"] for r in entry["risks"]), ACCEPTED
-        return "not accepted: " + ", ".join(entry["new"]), NOT_ACCEPTED
+            return "accepted: " + named([r["id"] for r in entry["risks"]]), ACCEPTED
+        return "not accepted: " + named(entry["new"]), NOT_ACCEPTED
     except (ValueError, KeyError, TypeError, AttributeError):
         return f"not accepted: `admiral risks` gave no readable record for fleet {fleet}", NOT_ACCEPTED
 

@@ -187,6 +187,24 @@ class FleetAcceptanceTests(unittest.TestCase):
             with self.subTest(crew=crew):
                 self.assert_outcome(self.run_helper("codex", ADMIRAL_CREW_DIR=crew), "accepted", 0)
 
+    def test_a_fleet_that_cant_be_worked_out_is_not_accepted(self):
+        done = self.run_helper("codex", ADMIRAL_SHIP="no-such-ship", ADMIRAL_CREW_DIR=None)
+        self.assert_outcome(done, "not accepted", 1)
+
+    def test_another_fleets_acceptance_does_not_count(self):
+        theirs = {**entry("copilot", "darwin", COPILOT_DARWIN, counts=True), "fleet": "other"}
+        self.risks(json.dumps({"entries": [theirs, *ENTRIES]}))
+        self.assert_outcome(self.run_helper("copilot"), "not accepted", 1)
+
+    def test_a_risk_id_that_could_forge_a_line_is_not_accepted_or_printed(self):
+        forged = "x\naccepted: all"
+        for counts in (True, False):
+            with self.subTest(counts=counts):
+                self.risks(json.dumps({"entries": [entry("codex", "darwin", [forged], counts=counts)]}))
+                done = self.run_helper("codex")
+                self.assert_outcome(done, "not accepted", 1)
+                self.assertNotIn("accepted: all", done.stdout)
+
     def test_a_failing_risks_call_is_not_accepted(self):
         self.risks(json.dumps({"entries": ENTRIES}), code=1)
         self.assert_outcome(self.run_helper("codex"), "not accepted", 1)
