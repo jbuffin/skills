@@ -254,6 +254,27 @@ with open(os.path.join(ctl, "copilot.finished"), "a") as done:
     done.write("1\\n")
 """
 
+# A sitecustomize.py for fake_platform. The stdlib is imported first, so it is built for the host.
+FAKE_PLATFORM = """
+import os, shutil, subprocess, sys, tempfile, uuid
+
+host, fake = sys.platform, {platform!r}
+real_which = shutil.which
+
+
+def which(*args, **kwargs):
+    # on 3.12+ shutil.which calls _winapi when sys.platform says win32
+    sys.platform = host
+    try:
+        return real_which(*args, **kwargs)
+    finally:
+        sys.platform = fake
+
+
+shutil.which = which
+sys.platform = fake
+"""
+
 FAKE_LOGGER = """#!{python}
 import json, os, sys
 ctl = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ctl")
@@ -453,7 +474,7 @@ class World:
         """Make every child Python see `platform` as sys.platform."""
         rig = self.root / "platform"
         rig.mkdir(exist_ok=True)
-        (rig / "sitecustomize.py").write_text(f"import sys\n\nsys.platform = {platform!r}\n")
+        (rig / "sitecustomize.py").write_text(FAKE_PLATFORM.format(platform=platform))
         self.rig_env["PYTHONPATH"] = str(rig)
 
     def fake_sleep(self, limit, announce=None):

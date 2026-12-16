@@ -298,6 +298,35 @@ class TestCopilotReadOnlyLaunch(LaunchCase):
         self.assertEqual(self.w.registry(), [])
 
 
+class TestCopilotBoatShellToolOnWindows(LaunchCase):
+    """Windows has no `bash` tool in Copilot, so a crew boat's tool list names `powershell`."""
+
+    harness = "copilot"
+
+    def team_extra(self):
+        return ["MODEL_REVIEWER=gpt-5.5"]
+
+    def setUp(self):
+        super().setUp()
+        self.w.fake_platform("win32")
+
+    def tools(self, *opts, **env):
+        _, _, _, args = self.crew_launched(*opts, **env)
+        return flag_groups(args)[0]["--available-tools"]
+
+    def test_a_read_only_boat_gets_powershell(self):
+        tools = self.tools("--read-only", "--role", "reviewer")
+        self.assertEqual(tools, [["powershell", "view", "glob", "grep"]])
+
+    def test_a_writer_boat_gets_powershell(self):
+        tools = self.tools("--role", "test-writer")
+        self.assertEqual(tools, [["powershell", "view", "edit", "create", "glob", "grep"]])
+
+    def test_under_autopilot_a_writer_boat_still_asks_for_powershell(self):
+        tools = self.tools("--role", "test-writer", ADMIRAL_AUTOPILOT="1")
+        self.assertEqual(tools, [["powershell", "view", "edit", "create", "glob", "grep"]])
+
+
 class TestLaunchRefusedBeforeAdmiral(WorldCase):
     def test_a_read_only_codex_teammate_with_a_name_admiral_would_refuse_exits_5(self):
         self.w.write_team_env(harness="codex", extra=["MODEL_REVIEWER=gpt-5.5"])
