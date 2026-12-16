@@ -30,6 +30,7 @@ sys.exit(code)
 """
 
 BAD_USAGE = 5
+OLD = 1_600_000_000
 MODEL = "gpt-5.5"
 UUID = re.compile(r"[0-9a-f-]{36}")
 
@@ -46,6 +47,22 @@ def wait_until(condition, timeout=15):
             return True
         time.sleep(0.05)
     return bool(condition())
+
+
+def grow(path, mtime):
+    """Append to a transcript without moving its mtime, as NTFS does while the writer holds it open."""
+    with open(path, "a") as out:
+        out.write("{}\n")
+    os.utime(path, (mtime, mtime))
+
+
+def next_second(epoch):
+    while int(time.time()) <= epoch:
+        time.sleep(0.05)
+
+
+def files_below(root):
+    return {p for p in Path(root).rglob("*") if p.is_file()}
 
 
 class CodexCase(WorldCase):
@@ -329,6 +346,62 @@ class TestStatus(CodexCase):
         self.rollout(thread, 1_700_000_000)
         self.rollout("11111111-1111-1111-1111-111111111111", 1_800_000_000)
         self.assertEqual(self.status()[thread][3], "1700000000")
+
+    def old_session(self):
+        """A finished session whose events file was last written long ago."""
+        thread = self.launched()
+        self.turn_ends()
+        events = self.events()
+        os.utime(events, (OLD, OLD))
+        return thread, events
+
+    def activity(self, thread):
+        rows = self.status()
+        self.assertEqual(list(rows), [thread])
+        return int(rows[thread][3])
+
+    def stamped(self, path, thread):
+        """Grow `path` under a stale mtime and return the activity, which has to be the time of that status."""
+        grow(path, OLD)
+        before = int(time.time())
+        seen = self.activity(thread)
+        self.assertGreaterEqual(seen, before)
+        self.assertLessEqual(seen, int(time.time()))
+        return seen
+
+    def test_growth_under_a_stale_mtime_counts_as_activity_and_holds_until_the_next_change(self):
+        thread, events = self.old_session()
+        self.assertEqual(self.activity(thread), OLD)
+        seen = self.stamped(events, thread)
+        next_second(seen)
+        self.assertEqual(self.activity(thread), seen)
+        later = int(time.time()) + 10_000
+        os.utime(events, (later, later))
+        self.assertEqual(self.activity(thread), later)
+
+    def test_a_rollout_that_takes_over_from_the_events_file_starts_from_its_own_mtime(self):
+        thread, events = self.old_session()
+        self.activity(thread)
+        self.stamped(events, thread)
+        rollout = self.rollout(thread, OLD + 100)
+        self.assertEqual(self.activity(thread), OLD + 100)
+        self.stamped(rollout, thread)
+
+    def test_a_malformed_activity_record_counts_as_a_first_sight(self):
+        thread, events = self.old_session()
+        for garbage in (b"", b"not a record\n", b"[]\n", b"\xff\xfe\x00"):
+            with self.subTest(garbage=garbage):
+                before = files_below(self.w.team)
+                self.activity(thread)
+                records = files_below(self.w.team) - before
+                self.assertTrue(records, "status recorded nothing under the team dir")
+                for record in records:
+                    record.write_bytes(garbage)
+                self.assertEqual(self.activity(thread), OLD)
+                self.stamped(events, thread)
+                for record in records:
+                    record.unlink()
+                os.utime(events, (OLD, OLD))
 
 
 class TestStop(CodexCase):
