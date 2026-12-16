@@ -155,7 +155,9 @@ def read_size_record(record):
 def write_size_record(record, data):
     """Best effort: a lost write only delays activity, and a teammate can write the team dir, so no fixed temp name."""
     with contextlib.suppress(OSError):
-        handle, tmp = tempfile.mkstemp(dir=os.path.dirname(record), prefix=f"{os.path.basename(record)}.", suffix=".tmp")
+        handle, tmp = tempfile.mkstemp(
+            dir=os.path.dirname(record), prefix=f"{os.path.basename(record)}.", suffix=".tmp"
+        )
         try:
             with os.fdopen(handle, "w", encoding="utf-8") as out:
                 json.dump(data, out)
