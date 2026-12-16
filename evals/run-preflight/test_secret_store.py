@@ -4,6 +4,7 @@ import os
 import pty
 import select
 import signal
+import subprocess
 import sys
 import time
 import unittest
@@ -63,6 +64,20 @@ class TestSecretStore(SecretCase):
     def test_value_without_a_final_newline_is_stored_whole(self):
         self.assert_stored(self.store(SERVICE, stdin=VALUE))
 
+    def test_piped_value_ending_in_crlf_is_stored_without_the_cr(self):
+        # Bytes, so the script gets the same CRLF on every OS.
+        done = subprocess.run(
+            [sys.executable, str(SCRIPTS / "secret-store.py"), SERVICE],
+            input=VALUE.encode() + b"\r\n",
+            capture_output=True,
+            env=self.env,
+            cwd=self.root,
+            timeout=60,
+            check=False,
+        )
+        self.assert_exit(done, 0)
+        self.assertEqual(self.stored(), [item()])
+
     def test_existing_item_is_replaced(self):
         self.put(SERVICE, "old dummy")
         self.assert_stored(self.store(SERVICE))
@@ -115,7 +130,7 @@ class TestSecretStore(SecretCase):
         self.assertTrue(done.stderr.strip())
 
     def test_control_character_is_refused_before_security_runs(self):
-        for stdin in (VALUE + "\tx", VALUE + "\r\n"):
+        for stdin in (VALUE + "\tx", VALUE + "\rx\n"):
             with self.subTest(stdin=stdin):
                 done = self.store(SERVICE, stdin=stdin)
                 self.assert_refused(done, 5)
