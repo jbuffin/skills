@@ -245,7 +245,7 @@ def supervise(team_dir, session_id, prompt):
 def start(team, session_id, prompt, resume=False):
     """Starts a turn as a detached supervisor; False, after saying why, when copilot exits at once."""
     state = state_path(team.dir, session_id)
-    before = Path(state).read_text(encoding="utf-8", errors="replace")
+    before = Path(state).read_text(encoding="utf-8", errors="replace") if supervisor.WINDOWS else ""
     state_put(state, "stopped", "")
     Path(f"{state}.rc").unlink(missing_ok=True)
     argv = [sys.executable, str(Path(__file__).resolve()), "supervise", str(team.dir), session_id, prompt]
