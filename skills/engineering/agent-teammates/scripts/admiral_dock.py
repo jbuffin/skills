@@ -4,6 +4,8 @@ import json
 import os
 import subprocess
 
+from host_paths import exe
+
 FLEET_COLUMNS = 3
 
 
@@ -11,7 +13,7 @@ def ship_fleet(ship):
     """The fleet of `ship`, by its name or its session name in `admiral ships`; None when it can't be read."""
     try:
         ships = subprocess.run(
-            ["admiral", "ships"], stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False
+            [exe("admiral"), "ships"], stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False
         ).stdout
     except OSError:
         return None

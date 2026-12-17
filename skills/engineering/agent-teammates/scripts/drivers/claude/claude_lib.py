@@ -13,12 +13,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from admiral_dock import dock_env
 from advisor_family import advisor_same_family
+from host_paths import exe
 from team_env import Team, child_env, column, git_toplevel, main, quiet, read_env_file, rows_of, usage
 
 __all__ = [
     "Team",
     "advisor_same_family",
     "column",
+    "exe",
     "git_toplevel",
     "main",
     "quiet",
@@ -110,7 +112,7 @@ def claude_argv(args, token=False):
     """`claude <args>`, or with token, the same call run by secret-run.py with the stored token in its environment."""
     if token:
         return [sys.executable, str(SECRET_RUN), TOKEN_ITEM, TOKEN_VAR, "--", "claude", *args]
-    return ["claude", *args]
+    return [exe("claude"), *args]
 
 
 def logged_in(team, token=False):
@@ -163,7 +165,7 @@ def list_agents(team, *extra):
     """`claude agents --json` stdout, or None when it fails."""
     try:
         done = subprocess.run(
-            ["claude", "agents", "--json", *extra],
+            [exe("claude"), "agents", "--json", *extra],
             env=claude_env(team),
             stdin=subprocess.DEVNULL,
             capture_output=True,
