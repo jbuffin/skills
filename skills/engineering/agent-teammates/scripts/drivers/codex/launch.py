@@ -72,23 +72,27 @@ def failed(session, proc):
     return 1
 
 
+def refused(team, name, ro):
+    """(exit code, why) when the launch can't go ahead, or None."""
+    if not codex_on_path():
+        return 1, "codex is not on PATH"
+    if live_named(team, name):
+        return 5, f"a live Codex session is already named {name}; close it first or pick another name"
+    why = read_only_refusal(team) if ro and sys.platform == "win32" else None
+    return (1, why) if why else None
+
+
 def run(argv):
     if len(argv) != ARGS:
         return usage(__doc__)
     team = Team(argv[0])
     name, workdir, model, prompt = argv[1:5]
-    if not codex_on_path():
-        print("codex is not on PATH")
-        return 1
-    if live_named(team, name):
-        print(f"a live Codex session is already named {name}; close it first or pick another name")
-        return 5
     ro = argv[5] == "1"
-    if ro and sys.platform == "win32":
-        why = read_only_refusal(team)
-        if why:
-            print(why)
-            return 1
+    refusal = refused(team, name, ro)
+    if refusal:
+        code, why = refusal
+        print(why)
+        return code
     pid = os.getpid()
     session = Session(
         name=name,

@@ -2,8 +2,10 @@
 """usage: sandbox_level.py <caller-user>"""
 
 import contextlib
+import ctypes
 import os
 import sys
+from ctypes.wintypes import BOOL, DWORD, HANDLE, LPWSTR
 
 ARGS = 2
 TOKEN_QUERY = 0x0008
@@ -27,8 +29,6 @@ def classify(app_container, restricted, user, caller):
 
 
 def library(name):
-    import ctypes
-
     return ctypes.WinDLL(name, use_last_error=True)
 
 
@@ -36,9 +36,6 @@ def user_name():
     """This process's user, or None when Windows won't say."""
     if os.name != "nt":
         return None
-    import ctypes
-    from ctypes.wintypes import BOOL, DWORD, LPWSTR
-
     get = library("advapi32").GetUserNameW
     get.restype, get.argtypes = BOOL, [LPWSTR, ctypes.POINTER(DWORD)]
     size = DWORD(USER_NAME_CHARS)
@@ -50,9 +47,6 @@ def token_facts():
     """(is an AppContainer, is restricted) of this process's token; None for one that couldn't be read."""
     if os.name != "nt":
         return None, None
-    import ctypes
-    from ctypes.wintypes import BOOL, DWORD, HANDLE
-
     advapi32, kernel32 = library("advapi32"), library("kernel32")
     pointer = ctypes.c_void_p
     for lib, name, restype, argtypes in (
