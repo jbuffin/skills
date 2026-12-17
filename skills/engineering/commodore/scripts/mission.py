@@ -21,6 +21,7 @@ from crew import (
     real_target,
     setting,
 )
+from host_os import BINARY, NONBLOCK, utf8_stdio
 
 MAX_BYTES = 65536
 KNOWN_FIELDS = ["name", "pick-me-when", "source-of-truth", "task-force", "builder", "checker", "stop-rule", "delivery"]
@@ -111,7 +112,7 @@ def check_fields(fields, stem):
 def read_regular(path):
     """The file's bytes; a non-regular file is unreadable, and one over MAX_BYTES is too-large."""
     # O_NONBLOCK so that opening a FIFO can't hang before fstat sees it.
-    fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK)
+    fd = os.open(path, os.O_RDONLY | NONBLOCK | BINARY)
     with os.fdopen(fd, "rb") as handle:
         if not stat.S_ISREG(os.fstat(fd).st_mode):
             raise Unreadable("unreadable", None, "file is not a regular file")
@@ -124,7 +125,7 @@ def read_regular(path):
 def read_mission(path, filename, layer_real=None):
     """Return (mission, warnings) for one file; raise Unreadable. `layer_real` turns on the outside-layer check."""
     try:
-        if layer_real is not None and os.path.commonpath([os.path.realpath(path), layer_real]) != layer_real:
+        if layer_real is not None and not inside_path(os.path.realpath(path), layer_real):
             raise Unreadable("outside-layer", None, "file resolves outside its directory")
         raw = read_regular(path)
     except OSError as err:
@@ -406,4 +407,5 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     sys.exit(main(sys.argv[1:]))

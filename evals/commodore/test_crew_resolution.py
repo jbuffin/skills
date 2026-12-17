@@ -5,15 +5,12 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from crew_world import BASE_PATH
-
-from evals.helpers import skip_on_windows
-
-skip_on_windows("commodore isn't ported to Windows yet: #300")
+from crew_world import BASE_PATH, host_env
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
@@ -47,7 +44,7 @@ def strip_messages(obj):
 
 
 def base_env(home, **extra):
-    env = {"PATH": BASE_PATH, "HOME": str(home), "LANG": "en_US.UTF-8"}
+    env = {"PATH": BASE_PATH, "HOME": str(home), "LANG": "en_US.UTF-8", **host_env(home)}
     env.update({k: v for k, v in extra.items() if v is not None})
     return env
 
@@ -66,11 +63,11 @@ class ResolverCase(unittest.TestCase):
 
     def crew(self, args, env, script=None):
         return subprocess.run(
-            [str(script or CREW_PY), *[str(a) for a in args]],
+            [sys.executable, str(script or CREW_PY), *[str(a) for a in args]],
             env=env,
             stdin=subprocess.DEVNULL,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             check=False,
             cwd=self.tmp,
         )
@@ -107,6 +104,7 @@ class World:
         self.script = root / "skill" / "scripts" / "crew.py"
         self.script.parent.mkdir(parents=True)
         shutil.copy2(CREW_PY, self.script)
+        shutil.copy2(CREW_PY.with_name("host_os.py"), self.script.parent)
         self.builtin = root / "skill" / "crew"
         self.builtin.mkdir()
         self.home = root / "home"
@@ -143,8 +141,8 @@ def case_names():
 
 def load_case(name):
     case = CASES / name
-    meta = json.loads((case / "case.json").read_text())
-    expected = json.loads((case / "expected.json").read_text())
+    meta = json.loads((case / "case.json").read_text(encoding="utf-8"))
+    expected = json.loads((case / "expected.json").read_text(encoding="utf-8"))
     return case, meta, expected
 
 
@@ -228,7 +226,7 @@ class ExplicitMode(ResolverCase):
         real = self.layer("real", {"x.md": member_text("x", "scribe")})
         (real / "store").mkdir()
         (real / "store" / "y.md").write_text(member_text("y", "scribe"), encoding="utf-8")
-        (real / "y.md").symlink_to("store/y.md")
+        (real / "y.md").symlink_to(Path("store") / "y.md")
         link = self.tmp / "layers" / "link"
         link.symlink_to(real)
         proc, parsed = self.explicit({"repo": link})
@@ -252,8 +250,9 @@ class ExplicitMode(ResolverCase):
         self.assertEqual(member["pick-me-when"], f"Pick {evil}")
         self.assertEqual(member["model"], tick)
 
+    @unittest.skipIf(sys.platform == "win32", "Windows has no POSIX permission bits")
     def test_unreadable_file_and_unlistable_layer_are_errors_not_tracebacks(self):
-        if os.geteuid() == 0:
+        if hasattr(os, "geteuid") and os.geteuid() == 0:
             self.skipTest("root reads files whatever their mode")
         d = self.layer("repo", {"locked.md": member_text("locked", "scribe"), "fine.md": member_text("fine", "scribe")})
         (d / "locked.md").chmod(0o000)
@@ -311,7 +310,7 @@ class SharedSidecars(ResolverCase):
     def test_a_sidecar_symlinked_inside_the_layer_is_read(self):
         text = member_text("reviewer", "reviewer")
         d = self.layer("repo", {"reviewer.md": text, "store/real.json": sidecar_for(text)})
-        (d / "reviewer.shared.json").symlink_to("store/real.json")
+        (d / "reviewer.shared.json").symlink_to(Path("store") / "real.json")
         proc, parsed = self.explicit({"repo": d})
         self.assertEqual(proc.returncode, OK, proc.stderr)
         self.assertEqual(parsed["members"][0]["shared"], SHARED_BY_OCTOCAT)

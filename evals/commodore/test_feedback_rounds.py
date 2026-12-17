@@ -7,9 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from evals.helpers import skip_on_windows
-
-skip_on_windows("commodore isn't ported to Windows yet: #300")
+from evals.helpers import write_fake
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
@@ -27,7 +25,7 @@ class StateSetFeedbackKeys(unittest.TestCase):
             [sys.executable, str(SCRIPTS / "team-init.py"), "seed", str(root / "repo")],
             env=self.env,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             check=True,
         )
         self.run_dir = root / "teams" / "seed"
@@ -37,7 +35,7 @@ class StateSetFeedbackKeys(unittest.TestCase):
             [sys.executable, str(SCRIPTS / "state-set.py"), str(self.run_dir), "mode", "--set", *pairs],
             env=self.env,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             check=False,
         )
         self.assertEqual((done.returncode, done.stderr), (0, ""), pairs)
@@ -53,17 +51,17 @@ class StateSetFeedbackKeys(unittest.TestCase):
         self.assertRegex(text, r"result\W+done\b")
 
 
-class PushBranchLease(unittest.TestCase):
-    """push-branch.py with an expected sha pushes only while the remote branch is still at that sha."""
+class PushBranchCase(unittest.TestCase):
+    WORK = "work"
 
     def git(self, *args, cwd):
-        return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=True).stdout.strip()
+        return subprocess.run(["git", *args], cwd=cwd, capture_output=True, encoding="utf-8", check=True).stdout.strip()
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)
-        self.remote, self.work, self.run = root / "remote.git", root / "work", root / "run"
+        self.remote, self.work, self.run = root / "remote.git", root / self.WORK, root / "run"
         self.git("init", "-q", "--bare", str(self.remote), cwd=root)
         self.git("init", "-q", "-b", "b", str(self.work), cwd=root)
         for k, v in (("user.email", "t@example.com"), ("user.name", "t")):
@@ -81,9 +79,32 @@ class PushBranchLease(unittest.TestCase):
         return subprocess.run(
             [sys.executable, str(SCRIPTS / "push-branch.py"), str(self.run), "b", *extra],
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             check=False,
         ).returncode
+
+
+class PushBranchFromAPlantedCheckout(PushBranchCase):
+    def test_a_git_in_the_current_folder_is_not_run(self):
+        planted = self.work.parent / "planted"
+        planted.mkdir()
+        ran = planted / "ran"
+        write_fake(planted, "git", f"open({str(ran)!r}, 'w').close()\n")
+        done = subprocess.run(
+            [sys.executable, str(SCRIPTS / "push-branch.py"), str(self.run), "b", self.pushed],
+            cwd=planted,
+            env={**os.environ, "PATH": f".{os.pathsep}{os.environ['PATH']}"},
+            capture_output=True,
+            encoding="utf-8",
+            check=False,
+        )
+        self.assertFalse(ran.exists())
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.git("rev-parse", "b", cwd=self.remote), self.git("rev-parse", "HEAD", cwd=self.work))
+
+
+class PushBranchLease(PushBranchCase):
+    """push-branch.py with an expected sha pushes only while the remote branch is still at that sha."""
 
     def test_a_stale_expected_sha_refuses_the_push(self):
         self.assertEqual(self.push("0" * 40), 1)
@@ -95,6 +116,14 @@ class PushBranchLease(unittest.TestCase):
 
     def test_a_malformed_sha_is_refused(self):
         self.assertEqual(self.push("HEAD"), 5)
+
+
+class PushBranchFromAPathWithASpace(PushBranchCase):
+    WORK = "work tree"
+
+    def test_the_branch_is_pushed(self):
+        self.assertEqual(self.push(self.pushed), 0)
+        self.assertEqual(self.git("rev-parse", "b", cwd=self.remote), self.git("rev-parse", "HEAD", cwd=self.work))
 
 
 if __name__ == "__main__":

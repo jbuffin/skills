@@ -8,9 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from evals.helpers import skip_on_windows
-
-skip_on_windows("commodore isn't ported to Windows yet: #300")
+from evals.helpers import write_fake
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
@@ -22,14 +20,21 @@ BRANCH = "u1-branch"
 BASE = "main"
 READY = f"run: gh pr ready {URL}"
 
-STUB_GH = """#!/bin/sh
-printf '%s\\n' "$*" >> "$GH_LOG"
-if [ "$1 $2" = "pr view" ]; then
-  [ -n "$GH_FAIL" ] && { echo "gh: boom" >&2; exit 1; }
-  cat "$GH_JSON"
-fi
-exit 0
+STUB_GH = """\
+import os
+import sys
+from pathlib import Path
+
+args = sys.argv[1:]
+with open(os.environ["GH_LOG"], "a", encoding="utf-8") as log:
+    log.write(" ".join(args) + "\\n")
+if args[:2] == ["pr", "view"]:
+    if os.environ.get("GH_FAIL"):
+        sys.exit("gh: boom")
+    sys.stdout.write(Path(os.environ["GH_JSON"]).read_text(encoding="utf-8"))
 """
+# A PATH directory that holds the shell a fake needs and no jq.
+BARE_DIR = os.path.join(os.environ["SYSTEMROOT"], "System32") if sys.platform == "win32" else "/bin"
 
 
 class Result:
@@ -47,9 +52,7 @@ class PrReadyCase(unittest.TestCase):
         self.tmp = Path(tmp.name)
         self.bin = self.tmp / "bin"
         self.bin.mkdir()
-        gh = self.bin / "gh"
-        gh.write_text(STUB_GH)
-        gh.chmod(0o755)
+        write_fake(self.bin, "gh", STUB_GH)
         self.log = self.tmp / "gh.log"
         self.log.write_text("")
 
@@ -64,6 +67,7 @@ class PrReadyCase(unittest.TestCase):
         view_fails=False,
         pr_cell=URL,
         path=None,
+        cwd=None,
     ):
         """Run the script on the fixture run; `on` sets ADMIRAL_AUTOPILOT=1 and state.md's `autopilot: on`."""
         self.log.write_text("")
@@ -95,12 +99,13 @@ class PrReadyCase(unittest.TestCase):
         proc = subprocess.run(
             [sys.executable, str(SCRIPT), str(run), unit],
             env=env,
+            cwd=cwd,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             timeout=60,
             check=False,
         )
-        calls = self.log.read_text().splitlines()
+        calls = self.log.read_text(encoding="utf-8").splitlines()
         # The script reads the PR and writes nothing, whatever the outcome.
         self.assertEqual([c for c in calls if not c.startswith("pr view ")], [])
         self.assertLessEqual(len(calls), 1)
@@ -123,10 +128,9 @@ class MarkReady(PrReadyCase):
         self.assertEqual((r.code, r.out), (0, [READY]))
 
     def test_needs_no_jq(self):
-        jq = self.bin / "jq"
-        jq.write_text(f'#!/bin/sh\necho called >> "{self.tmp}/jq.log"\nexit 127\n')
-        jq.chmod(0o755)
-        r = self.go(path=f"{self.bin}{os.pathsep}/bin")
+        called = str(self.tmp / "jq.log")
+        write_fake(self.bin, "jq", f"import sys\nopen({called!r}, 'a').close()\nsys.exit(127)\n")
+        r = self.go(path=f"{self.bin}{os.pathsep}{BARE_DIR}")
         self.assertEqual((r.code, r.out), (0, [READY]))
         self.assertFalse((self.tmp / "jq.log").exists())
 
@@ -139,6 +143,15 @@ class NotReady(PrReadyCase):
     def test_gh_pr_view_failure_exits_1(self):
         r = self.go(view_fails=True)
         self.assertEqual((r.code, r.out), (1, [f"not ready: {URL}: gh pr view failed"]))
+
+
+class NoGhOnPath(PrReadyCase):
+    def test_a_gh_in_the_current_folder_does_not_stand_in(self):
+        empty = self.tmp / "empty"
+        empty.mkdir()
+        done = self.go(path=f".{os.pathsep}{empty}", cwd=self.bin)
+        self.assertEqual(done.calls, [])
+        self.assertEqual((done.code, done.out), (1, [f"not ready: {URL}: gh pr view failed"]))
 
 
 class Preconditions(PrReadyCase):
@@ -160,7 +173,11 @@ class Preconditions(PrReadyCase):
         run = self.tmp / "empty"
         run.mkdir()
         proc = subprocess.run(
-            [sys.executable, str(SCRIPT), str(run), UNIT], capture_output=True, text=True, timeout=60, check=False
+            [sys.executable, str(SCRIPT), str(run), UNIT],
+            capture_output=True,
+            encoding="utf-8",
+            timeout=60,
+            check=False,
         )
         self.assertEqual((proc.returncode, proc.stdout), (5, ""))
         self.assertNotEqual(proc.stderr, "")

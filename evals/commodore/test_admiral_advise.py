@@ -3,15 +3,14 @@
 import copy
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from evals.helpers import skip_on_windows
-
-skip_on_windows("commodore isn't ported to Windows yet: #300")
+from evals.helpers import write_fake
 
 REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "skills" / "engineering" / "commodore" / "scripts" / "admiral-io.py"
@@ -26,6 +25,16 @@ DRAFT = {
     "recommendation": "Rename it",
 }
 KEYS = {"stakes", "reason", "cost"}
+STUB_ADMIRAL = """\
+import sys
+from pathlib import Path
+
+root = Path(__file__).resolve().parents[2]
+(root / "log" / "argv").write_text("".join(a + "\\n" for a in sys.argv[1:]), encoding="utf-8")
+(root / "log" / "stdin").write_bytes(sys.stdin.buffer.read())
+sys.stdout.buffer.write((root / "stub-out").read_bytes())
+sys.exit(int((root / "stub-code").read_text(encoding="utf-8")))
+"""
 
 
 def without(key):
@@ -54,15 +63,7 @@ class AdviseCase(unittest.TestCase):
     def set_stub(self, stdout, code):
         self.stub_out.write_text(stdout)
         self.stub_code.write_text(str(code))
-        stub = self.bin / "admiral"
-        stub.write_text(
-            "#!/bin/sh\n"
-            f'for a in "$@"; do printf "%s\\n" "$a"; done > "{self.log}/argv"\n'
-            f'cat > "{self.log}/stdin"\n'
-            f'cat "{self.stub_out}"\n'
-            f'exit "$(cat "{self.stub_code}")"\n'
-        )
-        stub.chmod(0o755)
+        write_fake(self.bin, "admiral", STUB_ADMIRAL)
 
     def stub_answers(self, **fields):
         self.set_stub(json.dumps({"stakes": "low", "reason": "Cheap to undo.", "cost": 0.04, **fields}), 0)
@@ -84,12 +85,13 @@ class AdviseCase(unittest.TestCase):
             env["ADMIRAL_SHIP"] = ship
         return env
 
-    def run_advise(self, *args, env=None):
+    def run_advise(self, *args, env=None, cwd=None):
         return subprocess.run(
             [sys.executable, str(SCRIPT), "advise", *args],
             env=env or self.env(),
+            cwd=cwd,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             check=False,
         )
 
@@ -113,9 +115,9 @@ class TestAnswers(AdviseCase):
         self.assertEqual(r.returncode, OK, r.stderr)
         self.assertEqual(len(r.stdout.strip().splitlines()), 1)
         self.assertEqual(json.loads(r.stdout), {"stakes": "low", "reason": "Cheap to undo.", "cost": 0.04})
-        self.assertEqual((self.log / "stdin").read_text(), draft)
-        self.assertEqual((self.log / "argv").read_text().split(), ["advise"])
-        self.assertNotIn(DRAFT["question"], (self.log / "argv").read_text())
+        self.assertEqual((self.log / "stdin").read_text(encoding="utf-8"), draft)
+        self.assertEqual((self.log / "argv").read_text(encoding="utf-8").split(), ["advise"])
+        self.assertNotIn(DRAFT["question"], (self.log / "argv").read_text(encoding="utf-8"))
 
     def test_a_high_answer_is_printed_as_high(self):
         self.stub_answers(stakes="high", reason="Hard to undo.")
@@ -139,6 +141,18 @@ class TestAnswers(AdviseCase):
         self.assertTrue(out["cost"] is None or isinstance(out["cost"], (int, float)))
 
 
+class TestAdmiralInTheCurrentFolder(AdviseCase):
+    def test_it_does_not_replace_the_admiral_on_path(self):
+        # only Windows looks in the current folder first, so this can only fail there
+        self.stub_answers()
+        planted = self.tmp / "planted"
+        planted.mkdir()
+        write_fake(planted, "admiral", "raise SystemExit(1)\n")
+        r = self.run_advise(str(self.draft()), cwd=planted)
+        self.assertEqual(r.returncode, OK, r.stderr)
+        self.assertEqual(json.loads(r.stdout)["stakes"], "low")
+
+
 class TestFallsBackToHigh(AdviseCase):
     def test_a_non_zero_exit_from_admiral_is_high(self):
         self.set_stub(json.dumps({"stakes": "low", "reason": "r", "cost": None}) + "\nLEAKED-MARKER", 1)
@@ -148,7 +162,7 @@ class TestFallsBackToHigh(AdviseCase):
         self.assertIsNone(out["cost"])
 
     def test_no_admiral_on_path_is_high(self):
-        dirs = [d for d in os.environ["PATH"].split(os.pathsep) if not (Path(d) / "admiral").exists()]
+        dirs = [d for d in os.environ["PATH"].split(os.pathsep) if not shutil.which("admiral", path=d)]
         out = self.assertHigh(self.advise(env=self.env(path_dirs=dirs)))
         self.assertEqual(set(out), KEYS)
         self.assertIsNone(out["cost"])

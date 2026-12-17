@@ -330,4 +330,7 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    # inline: cards-draft.py runs this with `python -I`, which can't import host_os
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8", errors=stream.errors)
     sys.exit(main(sys.argv))

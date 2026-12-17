@@ -2,14 +2,14 @@
 
 import json
 import os
+import subprocess
+import sys
 import unittest
 from pathlib import Path
 
 from crew_world import WorldCase, parse_table
 
 from evals.helpers import skip_on_windows
-
-skip_on_windows("commodore isn't ported to Windows yet: #300")
 
 MAX_BYTES = 65536
 TRICKY = 'He said "hi" \\ then: a # b'
@@ -45,7 +45,8 @@ class AdHocCase(WorldCase):
         run = opts.get("run") or self.run_id
         body = opts.get("body", "Ad hoc body.")
         head = f"---\nname: {name}\nrole: {role}\npick-me-when: Pick {name}.\n{opts.get('extra', '')}"
-        head += ("ad-hoc: true\n" if opts.get("flag", True) else "") + f'ad-hoc-run: "{run}"\n---\n'
+        quoted = run.replace("\\", "\\\\")
+        head += ("ad-hoc: true\n" if opts.get("flag", True) else "") + f'ad-hoc-run: "{quoted}"\n---\n'
         return head + (f"\n{body}\n" if body else "")
 
     def put_ad_hoc(self, name, role="scribe", directory=None, **kw):
@@ -205,6 +206,7 @@ class ResolveOnlyForTheRunThatMadeIt(AdHocCase):
         self.assertEqual([n for n in members if n not in self.builtin_names()], ["in-own-dir"])
 
     def test_a_run_id_with_a_quote_is_an_error(self):
+        skip_on_windows("Windows allows no quote in a file name")
         run = self.other_run('quo"te')
         done = self.w.sh([self.w.crew_py, "resolve", "--run", run])
         self.assertEqual(done.returncode, 1, done.stderr)
@@ -250,6 +252,27 @@ class ResolveRefusesAnUnsafeAdHocDirectory(AdHocCase):
         xdg = self.w.repo / "cfg"
         self.put_ad_hoc("helper", directory=xdg / "commodore" / "crew" / "ad-hoc")
         self.assert_dir_refused(env=self.w.env(XDG_CONFIG_HOME=str(xdg)))
+
+
+@unittest.skipUnless(sys.platform == "win32", "drive letters are Windows")
+class ConfigHomeOnAMissingDrive(AdHocCase):
+    def test_adhoc_stops_with_one_error(self):
+        drive = next(letter for letter in "QRSTUVWXYZ" if not os.path.exists(f"{letter}:\\"))
+        env = self.w.env(XDG_CONFIG_HOME=f"{drive}:\\config")
+        try:
+            done = subprocess.run(
+                [sys.executable, str(self.w.crew_py), "adhoc", *map(str, self.adhoc_args())],
+                env=env,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                encoding="utf-8",
+                timeout=30,
+                check=False,
+            )
+        except subprocess.TimeoutExpired:
+            self.fail("adhoc never ended")
+        self.assertEqual(done.returncode, 1, done.stderr)
+        self.assertEqual(len(self.errors(done)), 1, done.stderr)
 
 
 class CastAdHoc(AdHocCase):
@@ -332,9 +355,10 @@ class AdhocWrites(AdHocCase):
     def test_the_file_is_private_and_the_directory_is_created_with_mode_0700(self):
         self.assertFalse(self.w.xdg.exists())
         self.assertEqual(self.adhoc().returncode, 0)
-        self.assertEqual(stat_mode(self.user_ad_hoc / "notes-writer.md"), 0o600)
-        self.assertEqual(stat_mode(self.user_ad_hoc), 0o700)
-        self.assertEqual(stat_mode(self.user_crew), 0o700)
+        if sys.platform != "win32":  # Windows has no POSIX permission bits
+            self.assertEqual(stat_mode(self.user_ad_hoc / "notes-writer.md"), 0o600)
+            self.assertEqual(stat_mode(self.user_ad_hoc), 0o700)
+            self.assertEqual(stat_mode(self.user_crew), 0o700)
 
     def test_inside_admiral_the_file_lands_in_the_fleet_ad_hoc_directory(self):
         self.fleet.mkdir()
@@ -342,7 +366,8 @@ class AdhocWrites(AdHocCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         path = self.fleet_ad_hoc / "notes-writer.md"
         self.assertEqual(done.stdout.splitlines(), [f"wrote {path}"])
-        self.assertEqual((stat_mode(path), stat_mode(self.fleet_ad_hoc)), (0o600, 0o700))
+        if sys.platform != "win32":  # Windows has no POSIX permission bits
+            self.assertEqual((stat_mode(path), stat_mode(self.fleet_ad_hoc)), (0o600, 0o700))
         self.assertFalse(self.w.xdg.exists())
         members, _ = self.listed(env=self.w.admiral_env())
         self.assertEqual(
@@ -412,7 +437,7 @@ class AdhocRefusals(AdHocCase):
         self.assertFalse(target.exists())
         target.write_text("keep me\n")
         self.assert_refused("live symlink")
-        self.assertEqual(target.read_text(), "keep me\n")
+        self.assertEqual(target.read_text(encoding="utf-8"), "keep me\n")
 
     def test_a_symlinked_ad_hoc_directory_is_refused(self):
         elsewhere = self.w.root / "elsewhere"
@@ -443,7 +468,13 @@ class AdhocRefusals(AdHocCase):
 
     def test_a_dot_dot_after_a_symlink_into_the_repo_is_refused_outside_and_inside_admiral(self):
         xdg = self.dotdot_after_a_symlink("cfg")
-        self.assert_refused("xdg", env=self.w.env(XDG_CONFIG_HOME=xdg))
+        if sys.platform == "win32":
+            # Windows collapses `link\..` as text before following the link, so the path never enters the repo
+            done = self.adhoc(env=self.w.env(XDG_CONFIG_HOME=xdg))
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertTrue((self.w.root / "outside" / "cfg" / "commodore" / "crew" / "ad-hoc").is_dir())
+        else:
+            self.assert_refused("xdg", env=self.w.env(XDG_CONFIG_HOME=xdg))
         fleet = self.dotdot_after_a_symlink("fleet")
         (self.w.repo / "fleet").mkdir()
         self.assert_refused("fleet", env=self.w.admiral_env() | {"ADMIRAL_CREW_DIR": fleet})

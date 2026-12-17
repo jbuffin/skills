@@ -8,9 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from evals.helpers import skip_on_windows
-
-skip_on_windows("commodore isn't ported to Windows yet: #300")
+from evals.helpers import write_fake
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
@@ -20,17 +18,23 @@ BRANCH = "feat"
 WORKFLOW = "ci.yml"
 RUN_ID = 4242
 
-STUB_GH = """#!/bin/sh
-case "$1 $2" in
-"run list") cat "$GH_RUNS" ;;
-"run watch") exit "$GH_WATCH_RC" ;;
-"run view")
-  case "$*" in
-  *--log-failed*) cat "$GH_LOG_FAILED" ;;
-  *) cat "$GH_VIEW" ;;
-  esac ;;
-esac
-exit 0
+STUB_GH = """\
+import os
+import sys
+from pathlib import Path
+
+
+def cat(name):
+    sys.stdout.buffer.write(Path(os.environ[name]).read_bytes())
+
+
+args = sys.argv[1:]
+if args[:2] == ["run", "list"]:
+    cat("GH_RUNS")
+elif args[:2] == ["run", "watch"]:
+    sys.exit(int(os.environ["GH_WATCH_RC"]))
+elif args[:2] == ["run", "view"]:
+    cat("GH_LOG_FAILED" if "--log-failed" in args else "GH_VIEW")
 """
 
 
@@ -41,9 +45,7 @@ class WatchCiCase(unittest.TestCase):
         self.tmp = Path(tmp.name).resolve()
         self.bin = self.tmp / "bin"
         self.bin.mkdir()
-        gh = self.bin / "gh"
-        gh.write_text(STUB_GH)
-        gh.chmod(0o755)
+        write_fake(self.bin, "gh", STUB_GH)
         self.repo = self.tmp / "repo"
         self.run_dir = self.tmp / "run"
         self.run_dir.mkdir()
@@ -65,7 +67,7 @@ class WatchCiCase(unittest.TestCase):
         self.sha = self.git("-C", str(self.repo), "rev-parse", "HEAD")
 
     def git(self, *args):
-        return subprocess.run(["git", *args], capture_output=True, text=True, check=True).stdout.strip()
+        return subprocess.run(["git", *args], capture_output=True, encoding="utf-8", check=True).stdout.strip()
 
     def stub(self, runs, *, watch_rc=0, view=None, log_failed=""):
         (self.tmp / "runs.json").write_text(json.dumps(runs))
@@ -86,7 +88,12 @@ class WatchCiCase(unittest.TestCase):
             **(extra or {}),
         }
         return subprocess.run(
-            [sys.executable, str(SCRIPT), *args], env=env, capture_output=True, text=True, timeout=60, check=False
+            [sys.executable, str(SCRIPT), *args],
+            env=env,
+            capture_output=True,
+            encoding="utf-8",
+            timeout=60,
+            check=False,
         )
 
     def watch_branch(self, branch=BRANCH, **extra):
@@ -108,6 +115,13 @@ class Usage(WatchCiCase):
         done = self.watch_branch("no-such-branch", **self.stub([]))
         self.assertEqual(done.returncode, 1)
         self.assertIn(f"branch no-such-branch not found in {self.repo}", done.stdout)
+
+
+class BranchName(WatchCiCase):
+    def test_a_name_a_cmd_shim_would_read_as_a_command_exits_5(self):
+        subprocess.run(["git", "-C", str(self.repo), "branch", "a&b"], check=True)
+        done = self.watch_branch("a&b", **self.stub([]))
+        self.assertEqual(done.returncode, 5, done.stdout)
 
 
 class Outcome(WatchCiCase):

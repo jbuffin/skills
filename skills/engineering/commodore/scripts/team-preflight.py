@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(os.path.realpath(__file__)).parent.parent.parent / "
 
 import drv
 from advisor_family import advisor_same_family
+from host_os import exe, utf8_stdio, which
 from team_env import Team
 
 SKILLS = Path(os.path.realpath(__file__)).parent.parent.parent
@@ -70,7 +71,13 @@ def captured(argv, env=None):
     """(exit code, stdout and stderr together) of argv; 127 when it can't start."""
     try:
         done = subprocess.run(
-            argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", env=env, check=False
+            argv,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            encoding="utf-8",
+            errors="replace",
+            env=env,
+            check=False,
         )
     except OSError as err:
         return 127, f"{err}\n"
@@ -87,7 +94,8 @@ def quiet_ok(argv):
 
 def stack_version():
     """gh-stack's version from `gh extension list`, as a tuple of numbers, or None when it isn't installed."""
-    rc, out = captured(["gh", "extension", "list"])
+    gh = which("gh")
+    rc, out = captured([gh, "extension", "list"]) if gh else (127, "")
     found = ""
     for line in out.splitlines() if rc == 0 else []:
         if "gh-stack" in line and line.split():
@@ -104,7 +112,11 @@ def check_harness(team, run_arg, out):
         return harness, None
     driver = TEAMMATES / "drivers" / harness
     done = subprocess.run(
-        [sys.executable, str(TEAMMATES / "detect-harness.py")], capture_output=True, text=True, check=False
+        [sys.executable, str(TEAMMATES / "detect-harness.py")],
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
     )
     detected = [line for line in done.stdout.splitlines() if line]
     if not (driver / "driver.env").is_file():
@@ -194,7 +206,13 @@ def check_mode(team, repo, out):
             f"gh-stack {'.'.join(map(str, version))} keeps stack tracking per worktree; "
             "one worktree per unit needs >= 0.2.0 (gh extension upgrade gh-stack)"
         )
-    done = subprocess.run(["git", "-C", repo, "config", "rerere.enabled"], capture_output=True, text=True, check=False)
+    done = subprocess.run(
+        [exe("git"), "-C", repo, "config", "rerere.enabled"],
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
     if done.stdout.strip() == "true":
         out.ok("rerere enabled")
     else:
@@ -309,9 +327,10 @@ def check_advisor(team, run_arg, harness, driver, out):
 def top_level_ignored(repo):
     """Top-level ignored files and directories of the checkout, directories without their trailing slash."""
     done = subprocess.run(
-        ["git", "-C", repo, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory"],
+        [exe("git"), "-C", repo, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory"],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
     names = []
@@ -323,10 +342,17 @@ def top_level_ignored(repo):
     return names
 
 
+def normal(path):
+    """`path` with one spelling of its separators and, on Windows, of its case."""
+    return os.path.normcase(os.path.normpath(path))
+
+
 def check_worktrees(team, repo, out):
     worktrees = team.get("WORKTREES_DIR") or f"{repo}/.claude/worktrees"
-    if worktrees.startswith(repo + "/"):
-        if quiet_ok(["git", "-C", repo, "check-ignore", "-q", worktrees[len(repo) + 1 :] + "/probe"]):
+    if normal(worktrees).startswith(normal(repo) + os.sep):
+        below = os.path.normpath(worktrees)[len(os.path.normpath(repo)) + 1 :].replace(os.sep, "/")
+        git = which("git")
+        if git and quiet_ok([git, "-C", repo, "check-ignore", "-q", below + "/probe"]):
             out.ok("worktrees dir is git-ignored")
         else:
             out.warn(
@@ -350,7 +376,7 @@ def check_worktrees(team, repo, out):
         for name in top_level_ignored(repo)
         if name
         and name != ".claude"
-        and not f"{repo}/{name}".startswith(worktrees)
+        and not normal(f"{repo}/{name}").startswith(normal(worktrees))
         and f" {name} " not in f" {skip} "
         and f":{name} " not in f" {setup} "
     ]
@@ -367,7 +393,7 @@ def check_cast(run_arg, out):
         [sys.executable, str(Path(__file__).resolve().parent / "crew.py"), "cast", "--run", run_arg],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
-        text=True,
+        encoding="utf-8",
         errors="replace",
         check=False,
     )
@@ -415,4 +441,5 @@ def run(argv):
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     sys.exit(run(sys.argv[1:]))

@@ -13,6 +13,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from host_os import exe, utf8_stdio
+
 USAGE = 5
 ARGS = 2
 UNIT = re.compile(r"[A-Za-z0-9._-]+")
@@ -97,7 +99,11 @@ def view(pr):
     """The parsed `gh pr view` JSON, or None when gh fails or prints something else."""
     try:
         done = subprocess.run(
-            ["gh", "pr", "view", pr, "--json", "isDraft,state"], stdout=subprocess.PIPE, text=True, check=False
+            [exe("gh"), "pr", "view", pr, "--json", "isDraft,state"],
+            stdout=subprocess.PIPE,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
         )
         return json.loads(done.stdout) if done.returncode == 0 else None
     except (OSError, ValueError):
@@ -126,4 +132,5 @@ def main():
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     sys.exit(main())

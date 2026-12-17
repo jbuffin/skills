@@ -9,10 +9,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from evals.helpers import skip_on_windows
-
-skip_on_windows("commodore isn't ported to Windows yet: #300")
-
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 SKILL_DIR = REPO / "skills" / "engineering" / "commodore"
@@ -89,14 +85,14 @@ class ReportCase(unittest.TestCase):
             [sys.executable, str(IO), "report", str(self.draft(report, name))],
             env=env,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             check=False,
         )
 
     def assertAccepted(self, report):
         r = self.publish(report)
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(json.loads(self.out.read_text()), report)
+        self.assertEqual(json.loads(self.out.read_text(encoding="utf-8")), report)
 
     def assertRejected(self, report, field=None):
         r = self.publish(report)
@@ -261,12 +257,12 @@ class TestPublishing(ReportCase):
             result="partial", why="Second.", prs=[{"url": "https://github.com/example/fixture/pull/9", "closes": []}]
         )
         self.assertAccepted(second)
-        self.assertEqual(json.loads(self.out.read_text())["why"], "Second.")
+        self.assertEqual(json.loads(self.out.read_text(encoding="utf-8"))["why"], "Second.")
 
     def test_an_invalid_second_publish_leaves_the_first(self):
         self.assertAccepted(DONE)
         self.assertEqual(self.publish(with_(version=1)).returncode, 2)
-        self.assertEqual(json.loads(self.out.read_text()), DONE)
+        self.assertEqual(json.loads(self.out.read_text(encoding="utf-8")), DONE)
 
     def test_with_admiral_report_unset_nothing_is_written_and_it_exits_0(self):
         env = {k: v for k, v in os.environ.items() if k != "ADMIRAL_REPORT"}
@@ -274,7 +270,7 @@ class TestPublishing(ReportCase):
             [sys.executable, str(IO), "report", str(self.draft(DONE))],
             env=env,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             check=False,
         )
         self.assertEqual(r.returncode, 0)

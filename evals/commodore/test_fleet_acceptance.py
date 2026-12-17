@@ -8,11 +8,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from crew_world import BASE_PATH, SRC_SKILLS, fake_platform
+from crew_world import BASE_PATH, SRC_SKILLS, fake_platform, host_env
 
-from evals.helpers import skip_on_windows
-
-skip_on_windows("commodore isn't ported to Windows yet: #300")
+from evals.helpers import write_fake
 
 SCRIPT = SRC_SKILLS / "commodore" / "scripts" / "fleet-acceptance.py"
 OUTCOMES = ("not accepted", "not in a ship", "no list", "accepted")
@@ -34,19 +32,19 @@ CODEX_WINDOWS = [
 ]
 
 # Answers only the fleet it holds, so asking about any other fleet fails the way an unknown fleet would.
-FAKE_ADMIRAL = """#!/usr/bin/env python3
+FAKE_ADMIRAL = """\
 import sys
 from pathlib import Path
 
-here = Path(__file__).resolve().parent
+here = Path(__file__).resolve().parents[1]
 args = sys.argv[1:]
-fleet = (here / "fleet").read_text()
+fleet = (here / "fleet").read_text(encoding="utf-8")
 if args[:1] == ["ships"]:
-    sys.stdout.write((here / "ships.txt").read_text())
+    sys.stdout.write((here / "ships.txt").read_text(encoding="utf-8"))
 elif args[:1] == ["risks"] and "--json" in args and ("--fleet=" + fleet in args or ["--fleet", fleet] in
         [args[i:i + 2] for i in range(len(args))]):
-    sys.stdout.write((here / "risks.out").read_text())
-    sys.exit(int((here / "risks.code").read_text()))
+    sys.stdout.write((here / "risks.out").read_text(encoding="utf-8"))
+    sys.exit(int((here / "risks.code").read_text(encoding="utf-8")))
 else:
     sys.stderr.write("fake admiral: unexpected " + " ".join(args) + "\\n")
     sys.exit(1)
@@ -102,9 +100,7 @@ class FleetAcceptanceTests(unittest.TestCase):
         self.root = Path(tmp.name).resolve()
         self.bin = self.root / "bin"
         self.bin.mkdir()
-        admiral = self.bin / "admiral"
-        admiral.write_text(FAKE_ADMIRAL)
-        admiral.chmod(0o755)
+        write_fake(self.bin, "admiral", FAKE_ADMIRAL)
         (self.bin / "fleet").write_text("acme")
         (self.bin / "ships.txt").write_text(SHIPS.format(fleet="other"))
         self.risks(json.dumps({"entries": ENTRIES}))
@@ -114,33 +110,14 @@ class FleetAcceptanceTests(unittest.TestCase):
         (self.bin / "risks.out").write_text(out)
         (self.bin / "risks.code").write_text(str(code))
 
-    def platform(self, name):
-        if name != "win32":
-            return fake_platform(self.root, name)
-        rig = self.root / "platform-win32"
-        rig.mkdir()
-        # A POSIX Python that believes it is win32 reaches for _winapi in subprocess and shutil.which.
-        (rig / "sitecustomize.py").write_text(
-            "import shutil\nimport subprocess\nimport sys\n\n"
-            "_real, _which = sys.platform, shutil.which\n\n\n"
-            "def which(*args, **kwargs):\n"
-            "    sys.platform = _real\n"
-            "    try:\n"
-            "        return _which(*args, **kwargs)\n"
-            "    finally:\n"
-            "        sys.platform = 'win32'\n\n\n"
-            "shutil.which = which\n"
-            "sys.platform = 'win32'\n"
-        )
-        return {"PYTHONPATH": str(rig)}
-
     def run_helper(self, harness, platform="darwin", **ship):
         env = {
             "PATH": f"{self.bin}{os.pathsep}{BASE_PATH}",
             "HOME": str(self.root),
+            **host_env(self.root),
             "ADMIRAL_SHIP": "kelpie",
             "ADMIRAL_CREW_DIR": str(self.crew),
-            **self.platform(platform),
+            **fake_platform(self.root, platform),
             **ship,
         }
         return subprocess.run(
@@ -149,7 +126,7 @@ class FleetAcceptanceTests(unittest.TestCase):
             cwd=self.root,
             stdin=subprocess.DEVNULL,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             check=False,
             timeout=60,
         )
