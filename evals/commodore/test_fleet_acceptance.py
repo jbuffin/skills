@@ -10,6 +10,10 @@ from pathlib import Path
 
 from crew_world import BASE_PATH, SRC_SKILLS, fake_platform
 
+from evals.helpers import skip_on_windows
+
+skip_on_windows("commodore isn't ported to Windows yet: #300")
+
 SCRIPT = SRC_SKILLS / "commodore" / "scripts" / "fleet-acceptance.py"
 OUTCOMES = ("not accepted", "not in a ship", "no list", "accepted")
 COPILOT_DARWIN = [
