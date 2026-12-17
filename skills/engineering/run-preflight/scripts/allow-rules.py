@@ -29,15 +29,20 @@ def refusal(script: str) -> str:
     return ""
 
 
-def rule(form: str, skill_dir: str, script: str) -> str:
-    interpreter = "python" if DRIVE_LETTER.match(skill_dir) else "python3"
+def rules(form: str, skill_dir: str, script: str) -> list[str]:
+    windows = DRIVE_LETTER.match(skill_dir)
+    interpreter = "python" if windows else "python3"
     path = skill_dir.replace("\\", "/").rstrip("/") + f"/scripts/{script}"
     if form == "codex":
         pattern = ", ".join(json.dumps(part, ensure_ascii=False) for part in (interpreter, path))
-        return f'prefix_rule(pattern=[{pattern}], decision="allow")'
-    # The rule matches the command as typed, and a path with a space is typed in quotes.
-    typed = f'"{path}"' if " " in path else path
-    return f"{FORMS[form]}({interpreter} {typed}:*)"
+        return [f'prefix_rule(pattern=[{pattern}], decision="allow")']
+    # Claude matches a rule only in its own quoting, and agents may quote a no-space Windows path.
+    quoted = f'"{path}"'
+    if " " in path:
+        typed = [quoted]
+    else:
+        typed = [path, quoted] if windows else [path]
+    return [f"{FORMS[form]}({interpreter} {spelling}:*)" for spelling in typed]
 
 
 def main() -> int:
@@ -54,7 +59,7 @@ def main() -> int:
     # A Windows pipe defaults to a code page that can't hold every user folder name.
     sys.stdout.reconfigure(encoding="utf-8")
     for script in scripts:
-        print(rule(form, skill_dir, script))
+        print(*rules(form, skill_dir, script), sep="\n")
     return 0
 
 
