@@ -3,8 +3,9 @@
        evidence.py <team-dir> <name> <label> -- <command...>  run an extra command of your own
 Proof commands are declared one per line as "<label> <command>" in <team-dir>/prompts/<name>.proof, written by
 the coordinator; the declared form runs that command with `<shell> -c` in the current directory, where <shell> is the
-first of zsh, bash and sh on PATH. On Windows the bash or sh of the Git for Windows install that owns `git` on PATH
-comes first. Saves the output as <team-dir>/reports/<name>-evidence/<label>.log: a header
+first of zsh, bash and sh on PATH. On Windows, when `git` on PATH is Git for Windows' own (in its `cmd` or
+`mingw64\\bin` folder), that install's bash or sh comes first.
+Saves the output as <team-dir>/reports/<name>-evidence/<label>.log: a header
 ("$ <command>", dir, head SHA, uncommitted file count, start time), the output, and a last line "exit: <code>". The
 log is written to a temp file and moved into place only once the command has finished, so a killed run leaves no log.
 Prints the last 40 lines and exits with the command's code. verify-report.py checks these logs, not the report's prose.
@@ -38,7 +39,7 @@ SIGNALED = 128
 SHELLS = ("zsh", "bash", "sh")
 # the folders of git.exe under a Git for Windows install root
 GIT_DIRS = (("cmd",), ("mingw64", "bin"))
-NO_SHELL = "no shell to run the proof: install Git for Windows and keep git on PATH, or put a bash.exe on PATH"
+NO_SHELL = "no shell to run the proof: install Git for Windows with its cmd folder on PATH, or put a bash.exe on PATH"
 
 
 def declared_command(proof, label):
