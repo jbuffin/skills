@@ -351,7 +351,8 @@ def check_worktrees(team, repo, out):
     worktrees = team.get("WORKTREES_DIR") or f"{repo}/.claude/worktrees"
     if normal(worktrees).startswith(normal(repo) + os.sep):
         below = os.path.normpath(worktrees)[len(os.path.normpath(repo)) + 1 :].replace(os.sep, "/")
-        if quiet_ok([exe("git"), "-C", repo, "check-ignore", "-q", below + "/probe"]):
+        git = which("git")
+        if git and quiet_ok([git, "-C", repo, "check-ignore", "-q", below + "/probe"]):
             out.ok("worktrees dir is git-ignored")
         else:
             out.warn(

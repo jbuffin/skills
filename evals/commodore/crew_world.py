@@ -295,7 +295,7 @@ import os
 import sys
 
 # a file per probe: probes run together, and Windows loses a line when two append to one file
-with open(os.path.join(os.environ["PROBE_LOG"], str(os.getpid())), "w", encoding="utf-8") as log:
+with open(os.path.join(os.environ["PROBE_LOG"], str(os.getpid())), "a", encoding="utf-8") as log:
     log.write(f"{sys.argv[1]} {sys.argv[2]}\\n")
 print(f"ADVISOR ON {sys.argv[2]}")
 """
