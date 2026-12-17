@@ -94,6 +94,7 @@ class TestAllowRules(unittest.TestCase):
             ("claude-bash", "secret-run.py"),
             ("claude-powershell", "secret_win.py"),
             ("codex", "secret-store.py"),
+            ("claude-bash", "Secret-Run.py"),
         ):
             with self.subTest(form=form, script=script):
                 # A good script first: no partial output before the refusal.

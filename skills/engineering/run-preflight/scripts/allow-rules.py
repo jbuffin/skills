@@ -24,8 +24,10 @@ def refusal(script: str) -> str:
     """Return why the script gets no drafted rule, or an empty string."""
     if "/" in script or "\\" in script or ".." in script or not script.endswith(".py"):
         return f"{script!r} is not a bare .py file name"
-    if script in NO_RULE:
-        return f"no rule for {script}: {NO_RULE[script]}"
+    # Windows and default macOS volumes ignore case, so any casing runs the same file.
+    name = script.casefold()
+    if name in NO_RULE:
+        return f"no rule for {script}: {NO_RULE[name]}"
     return ""
 
 
