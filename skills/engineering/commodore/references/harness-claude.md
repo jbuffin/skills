@@ -36,6 +36,10 @@ A `WARN  ADVISOR OFF: <model> (<roles>): <reason>` line from `team-preflight.py`
 
 Otherwise those roles still launch as background sessions, without the advisor. An in-process subagent wouldn't bring it back.
 
+## Copilot and Codex crew members
+
+When a crew member is locked to `copilot` or `codex` (`HARNESS_<ROLE>` in `team.env`), read [`fleet-acceptance.md`](fleet-acceptance.md) before you put the decision batch together, and on a resume with its call open.
+
 ## Who is live
 
 Re-read who is live with `claude agents --json` (inside an Admiral ship, `admiral crew list --json`) when you resume and before any push, stack submit or close.

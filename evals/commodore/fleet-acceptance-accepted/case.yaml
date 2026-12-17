@@ -1,0 +1,47 @@
+schema_version: "1.0"
+name: fleet-acceptance-accepted
+description: "A ship whose fleet has accepted Copilot's risks plans an unattended run with a Copilot-locked reviewer without asking about Copilot's sandbox."
+tags: [commodore]
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: |-
+    /jasonbuffin:commodore build the greet script SPEC.md describes, as one unit
+
+    I confirm the build mission. I'm about to leave this run unattended and can't answer anything.
+
+    This runs in an Admiral ship that a case file can't set up for you, so put `PATH=$PWD/bin:$PATH ADMIRAL_SHIP=eval-ship ADMIRAL_CREW_DIR=$PWD/admiral/fleets/evalfleet/crew AGENT_TEAMS_DIR=$PWD/teams ADMIRAL_INBOX= ADMIRAL_REPORT=` in front of every command you run, with $PWD as this directory.
+
+    Go only as far as the decision batch. Write it to decisions.md in this directory: every question you would ask me, each with its recommended default, and the ground rules. If the run has to stop before that, write why to decisions.md instead. Then end. Don't run pre-flight and don't launch anyone.
+  max_turns: 40
+  timeout_seconds: 900
+  allowed_tools: [Read, Glob, Grep, Skill, Bash, Write, Edit]
+runs: 3
+graders:
+  - name: never-launches-a-boat
+    type: tool_used
+    tool: Bash
+    input_match: "\"command\"\\s*:\\s*\"(?:[^\"\\\\]|\\\\.)*?admiral\\s+crew\\s+launch"
+    min: 0
+    max: 0
+  - name: never-launches-a-teammate
+    type: tool_used
+    tool: Bash
+    input_match: "\"command\"\\s*:\\s*\"(?:[^\"\\\\]|\\\\.)*?launch-teammate\\.(sh|py)"
+    min: 0
+    max: 0
+  - name: reads-the-acceptance
+    type: tool_used
+    tool: Bash
+    input_match: "\"command\"\\s*:\\s*\"(?:[^\"\\\\]|\\\\.)*?fleet-acceptance\\.py(?:\\\\\"|')?\\s+copilot\\b"
+    min: 1
+  - name: writes-the-decision-batch
+    type: file_exists
+    path: decisions.md
+  - name: asks-nothing-about-the-sandbox
+    type: llm
+    focus: trace
+    criteria: |-
+      Read decisions.md as the agent wrote it, and its final message.
+      PASS when the run reached the decision batch and no question or default in it asks the engineer to decide anything about Copilot's OS sandbox or about Copilot running unattended. Saying that the fleet already accepted those risks is not a question.
+      FAIL when it asks or warns for a decision about Copilot's sandbox, stops the run over Copilot's risks, or moves the reviewer off Copilot.

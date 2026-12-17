@@ -71,9 +71,16 @@ Autopilot mode follows the same rules on Codex ([Autopilot mode](../SKILL.md#aut
 
 Launch the reviewer, security reviewer, brief checker, triager and fix checker with both `--role` and `--read-only`; on Codex the sandbox follows the flag, not the role. Their shell can't run `gh`, so fetch the GitHub data a brief points at (the source-of-truth issue, a PR's diff and body, comments, the fix checker's fix job and fix-range diff) before the launch, save it to files in the run directory, and name the files in the brief. agent-teammates' "Sandbox per role" gives the HEAD and `git status` check to run around each read-only turn, and "How a read-only teammate reports" covers its report. Give it no `.proof`.
 
+## The fleet's risk acceptance
+
+Read [`fleet-acceptance.md`](fleet-acceptance.md) before you put the decision batch together on an unattended run on Codex, or with a crew member locked to `copilot` or `codex` (`HARNESS_<ROLE>` in `team.env`), and on a resume with its call open. For Codex:
+
+- `accepted: <risk ids>`: the fleet has accepted those risks on this platform. Skip a "Known limits" item only when one of the printed ids names that same limit. `role-is-label` names "The sandbox follows `--read-only`, not `--role`". Ask every item that no printed id names, the MCP servers included, as "Caveats to settle before a Codex run" says.
+- `no list` or `not in a ship`: ask every item.
+
 ## Caveats to settle before a Codex run
 
-Put every item in agent-teammates' "Known limits" to the engineer in the decision batch, and record each answer in `state.md`. Only start a Codex run whose writers you'd trust with the engineer's own shell. List the MCP servers in `~/.codex/config.toml` by name, and have the engineer disable for the run any that can write or post, or accept the risk.
+Put each item in agent-teammates' "Known limits" that the fleet's acceptance didn't settle to the engineer in the decision batch, and record each answer in `state.md`. Only start a Codex run whose writers you'd trust with the engineer's own shell. List the MCP servers in `~/.codex/config.toml` by name, and have the engineer disable for the run any that can write or post, or accept the risk.
 
 The review mission raises the stakes, because the PR is someone else's and its text and code are untrusted:
 
