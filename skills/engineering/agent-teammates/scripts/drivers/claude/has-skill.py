@@ -4,7 +4,9 @@
 import re
 import sys
 
-from claude_lib import Team, run_repo, skill_list
+from claude_lib import Team, run_repo, skill_list, utf8_stdio
+
+utf8_stdio()
 
 if len(sys.argv) != 3:  # noqa: PLR2004
     print(__doc__)

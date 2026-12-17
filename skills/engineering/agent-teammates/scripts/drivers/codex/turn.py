@@ -10,6 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from supervisor import command as runnable
+from team_env import utf8_stdio
 
 MIN_ARGS = 6
 COMPLETED = b'"type":"turn.completed"'
@@ -28,6 +29,7 @@ def remove(path):
 
 
 def main(argv):
+    utf8_stdio()
     if len(argv) < MIN_ARGS:
         print(__doc__)
         return 5

@@ -3,7 +3,9 @@
 
 import sys
 
-from codex_lib import codex_on_path
+from codex_lib import codex_on_path, utf8_stdio
+
+utf8_stdio()
 
 if len(sys.argv) != 2:  # noqa: PLR2004
     print(__doc__)

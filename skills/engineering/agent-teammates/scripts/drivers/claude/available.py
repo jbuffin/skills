@@ -3,6 +3,13 @@
 
 import shutil
 import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from team_env import utf8_stdio
+
+utf8_stdio()
 
 if len(sys.argv) != 2:  # noqa: PLR2004
     print(__doc__)

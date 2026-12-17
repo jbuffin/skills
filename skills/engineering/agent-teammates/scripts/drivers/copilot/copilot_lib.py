@@ -16,9 +16,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import supervisor
-from team_env import Team, child_env, main, read_env_file, transcript_activity, usage
+from team_env import Team, child_env, main, read_env_file, transcript_activity, usage, utf8_stdio
 
-__all__ = ["Team", "main", "transcript_activity", "usage"]
+__all__ = ["Team", "main", "transcript_activity", "usage", "utf8_stdio"]
 
 SCRIPTS = str(Path(__file__).resolve().parents[2])
 READ_ONLY_NOTE = " Your final message is your report: write no files; the driver saves it."

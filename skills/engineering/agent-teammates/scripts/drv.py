@@ -28,6 +28,7 @@ def run(driver, harness, op, args, capture=False):
         env=child,
         stdout=subprocess.PIPE if capture else None,
         text=True,
+        encoding="utf-8",
         errors="replace",
         check=False,
     )

@@ -5,6 +5,11 @@ import contextlib
 import ctypes
 import os
 import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from team_env import utf8_stdio
 
 ARGS = 2
 TOKEN_QUERY = 0x0008
@@ -79,6 +84,7 @@ def token_facts():
 
 
 def main(argv):
+    utf8_stdio()
     if len(argv) != ARGS:
         print(__doc__)
         return 5

@@ -332,8 +332,16 @@ def usage(doc):
     return USAGE
 
 
+def utf8_stdio():
+    """Windows gives a pipe the ANSI code page, which cannot encode a teammate's text."""
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        if stream is not None and not stream.closed:
+            stream.reconfigure(encoding="utf-8", errors=stream.errors)
+
+
 def main(fn):
     """Run a script's main; a Refusal prints its message and exits with its code."""
+    utf8_stdio()
     try:
         code = fn(sys.argv[1:])
     except Refusal as refusal:

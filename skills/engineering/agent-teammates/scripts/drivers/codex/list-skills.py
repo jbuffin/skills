@@ -4,7 +4,9 @@
 import re
 import sys
 
-from codex_lib import Team, run_repo, skill_list
+from codex_lib import Team, run_repo, skill_list, utf8_stdio
+
+utf8_stdio()
 
 if len(sys.argv) != 2:  # noqa: PLR2004
     print(__doc__)

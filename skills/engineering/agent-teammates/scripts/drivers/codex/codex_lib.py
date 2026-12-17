@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import sandbox_level
 import supervisor
-from team_env import Team, child_env, main, read_env_file, transcript_activity, usage
+from team_env import Team, child_env, main, read_env_file, transcript_activity, usage, utf8_stdio
 
 __all__ = [
     "LEVEL_FIX",
@@ -46,6 +46,7 @@ __all__ = [
     "turn_alive",
     "turn_command",
     "usage",
+    "utf8_stdio",
 ]
 
 DRIVER_DIR = Path(__file__).resolve().parent

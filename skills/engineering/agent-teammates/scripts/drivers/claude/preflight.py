@@ -23,6 +23,7 @@ from claude_lib import (
     quiet,
     run_claude,
     run_repo,
+    utf8_stdio,
 )
 from platform_paths import covers, real
 
@@ -186,6 +187,7 @@ def setting_checks(team, repo):
 
 
 def main():
+    utf8_stdio()
     if len(sys.argv) != ARGS or not os.path.isfile(os.path.join(sys.argv[1], "team.env")):
         print(__doc__)
         return 5

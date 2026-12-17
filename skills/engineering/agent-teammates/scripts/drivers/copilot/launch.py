@@ -74,7 +74,7 @@ def run(argv):
         return 1
     print(f"{session_id} -")
     watch = python_command([os.path.join(SCRIPTS, "teammate-tail.py"), str(team.dir), name])
-    print(f"  watch: {watch}   ·   output: {state}.out")
+    print(f"  watch: {watch}  |  output: {state}.out")
     return 0
 
 

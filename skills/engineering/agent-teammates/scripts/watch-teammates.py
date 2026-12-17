@@ -8,7 +8,7 @@ Polls every 60 s, from the driver's session status and the team's .done markers.
   DONE <name>              reports/<name>.done appeared or was touched
   BLOCKED <name> <id>      its turn ended (or it's waiting on a prompt) with no new .done; twice running
   STALL <name> <id> <min>  working, but its transcript hasn't changed for <min> (>= STALL_MIN) minutes
-  STALE <name> <id> <min>  still working 45, 90, … minutes after being (re-)tasked, with no new .done
+  STALE <name> <id> <min>  still working 45, 90, ... minutes after being (re-)tasked, with no new .done
   GONE <name> <id> <state> its session stopped, failed or vanished without being closed
 BLOCKED, STALL and GONE each repeat at most every 10 minutes per teammate. STALL_MIN comes from team.env (default 10).
 A bounded call polls once a minute and exits 0 right after the poll that printed an event, or after <max-min> polls
