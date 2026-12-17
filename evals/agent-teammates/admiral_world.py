@@ -96,6 +96,9 @@ sys.exit(64)
 
 # ctl/claude-logged-out: only a CLAUDE_CODE_OAUTH_TOKEN equal to ctl/claude-token logs in; the log says if it did.
 # ctl/claude-daemon: what `claude daemon status` prints; ctl/claude-login-dir: the one CLAUDE_CONFIG_DIR logged in.
+
+# ctl/claude-agents.json, ctl/claude-agents-all.json: what `agents --json` and `agents --json --all` print (default []).
+# ctl/claude-bg.rc: a `--bg` call's exit code; non-zero prints only an error.
 FAKE_CLAUDE = """#!{python}
 import json, os, sys
 ctl = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "ctl")
@@ -112,6 +115,7 @@ token = os.environ.get("CLAUDE_CODE_OAUTH_TOKEN")
 with_token = token is not None and token == read("claude-token")
 with open(os.path.join(ctl, "claude.log"), "a") as log:
     entry = {{"argv": args, "stdin": "", "config": os.environ.get("CLAUDE_CONFIG_DIR"), "token": with_token}}
+    entry["cwd"] = os.getcwd()
     entry["bare_backend"] = os.environ.get("SECRET_BACKEND")
     log.write(json.dumps(entry) + "\\n")
 if args[:2] == ["auth", "status"]:
@@ -129,9 +133,13 @@ if args[:2] == ["agents", "--json"] or args[:1] == ["agents"]:
     except OSError:
         rc = 0
     if rc == 0:
-        print("[]")
+        print(read("claude-agents-all.json" if "--all" in args else "claude-agents.json", "[]"))
     sys.exit(rc)
 if "--bg" in args:
+    bg_rc = int((read("claude-bg.rc", "0") or "0").strip())
+    if bg_rc:
+        sys.stderr.write("claude: the background session could not start\\n")
+        sys.exit(bg_rc)
     name = args[args.index("-n") + 1] if "-n" in args else "unnamed"
     print("backgrounded \\u00b7 fake-claude-id \\u00b7 " + name)
 sys.exit(0)
