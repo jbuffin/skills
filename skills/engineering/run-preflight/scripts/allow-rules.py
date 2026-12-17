@@ -38,10 +38,9 @@ def rules(form: str, skill_dir: str, script: str) -> list[str]:
         return [f'prefix_rule(pattern=[{pattern}], decision="allow")']
     # Claude matches a rule only in its own quoting, and agents may quote a no-space Windows path.
     quoted = f'"{path}"'
+    typed = [path, quoted] if windows else [path]
     if " " in path:
         typed = [quoted]
-    else:
-        typed = [path, quoted] if windows else [path]
     return [f"{FORMS[form]}({interpreter} {spelling}:*)" for spelling in typed]
 
 
