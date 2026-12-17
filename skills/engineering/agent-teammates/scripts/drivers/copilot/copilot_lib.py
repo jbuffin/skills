@@ -6,6 +6,8 @@ import glob
 import json
 import os
 import re
+import shlex
+import shutil
 import subprocess
 import sys
 import time
@@ -24,6 +26,14 @@ REPORT_NAME = re.compile(r"[A-Za-z0-9._-]+")
 SKILL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 START_WAIT = 10
 SUPERVISE_ARGS = 4
+PREFLIGHT_SCRIPTS = Path(__file__).resolve().parents[4] / "run-preflight" / "scripts"
+SECRET_RUN = PREFLIGHT_SCRIPTS / "secret-run.py"
+TOKEN_ITEM = "agent-team/copilot/github-token"
+TOKEN_VAR = "COPILOT_GITHUB_TOKEN"
+STORED = "stored"
+MISSING = "missing"
+# `secret-backend.py present`'s exit code for no such item
+NOT_STORED = 3
 
 
 def setting(team, key):
@@ -40,6 +50,36 @@ def copilot_env(team):
     if backend:
         over["AGENT_TEAM_SECRET_BACKEND"] = backend
     return child_env(over)
+
+
+def token_state(team):
+    """STORED or MISSING when this Windows session has no Credential Manager and exports no token, else ""."""
+    if sys.platform != "win32" or os.environ.get(TOKEN_VAR):
+        return ""
+    probe = [sys.executable, str(PREFLIGHT_SCRIPTS / "secret_win.py"), "probe"]
+    try:
+        done = subprocess.run(probe, stdin=subprocess.DEVNULL, capture_output=True, check=False)
+        # any other answer, a failed probe included, leaves the call as it is
+        if done.returncode or done.stdout.strip() != b"dpapi":
+            return ""
+        present = [sys.executable, str(PREFLIGHT_SCRIPTS / "secret-backend.py"), "present", TOKEN_ITEM]
+        found = subprocess.run(
+            present, env=copilot_env(team), stdin=subprocess.DEVNULL, capture_output=True, check=False
+        )
+    except OSError:
+        return ""
+    # any other failure means the store can't be read, which says nothing about the token
+    return {0: STORED, NOT_STORED: MISSING}.get(found.returncode, "")
+
+
+def with_token(argv, state, cwd=None):
+    """argv, run by secret-run.py with the stored token in its environment when `state` is STORED."""
+    if state != STORED:
+        return argv
+    # secret-run.py finds only .exe and .com by name, so it gets the program already resolved
+    program, *args = supervisor.command(argv, cwd)
+    program = shutil.which(program) or program
+    return [sys.executable, str(SECRET_RUN), TOKEN_ITEM, TOKEN_VAR, "--", program, *args]
 
 
 def run_repo(team):
@@ -153,6 +193,35 @@ def extra_dirs(team_env):
 READ_COMMANDS = ("git log", "git show", "git diff", "git status", "gh pr view", "gh pr diff", "gh issue view")
 # Copilot on Windows has no bash tool
 SHELL_TOOL = "powershell" if sys.platform == "win32" else "bash"
+
+
+def python_name():
+    """The bare interpreter name when PATH resolves it to the running one, else its path."""
+    name = "python" if SHELL_TOOL == "powershell" else "python3"
+    found = shutil.which(name)
+    try:
+        if found and os.path.samefile(found, sys.executable):
+            return name
+    except OSError:
+        pass
+    return sys.executable
+
+
+def python_command(argv):
+    """A command line running the script argv[0] with this Python, for PowerShell on Windows."""
+    program = python_name()
+    if SHELL_TOOL != "powershell":
+        return shlex.join([program, *argv])
+    # PowerShell runs a quoted path only after "&", and a bare word only unquoted
+    head = f"& {powershell_quote(program)}" if program == sys.executable else program
+    return " ".join([head, *map(powershell_quote, argv)])
+
+
+def powershell_quote(arg):
+    # any of these quotes ends a PowerShell single-quoted string unless doubled
+    return "'" + re.sub("(['\u2018\u2019\u201a\u201b])", r"\1\1", arg) + "'"
+
+
 READ_ONLY_TOOL_FLAGS = ("--available-tools", SHELL_TOOL, "view", "glob", "grep", "--deny-tool=write", "--allow-tool")
 READ_ONLY_TOOL_FLAGS += tuple(f"shell({c})" for c in READ_COMMANDS)
 
@@ -203,7 +272,7 @@ def run_turn(team, argv, cwd, out, err):
     """Runs copilot to its end, its output in two files: its exit code, 127 when it can't start, None without cwd."""
     try:
         done = subprocess.run(
-            supervisor.command(["copilot", *argv], cwd),
+            with_token(supervisor.command(["copilot", *argv], cwd), token_state(team)),
             cwd=cwd,
             env=copilot_env(team),
             stdin=subprocess.DEVNULL,

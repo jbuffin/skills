@@ -15,6 +15,7 @@ from copilot_lib import (
     alive,
     main,
     prompt_for,
+    python_command,
     session_files,
     start,
     state_get,
@@ -72,7 +73,8 @@ def run(argv):
         discard(state)
         return 1
     print(f"{session_id} -")
-    print(f"  watch: python3 {SCRIPTS}/teammate-tail.py {team.dir} {name}   ·   output: {state}.out")
+    watch = python_command([os.path.join(SCRIPTS, "teammate-tail.py"), str(team.dir), name])
+    print(f"  watch: {watch}   ·   output: {state}.out")
     return 0
 
 

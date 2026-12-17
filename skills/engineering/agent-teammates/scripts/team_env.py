@@ -20,7 +20,7 @@ QUOTED_VALUE = re.compile(r"""\s*(["'])(.*?)\1(?:\s+#.*)?""")
 COMMENT = re.compile(r"(?:^|(?<=\s))#")
 HARNESS_NAME = re.compile(r"[a-z0-9-]+")
 TEAMMATE_NAME = re.compile(r"[A-Za-z0-9._-]+")
-SECRET_BACKENDS = ("keychain", "secret-service", "keyctl", "systemd-creds", "op", "pass", "bw")
+SECRET_BACKENDS = ("keychain", "secret-service", "keyctl", "systemd-creds", "op", "pass", "bw", "wincred", "dpapi")
 CMUX_DEFAULT = "/Applications/cmux.app/Contents/Resources/bin/cmux"
 # The defaults of the team.env table in SKILL.md.
 DEFAULTS = {
@@ -165,6 +165,23 @@ def write_size_record(record, data):
         finally:
             with contextlib.suppress(OSError):
                 os.unlink(tmp)
+
+
+def find_program(name, path, pathext):
+    """name under path's absolute entries only: Windows' own search tries the current directory first."""
+    for entry in path.split(os.pathsep):
+        folder = Path(entry.strip('"'))
+        if not folder.is_absolute():
+            continue
+        for extension in pathext.split(os.pathsep):
+            found = folder / f"{name}{extension.lower()}"
+            try:
+                if extension and found.is_file():
+                    return str(found)
+            except OSError:
+                # Windows refuses to look through some junctions; shutil.which passes over them too
+                continue
+    return None
 
 
 def child_env(over):

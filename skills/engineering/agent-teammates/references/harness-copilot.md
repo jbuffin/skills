@@ -19,10 +19,10 @@ A teammate is a background `copilot -p` run in its own process group, with a fix
 2. Change a model only when the engineer names one `copilot --model` accepts.
 3. Run `python3 <teammates>/drivers/copilot/preflight.py <team-dir>`. It runs two headless turns and fails when `copilot` isn't on `PATH` or either turn fails:
    - a read-only turn on `MODEL_REVIEWER` (else `MODEL_IMPLEMENTER`, else `MODEL`), which fails when it exits non-zero or prints nothing;
-   - a writer turn on `MODEL_IMPLEMENTER` (else the read-only turn's model), with the writer permission flags and the run's script directories, which fails when it can't run `evidence.py` in a throwaway git dir. The `FAIL` line names Copilot's path guard and `--add-dir`. This turn runs only when the read-only one passed. It uses no `EFFORT_<ROLE>`, so a bad effort still passes here.
+   - a writer turn on `MODEL_IMPLEMENTER` (else the read-only turn's model), with the writer permission flags and the run's script directories, which fails when it can't run `evidence.py` in a throwaway git dir. The `FAIL` line shows the proof log's last lines, or with no log Copilot's reply and the path guard (a dir missing from `--add-dir`) as one possible cause. This turn runs only when the read-only one passed. It uses no `EFFORT_<ROLE>`, so a bad effort still passes here.
 
    A bad model name fails with copilot's own message. Allow up to 240 s for the two turns.
-4. Copilot uses the engineer's existing sign-in. Have them sign in before the run.
+4. Copilot uses the engineer's existing sign-in. Have them sign in before the run. A Windows session over key-auth SSH can't reach that sign-in (it has no Credential Manager): there, have the engineer store a fine-grained PAT with only the **Copilot Requests** permission as `agent-team/copilot/github-token` with secret-store, or set `COPILOT_GITHUB_TOKEN`; the driver passes the stored token to every turn.
 
 ## Settings in `team.env`
 

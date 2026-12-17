@@ -3,7 +3,9 @@
        evidence.py <team-dir> <name> <label> -- <command...>  run an extra command of your own
 Proof commands are declared one per line as "<label> <command>" in <team-dir>/prompts/<name>.proof, written by
 the coordinator; the declared form runs that command with `<shell> -c` in the current directory, where <shell> is the
-first of zsh, bash and sh on PATH. Saves the output as <team-dir>/reports/<name>-evidence/<label>.log: a header
+first of zsh, bash and sh on PATH. On Windows, when `git` on PATH is Git for Windows' own (in its `cmd` or
+`mingw64\\bin` folder), that install's bash or sh comes first.
+Saves the output as <team-dir>/reports/<name>-evidence/<label>.log: a header
 ("$ <command>", dir, head SHA, uncommitted file count, start time), the output, and a last line "exit: <code>". The
 log is written to a temp file and moved into place only once the command has finished, so a killed run leaves no log.
 Prints the last 40 lines and exits with the command's code. verify-report.py checks these logs, not the report's prose.
@@ -21,7 +23,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from team_env import Refusal, Team, main, rows_of, usage, valid_name
+from team_env import Refusal, Team, find_program, main, rows_of, usage, valid_name
 
 try:
     import fcntl
@@ -34,6 +36,10 @@ SHOWN_LINES = 40
 NOT_FOUND = 127
 NOT_EXECUTABLE = 126
 SIGNALED = 128
+SHELLS = ("zsh", "bash", "sh")
+# the folders of git.exe under a Git for Windows install root
+GIT_DIRS = (("cmd",), ("mingw64", "bin"))
+NO_SHELL = "no shell to run the proof: install Git for Windows with its cmd folder on PATH, or put a bash.exe on PATH"
 
 
 def declared_command(proof, label):
@@ -49,8 +55,34 @@ def declared_command(proof, label):
     return ""
 
 
+def git_root(git):
+    """The install root when `git` sits in Git's own layout under it, else None."""
+    folder = Path(os.path.realpath(git)).parent
+    for layout in GIT_DIRS:
+        if tuple(part.lower() for part in folder.parts[-len(layout) :]) == layout:
+            root = folder.parents[len(layout) - 1]
+            # any user can create folders in a drive root
+            return root if root != root.parent else None
+    return None
+
+
+def windows_shell():
+    """Git's own bash or sh, else one on PATH, else ""."""
+    path = os.environ.get("PATH", "")
+    git = find_program("git", path, ".exe")
+    # a shim's parents can be folders any user can write, so only Git's own layout names a root
+    if git and (root := git_root(git)):
+        for relative in ("bin/bash.exe", "usr/bin/sh.exe"):
+            if (root / relative).is_file():
+                return str(root / relative)
+    # never Windows' own search, which tries the current directory first
+    return next((found for name in SHELLS if (found := find_program(name, path, ".exe"))), "")
+
+
 def shell():
-    return next((found for name in ("zsh", "bash", "sh") if (found := shutil.which(name))), "/bin/sh")
+    if sys.platform == "win32":
+        return windows_shell()
+    return next((found for name in SHELLS if (found := shutil.which(name))), "/bin/sh")
 
 
 def lock(handle):
@@ -93,6 +125,9 @@ def command_of(proof, label, argv):
 
 
 def execute(command, out):
+    if not command[0]:
+        out.write(f"{NO_SHELL}\n")
+        return NOT_FOUND
     out.flush()
     try:
         rc = subprocess.run(command, stdout=out, stderr=subprocess.STDOUT, check=False).returncode

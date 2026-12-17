@@ -9,7 +9,7 @@ import sys
 import time
 from pathlib import Path
 
-from team_env import Refusal, main, usage
+from team_env import Refusal, find_program, main, usage
 
 # os.name, not sys.platform: tests fake sys.platform to check Copilot's Windows tool list on POSIX
 WINDOWS = os.name == "nt"
@@ -199,23 +199,6 @@ def job_name(suffix):
 def seconds(key, default):
     value = os.environ.get(key, "")
     return float(value) if re.fullmatch(r"[0-9]+(\.[0-9]+)?", value) else default
-
-
-def find_program(name, path, pathext):
-    """name under path's absolute entries only: Windows' own search tries the current directory first."""
-    for entry in path.split(os.pathsep):
-        folder = Path(entry.strip('"'))
-        if not folder.is_absolute():
-            continue
-        for extension in pathext.split(os.pathsep):
-            found = folder / f"{name}{extension.lower()}"
-            try:
-                if extension and found.is_file():
-                    return str(found)
-            except OSError:
-                # Windows refuses to look through some junctions; shutil.which passes over them too
-                continue
-    return None
 
 
 def inside(path, folder):

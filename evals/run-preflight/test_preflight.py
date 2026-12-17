@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from secret_world import SCRIPTS, VALUE, SecretCase, write_executable
 
-from evals.helpers import skip_on_windows
+from evals.helpers import skip_on_windows, write_fake
 
 skip_on_windows("run-preflight isn't ported to Windows yet: #298")
 
@@ -275,6 +275,17 @@ class TestTools(PreflightCase):
                 done = self.preflight()
                 self.assert_exit(done, code)
                 self.line(done, status, text)
+
+    def test_the_gh_fail_names_gh_token_only_without_credential_manager(self):
+        self.settings("REQUIRED_TOOLS=gh")
+        write_fake(self.bin, "gh", "raise SystemExit(1)\n")
+        for session, hinted in (("ssh", True), ("console", False)):
+            with self.subTest(session=session):
+                self.fake_windows(session)
+                done = self.preflight()
+                self.assert_exit(done, 1)
+                line = self.line(done, "FAIL", "gh not authenticated")
+                self.assertEqual("GH_TOKEN" in line, hinted, line)
 
 
 def fake_command(folder, name, *argv):
