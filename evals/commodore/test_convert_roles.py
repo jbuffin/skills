@@ -3,15 +3,12 @@
 import json
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from crew_world import BASE_PATH, REPO
-
-from evals.helpers import skip_on_windows
-
-skip_on_windows("commodore isn't ported to Windows yet: #300")
+from crew_world import BASE_PATH, REPO, host_env
 
 CONVERT = REPO / "skills" / "engineering" / "setup-commodore" / "scripts" / "convert-roles.py"
 CREW_PY = REPO / "skills" / "engineering" / "commodore" / "scripts" / "crew.py"
@@ -26,13 +23,13 @@ class ConvertCase(unittest.TestCase):
         self.roles_json = self.root / "roles.json"
         self.crew = self.root / "out" / "crew"
 
-    def run_script(self, *cmd):
+    def run_script(self, *cmd, **extra):
         return subprocess.run(
-            [str(c) for c in cmd],
-            env={"PATH": BASE_PATH, "HOME": str(self.root), "LANG": "en_US.UTF-8"},
+            [sys.executable, *(str(c) for c in cmd)],
+            env={"PATH": BASE_PATH, "HOME": str(self.root), "LANG": "en_US.UTF-8", **host_env(self.root), **extra},
             stdin=subprocess.DEVNULL,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             check=False,
             timeout=60,
         )
@@ -80,6 +77,25 @@ class ConvertCase(unittest.TestCase):
         warns = [ln for ln in done.stderr.splitlines() if ln.startswith("WARN") and "triager" in ln]
         self.assertEqual(len(warns), 3, done.stderr)
         self.assertEqual(self.resolve()["members"][0]["skills"], ["good", "ok.name"])
+
+    def test_members_are_written_where_there_is_no_o_nofollow(self):
+        self.roles_json.write_text(json.dumps({"scribe": {"skills": ["a-skill"]}}))
+        without = (
+            "import os, runpy, sys\n"
+            "if hasattr(os, 'O_NOFOLLOW'):\n    del os.O_NOFOLLOW\n"
+            "sys.argv = sys.argv[1:]\n"
+            "runpy.run_path(sys.argv[0], run_name='__main__')\n"
+        )
+        done = self.run_script("-c", without, CONVERT, self.roles_json, self.crew)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.resolve()["members"][0]["skills"], ["a-skill"])
+
+    def test_a_written_path_outside_the_console_encoding_is_printed_as_utf_8(self):
+        self.roles_json.write_text(json.dumps({"scribe": {"skills": ["a-skill"]}}))
+        crew = self.root / "zo\u00eb" / "crew"
+        done = self.run_script(CONVERT, self.roles_json, crew, PYTHONIOENCODING="ascii")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn(f"WROTE {crew / 'scribe.md'}", done.stdout.splitlines())
 
     def test_an_existing_target_file_refuses_everything_and_changes_nothing(self):
         self.crew.mkdir(parents=True)

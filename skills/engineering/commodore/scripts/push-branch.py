@@ -11,6 +11,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from host_os import exe, utf8_stdio
+
 USAGE = 5
 BRANCH = re.compile(r"[A-Za-z0-9._/-]+")
 SHA = re.compile(r"[0-9a-f]{7,40}")
@@ -26,7 +28,7 @@ def worktree_of(registry, branch):
     except OSError:
         return path
     for line in text.splitlines():
-        fields = line.split()
+        fields = line.rstrip().split(maxsplit=2)
         if len(fields) >= MAX_ARGS and fields[1] == branch:
             path = fields[2]
     return path
@@ -45,7 +47,11 @@ def run(argv):
         print(f"{branch} isn't one of this run's branches (worktrees.tsv); refusing to push it")
         return USAGE
     current = subprocess.run(
-        ["git", "-C", wt, "symbolic-ref", "-q", "--short", "HEAD"], capture_output=True, text=True, check=False
+        [exe("git"), "-C", wt, "symbolic-ref", "-q", "--short", "HEAD"],
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
     ).stdout.strip()
     if current != branch:
         print(f"{wt} has {current or 'a detached HEAD'} checked out, not {branch}; fix the worktree before pushing")
@@ -57,8 +63,9 @@ def run(argv):
             return USAGE
         lease = f"--force-with-lease=refs/heads/{branch}:{argv[2]}"
     ref = f"refs/heads/{branch}"
-    return subprocess.run(["git", "-C", wt, "push", lease, "origin", f"{ref}:{ref}"], check=False).returncode
+    return subprocess.run([exe("git"), "-C", wt, "push", lease, "origin", f"{ref}:{ref}"], check=False).returncode
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     sys.exit(run(sys.argv[1:]))

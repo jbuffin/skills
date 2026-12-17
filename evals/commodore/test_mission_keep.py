@@ -4,16 +4,13 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from crew_world import BASE_PATH
+from crew_world import BASE_PATH, host_env
 from test_mission_files import ERRORS, MISSION_PY, OK, USAGE, mission_text
-
-from evals.helpers import skip_on_windows
-
-skip_on_windows("commodore isn't ported to Windows yet: #300")
 
 REFUSED = ERRORS
 
@@ -47,7 +44,7 @@ class KeepCase(unittest.TestCase):
         return path
 
     def env(self, extra=None, xdg=None):
-        environ = {"PATH": BASE_PATH, "HOME": str(self.tmp), "LANG": "en_US.UTF-8"}
+        environ = {"PATH": BASE_PATH, "HOME": str(self.tmp), "LANG": "en_US.UTF-8", **host_env(self.tmp)}
         environ["XDG_CONFIG_HOME"] = str(self.xdg if xdg is None else xdg)
         for key, value in (extra or {}).items():
             if value is None:
@@ -58,11 +55,11 @@ class KeepCase(unittest.TestCase):
 
     def mission(self, *args, env=None, xdg=None):
         proc = subprocess.run(
-            [str(MISSION_PY), *[str(a) for a in args]],
+            [sys.executable, str(MISSION_PY), *[str(a) for a in args]],
             env=self.env(env, xdg),
             stdin=subprocess.DEVNULL,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             check=False,
             cwd=self.cwd,
         )
@@ -175,6 +172,7 @@ class TestKeepRefusals(KeepCase):
         link.symlink_to(real)
         self.assertNothingWritten(self.keep(link, "user-global"))
 
+    @unittest.skipIf(sys.platform == "win32", "Windows has no os.mkfifo")
     def test_a_file_that_is_not_regular_is_refused(self):
         fifo = self.missions / "docs-audit.md"
         os.mkfifo(fifo)

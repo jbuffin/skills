@@ -4,15 +4,12 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from crew_world import BASE_PATH
-
-from evals.helpers import skip_on_windows
-
-skip_on_windows("commodore isn't ported to Windows yet: #300")
+from crew_world import BASE_PATH, host_env
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
@@ -62,14 +59,14 @@ class MissionCase(unittest.TestCase):
         self.dir.mkdir()
 
     def mission(self, args):
-        env = {"PATH": BASE_PATH, "HOME": str(self.tmp), "LANG": "en_US.UTF-8"}
+        env = {"PATH": BASE_PATH, "HOME": str(self.tmp), "LANG": "en_US.UTF-8", **host_env(self.tmp)}
         try:
             proc = subprocess.run(
-                [str(MISSION_PY), *[str(a) for a in args]],
+                [sys.executable, str(MISSION_PY), *[str(a) for a in args]],
                 env=env,
                 stdin=subprocess.DEVNULL,
                 capture_output=True,
-                text=True,
+                encoding="utf-8",
                 check=False,
                 cwd=self.tmp,
             )
@@ -406,16 +403,17 @@ class UnreadableFileTests(MissionCase):
 
 
 class UnusualPathTests(MissionCase):
+    @unittest.skipIf(sys.platform == "win32", "Windows has no os.mkfifo")
     def test_a_fifo_is_unreadable_and_does_not_hang(self):
         fifo = self.dir / "build.md"
         os.mkfifo(fifo)
         try:
             proc = subprocess.run(
-                [str(MISSION_PY), "validate", str(fifo)],
-                env={"PATH": BASE_PATH},
+                [sys.executable, str(MISSION_PY), "validate", str(fifo)],
+                env={"PATH": BASE_PATH, **host_env(self.tmp)},
                 stdin=subprocess.DEVNULL,
                 capture_output=True,
-                text=True,
+                encoding="utf-8",
                 check=False,
                 timeout=20,
             )
@@ -425,11 +423,12 @@ class UnusualPathTests(MissionCase):
         errors = json.loads(proc.stdout)["errors"]
         self.assertEqual([(e["file"], e["code"]) for e in errors], [("build.md", "unreadable")])
 
+    @unittest.skipIf(sys.platform == "win32", "Windows file names are UTF-16, not bytes")
     def test_a_path_that_is_not_utf8_gives_json_not_a_traceback(self):
         bad = bytes(self.dir / "caf") + b"\xe9.md"
         proc = subprocess.run(
-            [bytes(MISSION_PY), b"validate", bad],
-            env={"PATH": BASE_PATH},
+            [os.fsencode(sys.executable), bytes(MISSION_PY), b"validate", bad],
+            env={"PATH": BASE_PATH, **host_env(self.tmp)},
             stdin=subprocess.DEVNULL,
             capture_output=True,
             check=False,

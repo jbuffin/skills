@@ -11,6 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(os.path.realpath(__file__)).parent.parent.parent / "agent-teammates" / "scripts"))
 
+from host_os import utf8_stdio
 from team_env import CMUX_DEFAULT, read_env_file
 
 USAGE = 5
@@ -224,7 +225,9 @@ def choose_harness(drivers, supported):
             return wanted, ""
         return "", f"{wanted}: not supported yet (supported: {listed})"
     detect = drivers.parent / "detect-harness.py"
-    done = subprocess.run([sys.executable, str(detect)], capture_output=True, text=True, check=False)
+    done = subprocess.run(
+        [sys.executable, str(detect)], capture_output=True, encoding="utf-8", errors="replace", check=False
+    )
     detected = [line for line in done.stdout.splitlines() if line]
     if not detected:
         return (
@@ -241,10 +244,12 @@ def choose_harness(drivers, supported):
 
 def cmux_pane(cmux_bin):
     """(workspace, surface) of the pane this session runs in, from `cmux identify`; empty when there is none."""
-    if os.name != "posix" or not (os.path.isfile(cmux_bin) and os.access(cmux_bin, os.X_OK)):
+    if sys.platform == "win32" or not (os.path.isfile(cmux_bin) and os.access(cmux_bin, os.X_OK)):
         return "", ""
     try:
-        done = subprocess.run([cmux_bin, "identify"], capture_output=True, text=True, check=False)
+        done = subprocess.run(
+            [cmux_bin, "identify"], capture_output=True, encoding="utf-8", errors="replace", check=False
+        )
         data = json.loads(done.stdout)
         caller = data.get("caller") or data.get("focused") or {}
         return caller.get("workspace_ref", ""), caller.get("surface_ref", "")
@@ -294,7 +299,9 @@ def backend_tool(skills):
     """Return " <cli>" for the secret backend run-preflight detects, or "" when there is none."""
     helper = skills / "run-preflight" / "scripts" / "secret-backend.py"
     try:
-        done = subprocess.run([sys.executable, str(helper)], capture_output=True, text=True, check=False)
+        done = subprocess.run(
+            [sys.executable, str(helper)], capture_output=True, encoding="utf-8", errors="replace", check=False
+        )
     except OSError:
         return ""
     tool = BACKEND_TOOLS.get(done.stdout.strip()) if done.returncode == 0 else None
@@ -343,7 +350,7 @@ def run(argv):
     for sub in ("prompts", "reports"):
         (run_dir / sub).mkdir(parents=True, exist_ok=True)
     if not team_env.is_file():
-        team_env.write_text(
+        team_env.write_bytes(
             TEAM_ENV.format(
                 skill=skill,
                 skills=skills,
@@ -354,12 +361,11 @@ def run(argv):
                 python="python" if sys.platform == "win32" else "python3",
                 backend_tool=backend_tool(skills),
                 admiral=admiral_lines(),
-            ),
-            encoding="utf-8",
+            ).encode("utf-8")
         )
     state = run_dir / "state.md"
     if not state.is_file():
-        state.write_text(STATE_MD, encoding="utf-8")
+        state.write_bytes(STATE_MD.encode("utf-8"))
     (run_dir / "teammates.tsv").touch()
     profile = run_dir / "profile.md"
     if not profile.is_file():
@@ -376,4 +382,5 @@ def run(argv):
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     sys.exit(run(sys.argv[1:]))

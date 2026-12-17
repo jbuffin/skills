@@ -5,6 +5,8 @@ import importlib.util
 import sys
 from pathlib import Path
 
+from host_os import utf8_stdio
+
 SPEC = importlib.util.spec_from_file_location("schema_check", Path(__file__).with_name("schema-check.py"))
 schema_check = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(schema_check)
@@ -60,4 +62,5 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     sys.exit(main(sys.argv))

@@ -16,11 +16,12 @@ an invalid draft and otherwise prints "high" with a reason, so a failed judge ne
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
 from pathlib import Path
+
+from host_os import exe, utf8_stdio, which
 
 HERE = Path(os.path.realpath(__file__)).parent
 REFS = HERE.parent / "references"
@@ -44,7 +45,12 @@ def valid_answer(text):
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as out:
             out.write(text)
-        return schema_check("admiral-advise-answer.schema.json", tmp, capture_output=True, text=True) == 0
+        return (
+            schema_check(
+                "admiral-advise-answer.schema.json", tmp, capture_output=True, encoding="utf-8", errors="replace"
+            )
+            == 0
+        )
     finally:
         os.unlink(tmp)
 
@@ -137,7 +143,7 @@ def judge(draft):
     """admiral advise's one-line answer for the draft; it has its own one-minute timeout and answers high."""
     try:
         with open(draft, "rb") as stdin:
-            done = subprocess.run(["admiral", "advise"], stdin=stdin, capture_output=True, check=False)
+            done = subprocess.run([exe("admiral"), "advise"], stdin=stdin, capture_output=True, check=False)
     except OSError:
         high("admiral advise exited 127")
     if done.returncode != 0:
@@ -155,7 +161,7 @@ def advise(draft):
         bail(2)
     if not os.environ.get("ADMIRAL_SHIP"):
         high("ADMIRAL_SHIP is unset, so there is no judge")
-    if not shutil.which("admiral"):
+    if not which("admiral"):
         high("no admiral on PATH")
     out = judge(draft)
     if not valid_answer(out):
@@ -176,4 +182,5 @@ def run(argv):
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     sys.exit(run(sys.argv[1:]))

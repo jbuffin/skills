@@ -1,4 +1,4 @@
-"""team-preflight.py passing crew.py cast's warnings and errors through, and team-init.py's Admiral variables."""
+"""team-preflight.py's crew, worktrees and gh-stack checks, and the team.env team-init.py writes."""
 
 import sys
 import unittest
@@ -6,9 +6,7 @@ from typing import ClassVar
 
 from crew_world import PreflightCase, WorldCase, env_values, parse_table
 
-from evals.helpers import skip_on_windows
-
-skip_on_windows("commodore isn't ported to Windows yet: #300")
+from evals.helpers import write_fake
 
 
 class TestPreflightPassThrough(PreflightCase):
@@ -58,6 +56,32 @@ class TestPreflightPassThrough(PreflightCase):
         self.assertIn("pin-a, pin-b", done.stdout)
 
 
+class TestPreflightWorktreesDir(PreflightCase):
+    def test_a_worktrees_dir_inside_the_repo_is_checked_against_gitignore(self):
+        worktrees = self.repo / ".claude" / "work trees"
+        ignore = self.repo / ".gitignore"
+        # the two forms differ only on Windows, where Git Bash writes forward slashes
+        for form in (str(worktrees), worktrees.as_posix()):
+            with self.subTest(form=form):
+                ignore.unlink(missing_ok=True)
+                self.team_env(f"WORKTREES_DIR={form}", advisor="none")
+                done = self.run_preflight(probe=False)
+                warned = [ln for ln in self.lines(done, "WARN  ") if "not git-ignored" in ln]
+                self.assertEqual(len(warned), 1, done.stdout + done.stderr)
+                ignore.write_text(".claude/\n")
+                done = self.run_preflight(probe=False)
+                self.assertIn("worktrees dir is git-ignored", done.stdout, done.stderr)
+                self.assertNotIn("not git-ignored", done.stdout)
+
+
+class TestPreflightGhStack(PreflightCase):
+    def test_stack_mode_reads_the_version_from_gh_on_path(self):
+        write_fake(self.bin, "gh", "print('gh stack\\tgithub/gh-stack\\tv9.8.7')\n")
+        self.team_env("MODE=stack", advisor="none")
+        done = self.run_preflight(probe=False)
+        self.assertIn("gh-stack 9.8.7", done.stdout, done.stderr)
+
+
 class TestTeamInitAdmiralVars(WorldCase):
     def setUp(self):
         super().setUp()
@@ -97,11 +121,11 @@ class TestTeamInitAdmiralVars(WorldCase):
                 if ship is not None:
                     extra["ADMIRAL_SHIP"] = ship
                 _, team_env = self.init(name=f"plain-{ship!r}".replace("'", ""), **extra)
-                self.assertNotIn("ADMIRAL_", team_env.read_text())
+                self.assertNotIn("ADMIRAL_", team_env.read_text(encoding="utf-8"))
 
     def test_a_value_with_a_quote_or_newline_is_not_written_and_the_script_names_the_variable(self):
         done, team_env = self.init(**self.ship_env(ADMIRAL_CREW_DIR="/it's/fleet", ADMIRAL_RUN_CREW="/run\ncrew"))
-        text = team_env.read_text()
+        text = team_env.read_text(encoding="utf-8")
         self.assertNotIn("ADMIRAL_CREW_DIR", text)
         self.assertNotIn("ADMIRAL_RUN_CREW", text)
         self.assertIn("ADMIRAL_CREW_DIR", done.stdout + done.stderr)
@@ -110,9 +134,9 @@ class TestTeamInitAdmiralVars(WorldCase):
 
     def test_a_rerun_keeps_the_existing_team_env(self):
         _, team_env = self.init(**self.ship_env())
-        first = team_env.read_text()
+        first = team_env.read_text(encoding="utf-8")
         self.init(**self.ship_env(ADMIRAL_CREW_DIR="/somewhere/else"))
-        self.assertEqual(team_env.read_text(), first)
+        self.assertEqual(team_env.read_text(encoding="utf-8"), first)
 
     def test_a_resumed_run_casts_from_the_same_layers_without_the_environment(self):
         _, team_env = self.init(**self.ship_env())
@@ -148,14 +172,25 @@ class TestTeamInitRequiredTools(WorldCase):
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         return teams / f"tools-{backend}" / "team.env"
 
-    def test_team_env_requires_git_gh_python3_and_the_backends_tool_but_not_jq_or_curl(self):
+    def test_team_env_requires_git_gh_python_and_the_backends_tool_but_not_jq_or_curl(self):
+        python = "python" if sys.platform == "win32" else "python3"
         for backend, tool in self.TOOL.items():
             with self.subTest(backend=backend):
                 (tools,) = env_values(self.init(backend), "REQUIRED_TOOLS")
                 required = set(tools.split())
                 self.assertFalse(required & {"jq", "curl"}, tools)
-                self.assertLessEqual({"git", "gh", "python3", tool}, required)
+                self.assertLessEqual({"git", "gh", python, tool}, required)
                 self.assertEqual(required & set(self.TOOL.values()), {tool}, tools)
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows' own secret store needs no tool")
+    def test_windows_requires_only_git_gh_and_python(self):
+        done = self.w.sh(
+            [sys.executable, self.w.scripts / "team-init.py", "tools-windows", self.w.repo],
+            env=self.w.env(AGENT_TEAMS_DIR=str(self.w.root / "teams"), HARNESS="claude"),
+        )
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        (tools,) = env_values(self.w.root / "teams" / "tools-windows" / "team.env", "REQUIRED_TOOLS")
+        self.assertEqual(sorted(tools.split()), ["gh", "git", "python"])
 
     def test_team_init_leaves_recording_the_backend_to_preflight(self):
         self.assertEqual(env_values(self.init("keyctl"), "SECRET_BACKEND"), [""])

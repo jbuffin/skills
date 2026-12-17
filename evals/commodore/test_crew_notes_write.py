@@ -6,14 +6,11 @@ import os
 import shutil
 import stat
 import subprocess
+import sys
 import unittest
 from pathlib import Path
 
 from crew_world import WorldCase
-
-from evals.helpers import skip_on_windows
-
-skip_on_windows("commodore isn't ported to Windows yet: #300")
 
 OK, ERRORS, USAGE = 0, 1, 5
 CAP = 30
@@ -60,7 +57,7 @@ class WriteCase(WorldCase):
         self.today = None
 
     def git(self, *args):
-        env = self.w.env(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL="/dev/null")
+        env = self.w.env(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
         subprocess.run(["git", "-C", str(self.w.repo), *args], env=env, check=True, capture_output=True)
 
     def root(self):
@@ -94,11 +91,11 @@ class WriteCase(WorldCase):
     def run_add(self, *args, env=None, umask=None):
         before = utc_today()
         done = subprocess.run(
-            [str(self.w.crew_py), "note", "add", *[str(a) for a in args]],
+            [sys.executable, str(self.w.crew_py), "note", "add", *[str(a) for a in args]],
             env=env or self.w.env(),
             stdin=subprocess.DEVNULL,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             check=False,
             timeout=120,
             preexec_fn=(lambda: os.umask(umask)) if umask is not None else None,
@@ -169,6 +166,7 @@ class Writes(WriteCase):
         self.assert_wrote(self.add())
         self.assertEqual(self.read(), lines(OLD[0]) + self.stamp(FACT))
 
+    @unittest.skipIf(sys.platform == "win32", "Windows has no preexec_fn or umask")
     def test_new_directories_are_0700_and_the_file_0600_under_a_022_umask(self):
         self.assert_wrote(self.add("repo", umask=0o022), "repo")
         made = [self.w.xdg / "commodore", self.w.xdg / "commodore/crew", self.root()]
@@ -193,7 +191,9 @@ class Writes(WriteCase):
         dotfiles.mkdir()
         self.w.xdg.symlink_to(dotfiles)
         self.assert_wrote(self.add())
-        self.assertEqual((dotfiles / "commodore/crew/memory/implementer/fleet.md").read_text(), self.stamp(FACT))
+        self.assertEqual(
+            (dotfiles / "commodore/crew/memory/implementer/fleet.md").read_text(encoding="utf-8"), self.stamp(FACT)
+        )
 
     def test_the_written_notes_load_in_the_resolver_without_warnings(self):
         self.add("fleet", FACT)
@@ -211,7 +211,7 @@ class Writes(WriteCase):
         held = self.w.root / "held.md"
         os.link(self.path(), held)
         self.assert_wrote(self.add())
-        self.assertEqual(held.read_text(), lines(*OLD))
+        self.assertEqual(held.read_text(encoding="utf-8"), lines(*OLD))
         self.assertEqual(self.read(), lines(*OLD) + self.stamp(FACT))
         self.assertEqual(sorted(p.name for p in self.path().parent.iterdir()), ["fleet.md"])
 

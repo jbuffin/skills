@@ -5,11 +5,9 @@ import sys
 import unittest
 from pathlib import Path
 
-from crew_world import WorldCase, member_text, parse_table
+from crew_world import WorldCase, env_values, member_text, parse_table
 
-from evals.helpers import skip_on_windows
-
-skip_on_windows("commodore isn't ported to Windows yet: #300")
+from evals.helpers import write_fake
 
 
 class DraftCase(WorldCase):
@@ -31,7 +29,7 @@ class DraftCase(WorldCase):
 
     def put(self, directory, name, role=None, **kw):
         directory.mkdir(parents=True, exist_ok=True)
-        (directory / f"{name}.md").write_text(member_text(name, role or name, **kw))
+        (directory / f"{name}.md").write_text(member_text(name, role or name, **kw), encoding="utf-8")
 
     def check(self, run):
         done = self.draft("check", run)
@@ -70,6 +68,15 @@ class TestInit(DraftCase):
         _, lines = self.init("repo")
         self.assertIn(f"ROLESJSON {legacy}", lines)
 
+    def test_the_repo_paths_are_native_when_run_from_a_subdirectory(self):
+        sub = self.w.repo / "src"
+        sub.mkdir()
+        done = self.w.sh([sys.executable, self.draft_py, "init", "repo", "claude"], cwd=sub)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        run, target = done.stdout.splitlines()[:2]
+        self.assertEqual(target, f"NEW {self.repo_dir}")
+        self.assertEqual(env_values(Path(run) / "team.env", "REPO"), [str(self.w.repo)])
+
     def test_a_symlinked_member_is_not_copied_and_a_warning_goes_to_stderr(self):
         secret = self.w.root / "secret.md"
         secret.write_text(member_text("implementer", "implementer", body="PRIVATE"))
@@ -96,6 +103,18 @@ class TestInit(DraftCase):
         self.assertIn("usage: crew-draft.py init", done.stderr)
 
 
+class TestFromAPlantedCheckout(DraftCase):
+    def test_a_git_in_the_current_folder_is_not_run(self):
+        ran = self.w.root / "ran"
+        write_fake(self.w.repo, "git", f"open({str(ran)!r}, 'w').close()\n")
+        env = self.w.env()
+        env["PATH"] = f".{os.pathsep}{env['PATH']}"
+        done = self.w.sh([sys.executable, self.draft_py, "init", "repo", "claude"], cwd=self.w.repo, env=env)
+        self.assertFalse(ran.exists())
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stdout.splitlines()[1], f"NEW {self.repo_dir}")
+
+
 class TestSkills(DraftCase):
     def test_lists_the_harnesss_skills_with_their_descriptions(self):
         skill_file = self.w.root / "alpha" / "SKILL.md"
@@ -111,6 +130,39 @@ class TestSkills(DraftCase):
         self.w.stub_driver("nolist", prefix="/")
         run, _ = self.init("user", "nolist")
         self.assertEqual(self.draft("skills", run).returncode, 3)
+
+    def test_a_list_skills_that_is_not_a_py_file_is_never_run(self):
+        self.w.stub_driver("legacy", prefix="/")
+        ran = self.w.root / "ran"
+        legacy = self.w.drivers / "legacy" / "list-skills"
+        legacy.write_bytes(f"#!/bin/sh\ntouch '{ran.as_posix()}'\nprintf 'alpha\\t-\\n'\n".encode())
+        legacy.chmod(0o755)
+        run, _ = self.init("user", "legacy")
+        done = self.draft("skills", run)
+        self.assertEqual(done.returncode, 3, done.stdout + done.stderr)
+        self.assertEqual(done.stdout, "")
+        self.assertNotIn("Traceback", done.stderr)
+        self.assertFalse(ran.exists())
+
+    def test_a_skill_path_outside_the_console_encoding_survives_list_skills(self):
+        skill_file = self.w.root / "zo\u00eb" / "SKILL.md"
+        skill_file.parent.mkdir()
+        skill_file.write_text("---\nname: alpha\ndescription: Alpha does things\n---\n", encoding="utf-8")
+        self.w.stub_driver("fake", prefix="$", list_skills=[f"alpha\t{skill_file}"])
+        run, _ = self.init("user", "fake")
+        done = self.w.sh(
+            [sys.executable, self.draft_py, "skills", run], cwd=self.w.repo, env=self.w.env(PYTHONIOENCODING="ascii")
+        )
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stdout.splitlines(), [f"alpha\t{skill_file}\tAlpha does things"])
+
+    def test_a_skill_file_with_crlf_lines_is_described_like_one_with_lf(self):
+        skill_file = self.stub_skill()
+        skill_file.write_bytes(b"---\r\nname: alpha\r\ndescription: >\r\n  Alpha does\r\n  things\r\n---\r\n")
+        run, _ = self.init("user", "fake")
+        done = self.draft("skills", run)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stdout.splitlines(), [f"alpha\t{skill_file}\tAlpha does things"])
 
     def stub_skill(self, run_harness="fake", description="Alpha does things"):
         skill_file = self.w.root / "alpha" / "SKILL.md"
@@ -156,6 +208,16 @@ class TestCheck(DraftCase):
         self.assertEqual(rows["reviewer"][3], "`/code-review`")
         self.assertEqual(rows["reviewer"][4], "Review it.")
         self.assertEqual(rows["reviewer"][7], "run (pinned)")
+
+    def test_member_text_outside_the_locale_encoding_is_read_from_cast_and_resolve(self):
+        self.put(self.repo_dir, "rev-strict", "reviewer", skills=[], body="Caf\u00e9 \u2713")
+        run, _ = self.init("user")
+        self.put(run / "draft", "reviewer", skills=[], body="Caf\u00e9 \u2713")
+        env = self.w.env(LC_ALL="C", PYTHONUTF8="0", PYTHONCOERCECLOCALE="0")
+        done = self.w.sh([sys.executable, self.draft_py, "check", run], cwd=self.w.repo, env=env)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(parse_table(done.stdout)[2]["reviewer"][4], "Caf\u00e9 \u2713")
+        self.assertIn("OUTRANKED reviewer: rev-strict", done.stdout.splitlines())
 
     def test_a_role_without_a_draft_file_is_unset_but_never_the_fix_checker(self):
         run, _ = self.init("user")
@@ -312,9 +374,6 @@ class TestCheckEdges(DraftCase):
 
     def test_check_exits_with_the_cast_code_4_when_a_locked_harness_is_unavailable(self):
         self.w.stub_driver("codex", prefix="$")
-        available = self.w.drivers / "codex" / "available"
-        available.write_text("#!/bin/sh\necho 'codex CLI not found on PATH'\nexit 1\n")
-        available.chmod(0o755)
         run, _ = self.init("user")
         self.put(run / "draft", "implementer", skills=[], model="gpt-5.5", extra="harness: codex\n")
         done, out = self.check(run)
@@ -428,11 +487,18 @@ class TestSave(DraftCase):
         self.assert_save_refused(run, lambda: self.snap(self.user_dir))
         self.assertEqual(other.read_text(), "mine\n")
 
-    def test_save_leaves_no_temp_file_and_keeps_readable_modes(self):
+    def saved_scribe(self):
         run, _ = self.init("user")
         self.put(run / "draft", "scribe", skills=[])
         self.assertEqual(self.draft("save", run).returncode, 0)
+
+    def test_save_leaves_no_temp_file(self):
+        self.saved_scribe()
         self.assertEqual([p.name for p in self.user_dir.iterdir()], ["scribe.md"])
+
+    @unittest.skipIf(sys.platform == "win32", "Windows has no POSIX permission bits")
+    def test_save_keeps_readable_modes(self):
+        self.saved_scribe()
         self.assertEqual((self.user_dir / "scribe.md").stat().st_mode & 0o777, 0o644)
 
     def test_saved_files_resolve_when_the_crew_is_cast(self):

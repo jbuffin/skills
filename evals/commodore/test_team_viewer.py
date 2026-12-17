@@ -7,10 +7,6 @@ import unittest
 
 from crew_world import PreflightCase, WorldCase, env_values, fake_platform, fake_tool
 
-from evals.helpers import skip_on_windows
-
-skip_on_windows("commodore isn't ported to Windows yet: #300")
-
 
 class TestPreflightViewer(PreflightCase):
     def viewer_run(self, platform, *lines, **env):
@@ -69,7 +65,7 @@ class TestTeamInitViewer(WorldCase):
         done = self.w.sh([sys.executable, self.w.scripts / "team-init.py", "viewer", self.w.repo], env=env)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.team_env_path = teams / "viewer" / "team.env"
-        return self.team_env_path.read_text().splitlines()
+        return self.team_env_path.read_text(encoding="utf-8").splitlines()
 
     def test_linux_writes_no_cmux_settings_runs_no_cmux_and_offers_none_or_tmux(self):
         lines = self.init("linux")

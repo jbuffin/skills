@@ -4,15 +4,14 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from crew_world import BASE_PATH
+from crew_world import BASE_PATH, host_env
 
 from evals.helpers import skip_on_windows
-
-skip_on_windows("commodore isn't ported to Windows yet: #300")
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
@@ -42,7 +41,9 @@ Read the issue.
 
 
 def tracked_files():
-    out = subprocess.run(["git", "ls-files", "-s", "-z"], cwd=REPO, capture_output=True, text=True, check=True).stdout
+    out = subprocess.run(
+        ["git", "ls-files", "-s", "-z"], cwd=REPO, capture_output=True, encoding="utf-8", check=True
+    ).stdout
     for entry in filter(None, out.split("\0")):
         meta, path = entry.split("\t", 1)
         yield meta.split()[0], path
@@ -53,10 +54,33 @@ def copy_tracked(dest):
     for mode, rel in tracked_files():
         src, dst = REPO / rel, dest / rel
         dst.parent.mkdir(parents=True, exist_ok=True)
-        if mode == "120000":
+        if mode == "120000" and src.is_symlink():
             os.symlink(os.readlink(src), dst)
         else:
             shutil.copy2(src, dst)
+            if sys.platform == "win32":
+                # CI runs validate.sh on an LF checkout; a Windows one has CRLF, which its awk and grep don't expect
+                data = dst.read_bytes()
+                if b"\0" not in data:
+                    dst.write_bytes(data.replace(b"\r\n", b"\n"))
+
+
+def windows_validate(tmp):
+    """(Git Bash, its environment): validate.sh says `python3`, a name a Windows Python install doesn't answer to."""
+    bash = shutil.which("bash")
+    assert bash and os.path.isabs(bash), "Git Bash isn't on PATH"
+    assert "system32" not in bash.lower(), f"{bash} is WSL's bash, not Git Bash"
+    shims = Path(tmp) / "shims"
+    shims.mkdir()
+    python = Path(sys.executable).as_posix()
+    (shims / "python3").write_bytes(f"#!/bin/sh\nexec '{python}' \"$@\"\n".encode())
+    (shims / "python3").chmod(0o755)
+    # bash compares whole lines, so Python must not end them with CRLF
+    (shims / "sitecustomize.py").write_bytes(
+        b"import sys\nfor s in (sys.stdout, sys.stderr):\n    s.reconfigure(newline='\\n')\n"
+    )
+    path = f"{shims}{os.pathsep}{os.environ['PATH']}"
+    return bash, {**os.environ, "PATH": path, "PYTHONPATH": str(shims), "PYTHONUTF8": "1"}
 
 
 class BuiltinMissionTests(unittest.TestCase):
@@ -64,11 +88,11 @@ class BuiltinMissionTests(unittest.TestCase):
         tmp = tempfile.mkdtemp(prefix="builtin-missions-")
         self.addCleanup(shutil.rmtree, tmp, True)
         proc = subprocess.run(
-            [str(MISSION_PY), "list"],
-            env={"PATH": BASE_PATH, "HOME": tmp, "LANG": "en_US.UTF-8", "XDG_CONFIG_HOME": tmp},
+            [sys.executable, str(MISSION_PY), "list"],
+            env={"PATH": BASE_PATH, "HOME": tmp, "LANG": "en_US.UTF-8", "XDG_CONFIG_HOME": tmp, **host_env(tmp)},
             stdin=subprocess.DEVNULL,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             check=False,
             cwd=tmp,
         )
@@ -87,15 +111,23 @@ class ValidateTests(unittest.TestCase):
         self.copy = Path(tmp).resolve()
         copy_tracked(self.copy)
         subprocess.run(["git", "init", "-q"], cwd=self.copy, check=True)
+        subprocess.run(["git", "config", "core.autocrlf", "false"], cwd=self.copy, check=True)
+        self.command, self.env = [str(self.copy / "scripts" / "validate.sh")], None
+        if sys.platform == "win32":
+            shim_dir = tempfile.mkdtemp(prefix="validate-shims-")
+            self.addCleanup(shutil.rmtree, shim_dir, True)
+            bash, self.env = windows_validate(shim_dir)
+            self.command = [bash, (self.copy / "scripts" / "validate.sh").as_posix()]
         subprocess.run(["git", "add", "-A"], cwd=self.copy, check=True)
 
     def validate(self):
         return subprocess.run(
-            [str(self.copy / "scripts" / "validate.sh")],
+            self.command,
             cwd=self.copy,
+            env=self.env,
             stdin=subprocess.DEVNULL,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             check=False,
         )
 
@@ -115,7 +147,7 @@ class ValidateTests(unittest.TestCase):
     def assert_refuses_a_shipped_shell_script(self, rel, shebang):
         path = self.copy / rel
         path.parent.mkdir(parents=True)
-        path.write_text(f"{shebang}\ntrue\n", encoding="utf-8")
+        path.write_bytes(f"{shebang}\ntrue\n".encode())
         path.chmod(0o755)
         subprocess.run(["git", "add", "-A"], cwd=self.copy, check=True)
         proc = self.validate()
@@ -168,6 +200,7 @@ class ValidateTests(unittest.TestCase):
         self.assertNotIn("tools/notes.md", proc.stderr)
 
     def test_reads_the_attributes_not_a_path_that_looks_like_them(self):
+        skip_on_windows("Windows file names can't hold ':'")
         self.add("tools/fake: eol: lf", b"#!/bin/sh\ntrue\n")
         self.assert_refuses("tools/fake: eol: lf")
 
@@ -185,6 +218,7 @@ class ValidateTests(unittest.TestCase):
         self.assert_refuses("tools/late.sh")
 
     def test_prints_a_file_name_without_its_control_bytes(self):
+        skip_on_windows("Windows file names can't hold control bytes")
         self.add("tools/esc\x1b[2Kname", b"#!/bin/sh\ntrue\n")
         proc = self.assert_refuses("tools/esc")
         self.assertNotIn("\x1b", proc.stderr)

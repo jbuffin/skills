@@ -1,5 +1,6 @@
 """team-preflight.py and advisor-probe.py reach the run harness's driver ops through drv."""
 
+import os
 import shutil
 import subprocess
 import sys
@@ -8,11 +9,14 @@ import unittest
 
 from crew_world import BASE_PATH, World
 
-from evals.helpers import skip_on_windows
+from evals.helpers import write_fake
 
-skip_on_windows("commodore isn't ported to Windows yet: #300")
+FAKE_CLAUDE = """\
+import sys
 
-FAKE_CLAUDE = '#!/bin/sh\n[ "$1" = agents ] && echo "[]"\nexit 0\n'
+if sys.argv[1:2] == ["agents"]:
+    print("[]")
+"""
 
 
 class DriverOpCase(unittest.TestCase):
@@ -28,9 +32,7 @@ class DriverOpCase(unittest.TestCase):
             subprocess.run(["git", "-C", repo, "config", key, value], check=True)
         self.bin = self.w.root / "bin"
         self.bin.mkdir()
-        fake = self.bin / "claude"
-        fake.write_text(FAKE_CLAUDE)
-        fake.chmod(0o755)
+        write_fake(self.bin, "claude", FAKE_CLAUDE)
         self.w.team_env(lines=["MODE=single", "ADVISOR=none", "MODEL=sonnet"])
         self.w.stub_driver("claude")
         self.driver = self.w.drivers / "claude"
@@ -46,10 +48,10 @@ class DriverOpCase(unittest.TestCase):
         )
 
     def ran(self):
-        return self.marker.read_text().splitlines() if self.marker.exists() else []
+        return self.marker.read_text(encoding="utf-8").splitlines() if self.marker.exists() else []
 
     def run_script(self, name, *args):
-        env = self.w.env(PATH=f"{self.bin}:{BASE_PATH}", CLAUDECODE="1")
+        env = self.w.env(PATH=f"{self.bin}{os.pathsep}{BASE_PATH}", CLAUDECODE="1")
         return self.w.sh([sys.executable, self.w.scripts / name, *args], env=env)
 
 
@@ -65,6 +67,19 @@ class TestTeamPreflightDriverOp(DriverOpCase):
         done = self.run_script("team-preflight.py", self.w.run)
         self.assertEqual(self.ran(), [f"claude {self.w.run}"], done.stdout + done.stderr)
         self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+
+
+class TestExtensionlessDriverOp(DriverOpCase):
+    def test_an_extensionless_has_skill_is_never_run(self):
+        self.w.stub_driver("claude", has_skill=False)
+        self.w.write_member("repo", "reviewer", extra="skills: [a-skill]\n")
+        op = self.driver / "has-skill"
+        op.write_text(f"#!/bin/sh\ntouch '{self.marker}'\n")
+        op.chmod(0o755)
+        done = self.run_script("crew.py", "cast", "--run", self.w.run)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertNotIn("Traceback", done.stderr)
+        self.assertFalse(self.marker.exists())
 
 
 class TestAdvisorProbeDriverOp(DriverOpCase):

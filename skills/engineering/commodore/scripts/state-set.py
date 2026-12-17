@@ -19,6 +19,8 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from host_os import replace, utf8_stdio
+
 USAGE = 5
 PAIR_MIN = 2
 MODE_ARGS = 2
@@ -184,6 +186,8 @@ class Editor:
     """state.md as 1-indexed lines, edited by one Plan; any refusal leaves the file as it was."""
 
     def __init__(self, text, plan):
+        self.eol = "\r\n" if "\r\n" in text else "\n"
+        text = text.replace("\r\n", "\n")
         self.lines = [None, *text.split("\n")[: -1 if text.endswith("\n") else None]]
         self.plan = plan
         self.prefix = ""
@@ -305,7 +309,7 @@ class Editor:
         self.lines.insert(self.last + 1, render(parts))
 
     def text(self):
-        return "".join(line + "\n" for line in self.lines[1:])
+        return "".join(line + self.eol for line in self.lines[1:])
 
 
 def run(argv):
@@ -323,7 +327,7 @@ def run(argv):
     try:
         with os.fdopen(fd, "wb") as out:
             out.write(editor.text().encode("utf-8", errors="surrogateescape"))
-        os.replace(tmp, path)
+        replace(tmp, path)
     except BaseException:
         if os.path.exists(tmp):
             os.unlink(tmp)
@@ -343,4 +347,5 @@ def main():
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     sys.exit(main())

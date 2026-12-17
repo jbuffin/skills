@@ -8,10 +8,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from evals.helpers import skip_on_windows
-
-skip_on_windows("commodore isn't ported to Windows yet: #300")
-
 REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "skills" / "engineering" / "commodore" / "scripts" / "admiral-io.py"
 
@@ -76,7 +72,7 @@ class AnswerWrite(unittest.TestCase):
             [sys.executable, str(SCRIPT), "answer-write", str(self.inbox), item_id, str(path)],
             env=env,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             check=False,
         )
         return proc.returncode, proc.stderr
@@ -90,7 +86,7 @@ class AnswerWrite(unittest.TestCase):
     def test_writes_the_answer_beside_the_item(self):
         draft = answer(answers={"scope": {"other": "Ask me later"}, "envs": {"choice": ["prod"], "other": "and qa"}})
         self.assertEqual(self.run_write(draft), (OK, ""))
-        self.assertEqual(json.loads(self.target().read_text()), draft)
+        self.assertEqual(json.loads(self.target().read_text(encoding="utf-8")), draft)
         self.assertEqual(self.inbox_names(), ["run-q1.answer.json", "run-q1.json"])
 
     def test_never_replaces_an_existing_answer(self):
@@ -98,7 +94,7 @@ class AnswerWrite(unittest.TestCase):
         code, err = self.run_write(answer())
         self.assertEqual(code, ANSWERED)
         self.assertIn("already exists", err)
-        self.assertEqual(self.target().read_text(), '{"from": "admiral"}')
+        self.assertEqual(self.target().read_text(encoding="utf-8"), '{"from": "admiral"}')
 
     def refused(self, draft, reason, item_id="run-q1"):
         code, err = self.run_write(draft, item_id)

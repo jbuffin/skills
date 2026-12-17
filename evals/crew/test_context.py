@@ -7,9 +7,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from evals.helpers import skip_on_windows
-
-skip_on_windows("crew isn't ported to Windows yet: #300")
+from evals.helpers import write_fake
 
 REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "skills" / "engineering" / "crew" / "scripts" / "context.py"
@@ -32,7 +30,7 @@ class ContextCase(unittest.TestCase):
 
     def env(self, **extra):
         base = {k: v for k, v in os.environ.items() if not k.startswith(("ADMIRAL_", "GIT_"))}
-        base.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL="/dev/null")
+        base.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
         base.update(extra)
         return base
 
@@ -48,7 +46,7 @@ class ContextCase(unittest.TestCase):
             cwd=cwd or self.repo,
             env=self.env(**extra),
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             check=False,
         )
 
@@ -86,6 +84,27 @@ class TestFence(ContextCase):
         self.fence().symlink_to(self.tmp / "missing")
         self.assertEqual(self.facts()["fenced"], "yes")
 
+    def test_a_marker_that_neither_exists_nor_reads_as_a_link_still_fences(self):
+        # A dangling Windows junction looks like this; a dangling symlink with islink() blind stands in for it.
+        self.fence().parent.mkdir()
+        self.fence().symlink_to(self.tmp / "missing")
+        blind = (
+            "import os, runpy, sys\n"
+            "os.path.islink = lambda path: False\n"
+            "sys.argv = sys.argv[1:]\n"
+            "runpy.run_path(sys.argv[0], run_name='__main__')\n"
+        )
+        done = subprocess.run(
+            [sys.executable, "-c", blind, str(SCRIPT)],
+            cwd=self.repo,
+            env=self.env(),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(done.returncode, OK, done.stderr)
+        self.assertIn("fenced: yes", done.stdout.splitlines())
+
     def test_fence_is_found_from_a_subdirectory(self):
         self.fence().mkdir(parents=True)
         facts = self.facts(cwd=self.sub)
@@ -103,6 +122,40 @@ class TestFence(ContextCase):
 class TestTop(ContextCase):
     def test_top_is_the_repo_top_level_from_a_subdirectory(self):
         self.assertEqual(self.facts(cwd=self.sub)["top"], str(self.repo))
+
+
+class TestFromAPlantedCheckout(ContextCase):
+    def test_a_git_in_the_current_folder_is_not_run(self):
+        self.fence().mkdir(parents=True)
+        ran = self.tmp / "ran"
+        write_fake(self.repo, "git", f"open({str(ran)!r}, 'w').close()\n")
+        done = subprocess.run(
+            [sys.executable, str(SCRIPT)],
+            cwd=self.repo,
+            env=self.env(PATH=f".{os.pathsep}{os.environ['PATH']}"),
+            capture_output=True,
+            encoding="utf-8",
+            check=False,
+        )
+        self.assertFalse(ran.exists())
+        self.assertEqual(done.stdout.splitlines()[0], "fenced: yes", done.stderr)
+        self.assertEqual(done.stdout.splitlines()[-1], f"top: {self.repo}")
+
+
+class TestEncoding(ContextCase):
+    def test_a_top_outside_the_console_encoding_is_printed_as_utf_8(self):
+        repo = self.tmp / "zo\u00eb"
+        subprocess.run(["git", "init", "-q", str(repo)], check=True, capture_output=True, env=self.env())
+        done = subprocess.run(
+            [sys.executable, str(SCRIPT)],
+            cwd=repo,
+            env=self.env(PYTHONIOENCODING="ascii"),
+            capture_output=True,
+            encoding="utf-8",
+            check=False,
+        )
+        self.assertEqual(done.returncode, OK, done.stderr)
+        self.assertEqual(done.stdout.splitlines()[-1], f"top: {repo}")
 
 
 class TestShipAndAutopilot(ContextCase):
