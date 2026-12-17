@@ -9,6 +9,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 import uuid
@@ -204,6 +205,18 @@ class TestHarnessLookup(TempCase):
     def test_the_harness_comes_from_path_and_never_from_the_current_directory(self):
         self.assertEqual(self.lookup("", ".", "rel", self.real.parent), [str(self.real), "--version"])
 
+    def test_a_path_entry_windows_refuses_to_look_into_is_passed_over(self):
+        blocked = self.root / "junction"
+        is_file = Path.is_file
+
+        def refuse(path):
+            if path.parent == blocked:
+                raise OSError(22, "untrusted mount point")
+            return is_file(path)
+
+        with mock.patch.object(Path, "is_file", refuse):
+            self.assertEqual(self.lookup(blocked, self.real.parent), [str(self.real), "--version"])
+
     def test_a_harness_found_inside_the_workdir_is_refused(self):
         with self.assertRaises(OSError):
             self.lookup(self.work, self.real.parent)
@@ -275,6 +288,30 @@ class TestDescendants(unittest.TestCase):
     def test_nothing_is_traced_through_a_process_that_could_not_be_read(self):
         table = [(10, 1, 100), (20, 10, None), (30, 20, 300), (80, 99, 100)]
         self.assertEqual(supervisor.descendants(table, {10, 99}), set())
+
+
+class TestEscaped(unittest.TestCase):
+    """Rows are (pid, parent pid, creation time); 10 is in the Job Object; adopted maps pid to creation time."""
+
+    def test_a_child_and_grandchild_outside_the_job_are_adopted_with_their_creation_times(self):
+        table = [(10, 1, 100), (20, 10, 200), (30, 20, 300)]
+        self.assertEqual(supervisor.escaped(table, {10}, {}), {20: 200, 30: 300})
+
+    def test_a_child_is_still_adopted_after_its_adopted_parent_has_exited(self):
+        adopted = supervisor.escaped([(10, 1, 100), (20, 10, 200)], {10}, {})
+        self.assertEqual(supervisor.escaped([(10, 1, 100), (30, 20, 300)], {10}, adopted), {30: 300})
+
+    def test_a_process_older_than_its_adopted_parent_reused_the_pid_and_is_left_with_its_children(self):
+        table = [(10, 1, 100), (30, 20, 150), (31, 30, 160)]
+        self.assertEqual(supervisor.escaped(table, {10}, {20: 200}), {})
+
+    def test_unrelated_processes_are_left_alone(self):
+        table = [(10, 1, 100), (50, 1, 400), (51, 50, 500)]
+        self.assertEqual(supervisor.escaped(table, {10}, {20: 200}), {})
+
+    def test_an_adopted_process_and_a_job_member_are_not_adopted_again(self):
+        table = [(10, 1, 100), (11, 10, 110), (20, 10, 200)]
+        self.assertEqual(supervisor.escaped(table, {10, 11}, {20: 200}), {})
 
 
 class TestSavedState(DriverCase):
@@ -361,6 +398,38 @@ class TestJobObjectTurns(Turns, TempCase):
         self.assertNothingLeft(self.name, turn, holder, grandchild)
         self.assertFalse(module.alive(record))
 
+    def test_a_turn_whose_stop_event_name_is_taken_is_refused(self):
+        self.addCleanup(windows_jobs.close_handle, windows_jobs.create_event(f"{self.name}+stop"))
+        with self.assertRaises(OSError):
+            self.start_turn(self.name)
+
+    def test_stop_asks_a_supervisor_that_cannot_answer_then_ends_the_job_itself(self):
+        wait, slack = 5, 4
+        with mock.patch.dict(os.environ, {"SUPERVISOR_CLOSE_WAIT": str(wait)}):
+            module, record, pids = self.start_turn(self.name)
+            turn, _, grandchild = self.processes(pids)
+            holder = int(pids.read_text().split()[1])
+            windows_jobs.set_suspended(holder, True)
+            # runs before the cleanup that stops the turn
+            self.addCleanup(windows_jobs.set_suspended, holder, False)
+            stopping = threading.Thread(target=module.stop, args=(record,), daemon=True)
+            stopping.start()
+            ended = wait_until(lambda: turn.exited() and grandchild.exited(), wait + slack)
+            self.assertTrue(ended, "the job's processes outlived the wait for the supervisor")
+            stopping.join(2 * wait + slack)
+            self.assertFalse(stopping.is_alive(), "stop never returned")
+        self.assertIs(windows_jobs.event_is_set(f"{self.name}+stop"), True)
+
+    def test_stop_returns_false_when_the_supervisor_never_answers(self):
+        with mock.patch.dict(os.environ, {"SUPERVISOR_CLOSE_WAIT": "1"}):
+            module, record, pids = self.start_turn(self.name)
+            self.processes(pids)
+            holder = int(pids.read_text().split()[1])
+            windows_jobs.set_suspended(holder, True)
+            # runs before the cleanup that stops the turn
+            self.addCleanup(windows_jobs.set_suspended, holder, False)
+            self.assertFalse(module.stop(record))
+
 
 # A Store pwsh.exe that starts a sleeping child and records "<its pid> <child pid>".
 STORE_PWSH = Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "WindowsApps" / "pwsh.exe"
@@ -371,6 +440,26 @@ PWSH_TURN = (
     " Move-Item -LiteralPath '{0}.tmp' -Destination '{0}';"
     " Start-Sleep 300"
 )
+
+
+# Starts a hidden sleeping child, records its pid and exits, leaving the child without a parent.
+ORPHANING_PWSH = (
+    "$c = Start-Process powershell.exe -PassThru -WindowStyle Hidden"
+    " -ArgumentList '-NoProfile','-Command','Start-Sleep 300';"
+    " Set-Content -LiteralPath '{0}' -Value $c.Id"
+)
+
+# Runs a shell to its exit, goes on for a while, records its supervisor's pid, then ends once released.
+ORPHANING_TURN = """
+import os, subprocess, sys, time
+subprocess.run(sys.argv[3:])
+time.sleep(2)
+with open(sys.argv[1] + ".tmp", "w") as out:
+    out.write(str(os.getppid()))
+os.replace(sys.argv[1] + ".tmp", sys.argv[1])
+while not os.path.exists(sys.argv[2]):
+    time.sleep(0.05)
+"""
 
 
 # lexists: stat fails on an app execution alias
@@ -391,6 +480,32 @@ class TestEscapedDescendants(Turns, TempCase):
         self.assertTrue(supervisor.stop(record))
         for pid, process in processes.items():
             self.assertTrue(wait_until(process.exited), f"{pid} still runs; (pid, parent, name): {running()}")
+
+    def orphaning_turn(self):
+        """A turn whose pwsh has exited: its record, the orphaned child, the supervisor and the release file."""
+        child_pid, returned, release = (self.root / name for name in ("child.pid", "returned", "release"))
+        shell = [str(STORE_PWSH), "-NoProfile", "-Command", ORPHANING_PWSH.format(child_pid)]
+        argv = [sys.executable, "-c", ORPHANING_TURN, str(returned), str(release), *shell]
+        record = supervisor.start(argv, name=f"agent-teammates-{uuid.uuid4()}", cwd=str(self.root))
+        self.addCleanup(self.stop_leftover, supervisor, record)
+        self.assertTrue(wait_until(returned.exists, 60), "pwsh never returned")
+        child = windows_jobs.Process(int(child_pid.read_text(encoding="utf-8-sig")))
+        self.addCleanup(child.close)
+        holder = windows_jobs.Process(int(returned.read_text()))
+        self.addCleanup(holder.close)
+        self.assertFalse(child.exited(), "the child ended before the turn was over")
+        return record, child, holder, release
+
+    def test_stop_ends_the_child_of_a_store_pwsh_that_has_already_exited(self):
+        record, child, _, _ = self.orphaning_turn()
+        self.assertTrue(supervisor.stop(record))
+        self.assertTrue(wait_until(child.exited, 2), f"the child still runs; (pid, parent, name): {running()}")
+
+    def test_a_turn_that_ends_on_its_own_takes_the_child_of_an_exited_store_pwsh_with_it(self):
+        _, child, holder, release = self.orphaning_turn()
+        release.touch()
+        self.assertTrue(wait_until(holder.exited), "the supervisor never exited")
+        self.assertTrue(wait_until(child.exited, 2), f"the child still runs; (pid, parent, name): {running()}")
 
 
 def running():

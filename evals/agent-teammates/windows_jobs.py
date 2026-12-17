@@ -9,6 +9,7 @@ JOB_OBJECT_QUERY = 0x0004
 BASIC_ACCOUNTING = 1
 SYNCHRONIZE = 0x00100000
 PROCESS_TERMINATE = 0x0001
+PROCESS_SUSPEND_RESUME = 0x0800
 WAIT_OBJECT_0 = 0
 
 
@@ -38,6 +39,8 @@ def kernel32():
         ("TerminateProcess", boolean, [handle, wintypes.UINT]),
         ("WaitForSingleObject", dword, [handle, dword]),
         ("CloseHandle", boolean, [handle]),
+        ("CreateEventW", handle, [ctypes.c_void_p, boolean, boolean, wintypes.LPCWSTR]),
+        ("OpenEventW", handle, [dword, boolean, wintypes.LPCWSTR]),
     ):
         function = getattr(lib, name)
         function.restype, function.argtypes = restype, argtypes
@@ -57,6 +60,47 @@ def active_processes(name):
         return info.ActiveProcesses
     finally:
         k32.CloseHandle(job)
+
+
+def create_event(name):
+    """A new unsignaled manual-reset event; returns its handle, for close_handle."""
+    event = kernel32().CreateEventW(None, True, False, name)
+    if not event:
+        raise ctypes.WinError(ctypes.get_last_error())
+    return event
+
+
+def close_handle(handle):
+    kernel32().CloseHandle(handle)
+
+
+def event_is_set(name):
+    """Whether the named event is signaled, or None when no event has that name."""
+    k32 = kernel32()
+    event = k32.OpenEventW(SYNCHRONIZE, False, name)
+    if not event:
+        return None
+    try:
+        return k32.WaitForSingleObject(event, 0) == WAIT_OBJECT_0
+    finally:
+        k32.CloseHandle(event)
+
+
+def set_suspended(pid, suspended):
+    """Freezes or thaws every thread of a process."""
+    k32 = kernel32()
+    process = k32.OpenProcess(PROCESS_SUSPEND_RESUME, False, pid)
+    if not process:
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        ntdll = ctypes.WinDLL("ntdll")
+        call = ntdll.NtSuspendProcess if suspended else ntdll.NtResumeProcess
+        call.restype, call.argtypes = ctypes.c_long, [wintypes.HANDLE]
+        status = call(process)
+        if status < 0:
+            raise OSError(f"could not change the suspension of {pid}: {status:#x}")
+    finally:
+        k32.CloseHandle(process)
 
 
 class Process:
