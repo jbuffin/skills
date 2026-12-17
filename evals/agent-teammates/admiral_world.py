@@ -105,6 +105,9 @@ def read(name, default=None):
     except OSError:
         return default
 args = sys.argv[1:]
+if args == ["--version"]:
+    print("2.1.336 (Claude Code)")
+    sys.exit(0)
 token = os.environ.get("CLAUDE_CODE_OAUTH_TOKEN")
 with_token = token is not None and token == read("claude-token")
 with open(os.path.join(ctl, "claude.log"), "a") as log:

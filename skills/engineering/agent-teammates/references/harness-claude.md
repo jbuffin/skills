@@ -13,7 +13,7 @@ A teammate is a full Claude Code session started in the background with `claude 
 | `MODEL` | sonnet | the model for a launch with none of `--model`, `--role` and `--member` |
 | `ADVISOR` | opus | the built-in advisor model; `none` turns it off. A teammate whose model is in the same family (`opus`, `sonnet`, `haiku` or `fable`, matched case-insensitively as a substring) launches without `--advisor`: it has none by design. Otherwise the advisor has to rank at or above the teammate's model, and a Fable model accepts only `fable`, so no setting gives a Fable teammate an advisor: with `ADVISOR=fable` it has none by design, and with any other `ADVISOR` except `none` it gets `ADVISOR OFF`. A refused pairing starts without the advisor and no error. An unrecognized family on either side keeps the flag |
 | `PERMISSION_MODE` | auto | the teammates' permission mode |
-| `VIEWER` | none | `cmux` or `tmux` opens a pane per teammate running `claude attach <id>`. cmux is macOS-only and needs `CMUX_WORKSPACE` and `CMUX_SURFACE` from `cmux identify`. tmux opens panes only when the lead runs inside tmux (`$TMUX` set). Otherwise teammates run without panes. Ignored inside an Admiral ship |
+| `VIEWER` | none | `cmux` or `tmux` opens a pane per teammate running `claude attach <id>`. cmux is macOS-only and needs `CMUX_WORKSPACE` and `CMUX_SURFACE` from `cmux identify`. tmux opens panes only when the lead runs inside tmux (`$TMUX` set). Otherwise teammates run without panes. Windows takes only `none`: preflight fails on `cmux` or `tmux`, and a launch opens no pane. Ignored inside an Admiral ship |
 
 An in-process agent launched without a model runs on whatever model the coordinator uses.
 
@@ -27,10 +27,13 @@ For a single teammate, a SendMessage with `notify_when_idle: true` gives you a o
 
 ## Run the watchdog
 
-Keep the watchdog running for as long as any teammate is live.
+Keep the watchdog running for as long as any teammate is live. Pick how by checking your own tool list and environment:
 
-- With the Monitor tool, run `python3 <teammates>/watch-teammates.py --stream <team-dir>` under it. Monitors expire after 30 minutes, so re-arm it whenever it reports expiry and someone is still live. Never run `--stream` as a background Bash task: Bash notifies you only when the command exits, and this one never does.
-- Without the Monitor tool, run `python3 <teammates>/watch-teammates.py <team-dir>` as a background Bash task (`run_in_background`), never in the foreground, where the call's time limit cuts it off. It exits after the first event, or after 30 polls with `WATCH timeout 30`. Run it again after each exit while someone is live.
+- **`Monitor` is in your tool list**, whichever shell tool you have: run `python3 <teammates>/watch-teammates.py --stream <team-dir>` under it with a 30-minute deadline (the default is 5). Re-arm it each time it reports expiry while someone is live. `--stream` never exits, so only Monitor can deliver its events.
+- **No `Monitor`:** run `python3 <teammates>/watch-teammates.py --until-event 25 <team-dir>` with the shell tool's `run_in_background`. It exits on the first event, or with `WATCH timeout 25`. Run it again after each exit while someone is live.
+- **No `Monitor`, and background tasks are off** (`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS`): make one foreground `--until-event <max-min>` call between jobs, with `<max-min>` 9 or less and a 10-minute tool timeout. Tell the engineer that events reach you only when the call returns.
+
+Git Bash isn't required: without it Windows has no Monitor, and the bounded `--until-event` run covers it.
 
 Every minute it reads `claude agents --json` (inside an Admiral ship, `admiral crew list --json`), the markers and each teammate's transcript mtime (inside an Admiral ship, the boat's `last_activity`).
 

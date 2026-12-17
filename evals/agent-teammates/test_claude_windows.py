@@ -14,7 +14,7 @@ WATCH = SCRIPTS / "watch-teammates.py"
 PREFLIGHT = CLAUDE_DRIVER / "preflight.py"
 FLOOR = "2.1.257"
 TMUX = "/tmp/tmux-1/default,1,0"
-# the world's fake claude has no --version, so this one answers it from ctl/ and behaves the same otherwise
+# answers --version from ctl/ ahead of the world's fixed reply, and behaves the same otherwise
 VERSION_BRANCH = """args = sys.argv[1:]
 if args == ["--version"]:
     ctl_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "ctl")
@@ -129,6 +129,13 @@ class TestBoundedWatch(WorldCase):
         self.assertEqual(self.watch(), ["DONE alpha"])
 
     def test_no_event_ends_in_a_timeout_line(self):
+        self.assertEqual(self.watch(), ["WATCH timeout 1"])
+
+    def test_a_rerun_in_a_folder_with_a_space_reports_a_marker_once(self):
+        self.w.team = self.w.team.rename(self.w.root / "team dir")
+        self.w.register("alpha")
+        (self.w.team / "reports" / "alpha.done").touch()
+        self.assertEqual(self.watch(), ["DONE alpha"])
         self.assertEqual(self.watch(), ["WATCH timeout 1"])
 
 

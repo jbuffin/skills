@@ -28,6 +28,7 @@ from platform_paths import covers, real
 
 ARGS = 2
 BYPASS = "bypassPermissions"
+WINDOWS_FLOOR = (2, 1, 257)
 
 
 def load(path):
@@ -106,8 +107,21 @@ def login_fixes():
     return fixes
 
 
+def version_check(team):
+    rc, out = run_claude(team, ["--version"])
+    found = re.search(r"(\d+)\.(\d+)\.(\d+)", out) if rc == 0 else None
+    floor = ".".join(map(str, WINDOWS_FLOOR))
+    if not found:
+        return "FAIL", f"claude --version couldn't be read; Windows needs Claude Code {floor} or later"
+    if tuple(map(int, found.groups())) < WINDOWS_FLOOR:
+        return "FAIL", f"claude {found.group(0)} is too old; Windows needs {floor} or later: run `claude update`"
+    return "OK", f"claude {found.group(0)}"
+
+
 def cli_checks(team):
     yield ("OK", "claude found") if shutil.which("claude") else ("FAIL", "claude not on PATH")
+    if sys.platform == "win32" and shutil.which("claude"):
+        yield version_check(team)
     if quiet([exe("claude"), "agents", "--json"], env=claude_env(team)) == 0:
         yield "OK", "claude background sessions available (claude agents)"
     else:
@@ -142,6 +156,10 @@ def login_checks(team):
 
 
 def setting_checks(team, repo):
+    viewer = team.get("VIEWER")
+    # inside a ship Admiral is the viewer, so the setting is ignored there
+    if sys.platform == "win32" and not team.ship and viewer in ("cmux", "tmux"):
+        yield "FAIL", f"VIEWER={viewer} opens no pane on Windows: set VIEWER=none in team.env"
     cfg = config_dir(team)
     if trusted(repo, cfg):
         yield "OK", "repository is trusted for background sessions"

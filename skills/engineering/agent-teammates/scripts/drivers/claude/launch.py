@@ -32,6 +32,8 @@ BG_WARNING = "warning: --bg manages the session id"
 
 def viewer(team, session_id):
     """Opens a pane attached to the session when VIEWER asks for one; returns its ref or ""."""
+    if sys.platform == "win32":
+        return ""
     attach = f"claude attach {session_id}"
     kind = team.get("VIEWER")
     try:
