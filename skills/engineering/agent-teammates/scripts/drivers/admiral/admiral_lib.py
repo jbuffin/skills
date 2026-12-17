@@ -1,27 +1,34 @@
-"""Shared by the Admiral driver's operations: the `admiral` CLI, harness delegation and the launch helpers."""
+"""Shared by the Admiral driver's operations: the `admiral` CLI, harness operations and the launch helpers."""
 
+import calendar
 import json
 import os
 import re
 import shutil
 import subprocess
 import sys
+import tempfile
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.append(str(Path(__file__).resolve().parents[1] / "codex"))
+sys.path.append(str(Path(__file__).resolve().parents[1] / "copilot"))
 
 import drv
 from admiral_dock import dock_env
 from advisor_family import advisor_same_family
 from codex_lib import secret_args
+from copilot_lib import READ_ONLY_TOOL_FLAGS
 from team_env import DRIVERS, HARNESS_NAME, SCRIPTS, Refusal, Team, column, main, usage
 
 __all__ = [
     "MEMBER_RULE",
+    "NAME_RE",
     "NAME_RULE",
     "NO_MEMBER_ADMIRAL",
     "OLD_ADMIRAL",
+    "READ_ONLY_TOOL_FLAGS",
     "Refusal",
     "Team",
     "advisor_same_family",
@@ -35,6 +42,8 @@ __all__ = [
 USAGE = 5
 MISSING_OP = 127
 NAME_RULE = "lowercase letters and digits, with '-' inside (not first)"
+NAME_RE = re.compile(r"[a-z0-9][a-z0-9-]*")
+RFC3339 = re.compile(r"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(\.\d+)?(Z|[+-]\d\d:\d\d)")
 MEMBER_RULE = "lowercase letters and digits, with '-' inside (not first or last), up to 64 characters"
 OLD_ADMIRAL = "admiral crew launch has no --arg: Admiral newer than 0.3.0 is needed (main at 992f678 or later)"
 NO_MEMBER_ADMIRAL = "admiral crew launch has no --member: a newer Admiral is needed to launch a crew member"
@@ -96,6 +105,25 @@ def crew_takes(flag):
     return "crew launch" not in text or flag in text
 
 
+def replace_file(path, text):
+    """Write `path` by rename: a writer can plant a symlink in the team dir, and a plain write would follow it."""
+    handle, temp = tempfile.mkstemp(dir=path.parent)
+    with os.fdopen(handle, "w", encoding="utf-8", newline="") as out:
+        out.write(text)
+    os.replace(temp, path)
+
+
+def epoch(stamp):
+    """An RFC 3339 time as epoch seconds, else None. 3.9's fromisoformat takes neither Z nor Go's fractions."""
+    found = RFC3339.fullmatch(stamp or "")
+    if not found:
+        return None
+    base = calendar.timegm(time.strptime(found.group(1), "%Y-%m-%dT%H:%M:%S"))
+    zone = found.group(3)
+    offset = 0 if zone == "Z" else (1 if zone[0] == "+" else -1) * (int(zone[1:3]) * 3600 + int(zone[4:6]) * 60)
+    return base - offset + float(found.group(2) or 0)
+
+
 def boats_named(listing, name):
     """The boats of a `crew list --json` listing called `name`; ValueError for anything but a list of objects."""
     boats = json.loads(listing)
@@ -127,25 +155,6 @@ def harness_driver(directory):
     return DRIVERS / h
 
 
-def delegated(team, ident, listing=None):
-    """Is `ident` a headless launch handed to its harness driver? All four checks must hold."""
-    # the boat-listing check alone stops a Copilot writer naming a live boat in the team dir to steer stop or send
-    try:
-        marked = (team.dir / "admiral-delegated").read_text(encoding="utf-8", errors="replace").splitlines()
-    except OSError:
-        return False
-    if not ident or ident not in marked or not any(column(f, 2) == ident for f in team.rows()):
-        return False
-    if not listing:
-        listing = crew_list(team)
-        if not listing:
-            return False
-    try:
-        return not boats_named(listing, ident)
-    except ValueError:
-        return False
-
-
 def hop(driver, op, args, *, capture=False, merge=False, env=None):  # noqa: PLR0913
     """Run a harness driver's operation; returns (exit code, stdout or ""). 127 when it has neither <op>.py nor <op>."""
     argv = drv.command(driver, op)
@@ -172,12 +181,6 @@ def hop_exec(driver, op, args):
     sys.stdout.flush()
     sys.stderr.flush()
     os.execv(argv[0], [*argv, *map(str, args)])
-
-
-def delegate_if(team, op, ident, args):
-    """Hand a delegated teammate's `op` to the harness driver; returns when the teammate is a crew boat."""
-    if delegated(team, ident):
-        hop_exec(team.driver.own, op, args)
 
 
 def run_harness_op(op, doc):

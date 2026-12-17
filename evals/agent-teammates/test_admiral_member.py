@@ -127,21 +127,6 @@ class TestMemberRefusals(MemberCase):
         self.assertIn("--member", done.out)
         self.assertEqual(self.w.admiral(), [])
 
-    def test_a_codex_or_copilot_teammate_under_autopilot_exits_5_naming_the_flag(self):
-        for harness in ("codex", "copilot"):
-            with self.subTest(harness=harness):
-                self.w.write_team_env(harness=harness)
-                done = self.refused("--member", "crew-lead", ADMIRAL_AUTOPILOT="1")
-                self.assertIn("--member", done.out)
-
-    def test_a_read_only_codex_or_copilot_teammate_exits_5_naming_the_flag(self):
-        for harness in ("codex", "copilot"):
-            with self.subTest(harness=harness):
-                self.w.write_team_env(harness=harness)
-                done = self.refused("--member", "crew-lead", "--read-only")
-                self.assertIn("--member", done.out)
-        self.assertFalse((self.w.team / "admiral-delegated").exists())
-
     def test_an_admiral_without_member_exits_5_naming_the_flag_before_any_launch(self):
         self.w.ctl_write("usage.txt", USAGE_NO_MEMBER)
         done = self.refused("--member", "crew-lead")

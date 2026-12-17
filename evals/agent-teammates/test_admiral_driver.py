@@ -193,6 +193,41 @@ class TestLaunchExitCodes(LaunchCase):
         self.assertEqual([a for a in self.w.admiral() if a[:2] == ["crew", "launch"]], [])
 
 
+TAKEN = 'admiral: crew name taken: "alpha" is already a crew boat of this ship\n'
+
+
+class TestLaunchNameTaken(LaunchCase):
+    def taken(self, state, registered=True):
+        if registered:
+            self.w.register("alpha", "alpha")
+        self.w.boats(boat("alpha", state, last_activity=rfc3339(time.time())))
+        self.w.ctl_write("launch.rc", "5")
+        self.w.ctl_write("launch.msg", TAKEN)
+        before = self.w.registry()
+        done = self.launch("--role", "test-writer")
+        self.assertEqual(done.code, USAGE, done.text)
+        self.assertIn(TAKEN.strip(), done.text)
+        self.assertEqual(self.w.registry(), before)
+        calls = [a[:2] for a in self.w.admiral()]
+        self.assertEqual((calls.count(["crew", "launch"]), calls.count(["crew", "close"])), (1, 0), calls)
+        return done.text
+
+    def test_the_runs_own_idle_boat_is_re_tasked_or_closed(self):
+        text = self.taken("idle")
+        self.assertIn("retask.py", text)
+        self.assertIn("close-teammate.py", text)
+
+    def test_the_runs_own_anchored_boat_is_closed_first(self):
+        text = self.taken("anchored")
+        self.assertIn("close-teammate.py", text)
+        self.assertNotIn("retask.py", text)
+
+    def test_a_boat_the_run_did_not_launch_is_left_alone(self):
+        text = self.taken("idle", registered=False)
+        self.assertNotIn("close-teammate.py", text)
+        self.assertNotIn("retask.py", text)
+
+
 class TestLaunchWait(LaunchCase):
     """A launch succeeds only after the boat's first hook, as the claude driver fails fast on an untrusted folder."""
 
@@ -593,46 +628,6 @@ class TestShipArgument(LaunchCase):
         calls = [a for a in self.w.admiral() if a[:1] == ["crew"]]
         self.assertTrue(calls, self.w.admiral())
         self.assertEqual([a for a in calls if "--ship" in a], [])
-
-
-class TestDelegatedCheck(WorldCase):
-    """stop.py hands a teammate to its harness driver only when all four checks hold."""
-
-    HANDED_OFF = 42
-
-    def setUp(self):
-        super().setUp()
-        self.admiral = with_stub_harness(self.w)
-        self.w.write_team_env(harness="stubh")
-        self.w.register("held", session_id="held-id")
-        self.w.boats(boat("other", "underway"))
-
-    def mark(self, *ids):
-        (self.w.team / "admiral-delegated").write_text("".join(f"{i}\n" for i in ids))
-
-    def stop(self, ident="held-id"):
-        return self.w.run(self.admiral / "stop.py", self.w.team, ident)
-
-    def test_a_marked_registered_id_with_no_boat_is_handed_off(self):
-        self.mark("held-id")
-        self.assertEqual(self.stop().code, self.HANDED_OFF)
-
-    def test_an_id_in_the_registry_but_not_marked_is_not_delegated(self):
-        self.mark("another-id")
-        self.assertEqual(self.stop().code, FAILED)
-
-    def test_an_unparsable_crew_list_is_not_delegated(self):
-        self.mark("held-id")
-        self.w.ctl_write("list.json", "this is not json")
-        done = self.stop()
-        self.assertEqual(done.code, FAILED, done.text)
-        self.assertEqual([a for a in self.w.admiral() if a[:2] == ["crew", "close"]], [])
-
-    def test_an_empty_id_is_not_matched_by_the_marker_file_ending_in_a_newline(self):
-        self.mark("held-id")
-        with open(self.w.team / "teammates.tsv", "a") as reg:
-            reg.write("lonely\n")
-        self.assertEqual(self.stop("").code, FAILED)
 
 
 class TestMissingHarnessOp(WorldCase):

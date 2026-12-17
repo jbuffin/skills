@@ -5,7 +5,8 @@ import os
 import subprocess
 import sys
 
-from admiral_lib import Team, delegate_if, main, on_path, ship_arg, usage
+from admiral_lib import Team, main, on_path, ship_arg, usage
+from boat_report import restart_job
 
 ARGS = 3
 ANCHORED = 4
@@ -17,10 +18,11 @@ def run(argv):
         return usage(__doc__)
     team = Team(argv[0])
     ident, message = argv[1], os.path.realpath(argv[2])
-    delegate_if(team, "send", ident, argv)
     if not on_path():
         print("admiral is not on PATH")
         return 1
+    # before the send, so the message it gives counts as the new job
+    restart_job(team, ident)
     sys.stdout.flush()
     done = subprocess.run(
         ["admiral", "crew", "send", ident, *ship_arg(team)],

@@ -205,11 +205,7 @@ class Team:
         own = DRIVERS / h
         if not own.is_dir():
             raise Refusal(f"no driver for harness {h} ({own})")
-        path = own
-        # under autopilot Admiral refuses codex and copilot boats, so those keep their own driver
-        if self.ship and (h == "claude" or self.get("ADMIRAL_AUTOPILOT") != "1"):
-            path = DRIVERS / "admiral"
-        return Driver(h, own, path)
+        return Driver(h, own, DRIVERS / "admiral" if self.ship else own)
 
     def drv(self, driver, op, *args, capture=False):
         return drv.run(driver.path, driver.th, op, [str(a) for a in args], capture=capture)

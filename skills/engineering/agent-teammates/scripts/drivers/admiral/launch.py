@@ -8,17 +8,17 @@ import time
 
 from admiral_lib import (
     MEMBER_RULE,
+    NAME_RE,
     NAME_RULE,
     NO_MEMBER_ADMIRAL,
     OLD_ADMIRAL,
+    READ_ONLY_TOOL_FLAGS,
     Team,
     advisor_same_family,
     boats_named,
     cp_extra_dirs,
     crew_list,
     crew_takes,
-    drv,
-    hop,
     main,
     on_path,
     secret_args,
@@ -27,11 +27,10 @@ from admiral_lib import (
     usage,
     zsh_quote,
 )
+from boat_report import forget_job, start_job
 
 ARGS = 6
 BAD_ARGS = 5
-NO_FALLBACK = 2
-NAME_RE = re.compile(r"[a-z0-9][a-z0-9-]*")
 MEMBER_RE = re.compile(r"[a-z0-9]([a-z0-9-]{0,62}[a-z0-9])?")
 POLL_RE = re.compile(r"[0-9]+(\.[0-9]+)?")
 EFFORT_RE = re.compile(r"[A-Za-z0-9._][A-Za-z0-9._-]*")
@@ -43,33 +42,6 @@ COPILOT_DENIED = [
     "shell(gh api:*)",
     "shell(gh issue:*)",
 ]
-
-
-def delegate_read_only(team, argv):
-    """A read-only Codex or Copilot teammate runs headless on its own driver, which keeps it read-only."""
-    th = team.driver.th
-    member = os.environ.get("TEAMMATE_MEMBER", "")
-    if member:
-        print(
-            f"crew member {member} needs an Admiral crew boat, "
-            f"and a read-only {th} teammate runs headless on its own driver"
-        )
-        return BAD_ARGS
-    driver = team.driver.own
-    if drv.command(driver, "launch") is None:
-        print(f"harness {th} has no launch operation ({driver})")
-        return BAD_ARGS
-    code, out = hop(driver, "launch", argv, capture=True)
-    # a host driver never exits 2: there is no background-session fallback inside a ship
-    if code == NO_FALLBACK:
-        code = BAD_ARGS
-    out = out.rstrip("\n")
-    print(out)
-    if code == 0:
-        first = out.split("\n", 1)[0].split(" ", 1)[0]
-        with open(team.dir / "admiral-delegated", "a", encoding="utf-8") as marks:
-            marks.write(first + "\n")
-    return code
 
 
 def validate(team, name, role, member):
@@ -90,8 +62,6 @@ def validate(team, name, role, member):
 
 def harness_flags(team, workdir, chosen, read_only):  # noqa: PLR0912
     """The harness's own flags, or an error message."""
-    # Admiral puts the last --arg right before the prompt, so each list ends on a single-value flag: one that takes
-    # several (claude --disallowedTools, copilot --available-tools and --deny-tool) would read the prompt as a value
     th, d = team.driver.th, str(team.dir)
     effort = os.environ.get("TEAMMATE_EFFORT", "")
     if th == "claude":
@@ -109,20 +79,17 @@ def harness_flags(team, workdir, chosen, read_only):  # noqa: PLR0912
         return raw, None
     if th == "codex":
         # the interactive flags (`codex --help`), not exec's; no trust or -C override: the dock settled its prompts
-        raw = [
-            "-s",
-            "workspace-write",
-            "-c",
-            "sandbox_workspace_write.network_access=true",
-            "--add-dir",
-            f"{d}/reports",
-        ]
+        if read_only:
+            raw = ["-s", "read-only"]
+        else:
+            network = "sandbox_workspace_write.network_access=true"
+            raw = ["-s", "workspace-write", "-c", network, "--add-dir", f"{d}/reports"]
         if chosen:
             raw += ["-m", chosen]
         if effort:
             raw += ["-c", f"model_reasoning_effort={toml_str(effort)}"]
         raw += secret_args(team)
-        # the boat has no one to answer an approval prompt; the sandbox still denies writes outside the workspace
+        # the boat has no one to answer an approval prompt; the sandbox still denies what it doesn't allow
         return [*raw, "-a", "never"], None
     if th == "copilot":
         # the value becomes a flag value, so no leading '-' and no odd characters
@@ -133,14 +100,11 @@ def harness_flags(team, workdir, chosen, read_only):  # noqa: PLR0912
                 "'copilot --help' lists the values; fix EFFORT_<ROLE> in team.env"
             )
         extra = cp_extra_dirs(f"{d}/team.env")
-        raw = [
-            "--no-ask-user",
-            "--allow-all-tools",
-            "--available-tools",
-            *COPILOT_TOOLS,
-            "--deny-tool",
-            *COPILOT_DENIED,
-        ]
+        raw = ["--no-ask-user"]
+        if read_only:
+            raw += READ_ONLY_TOOL_FLAGS
+        else:
+            raw += ["--allow-all-tools", "--available-tools", *COPILOT_TOOLS, "--deny-tool", *COPILOT_DENIED]
         if effort:
             raw += ["--reasoning-effort", effort]
         for path in [d, *[e for e in extra if e != d]]:
@@ -153,6 +117,18 @@ def harness_flags(team, workdir, chosen, read_only):  # noqa: PLR0912
 
 def quietly(args):
     subprocess.run(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+
+
+def name_taken(team, name):
+    """What to do about a name a boat already holds; only a boat this run launched is this run's to close."""
+    if team.field(name, 2) != name:
+        return f"this run didn't launch {name}; launch under another name"
+    close = f"close it with close-teammate.py {team.dir} {name}, then launch again"
+    row = boat_row(crew_list(team), name)
+    # an anchored boat takes no message, and an unread listing can't say it isn't anchored
+    if row and not row.startswith(("anchored", "missing")):
+        return f"{name} is still this run's crew boat: send it the new work with retask.py, or {close}"
+    return f"{name} is still this run's crew boat: {close}"
 
 
 def wait_for_activity(team, name, workdir, ships):
@@ -194,8 +170,6 @@ def run(argv):  # noqa: PLR0911, PLR0912
     team = Team(argv[0])
     name, workdir, chosen, prompt = argv[1], argv[2], argv[3], argv[4]
     read_only = argv[5] == "1"
-    if read_only and team.driver.th != "claude":
-        return delegate_read_only(team, argv)
     role, member = os.environ.get("TEAMMATE_ROLE", ""), os.environ.get("TEAMMATE_MEMBER", "")
     problem = validate(team, name, role, member)
     if problem:
@@ -223,6 +197,7 @@ def run(argv):  # noqa: PLR0911, PLR0912
     for flag in raw:
         command += ["--arg", flag]
     command += ["--", f"You are teammate {name}. Read {prompt} and do exactly what it says."]
+    since = time.time()
     started = subprocess.run(
         command,
         stdin=subprocess.DEVNULL,
@@ -234,11 +209,17 @@ def run(argv):  # noqa: PLR0911, PLR0912
     )
     if started.returncode != 0:
         print(started.stdout.rstrip("\n"))
+        if started.returncode == BAD_ARGS and "crew name taken" in started.stdout:
+            print(name_taken(team, name))
         return BAD_ARGS if started.returncode in (5, 2) else 1
     stop = wait_for_activity(team, name, workdir, ships)
     if stop:
         print(stop[1])
         return stop[0]
+    if read_only and team.driver.th != "claude":
+        start_job(team, name, team.driver.th, since)
+    else:
+        forget_job(team, name)
     print(f"{name} -")
     print(
         f"  board: admiral attach {team.ship} {name}   ·   list: admiral crew list --ship {team.ship}   ·   "

@@ -1,6 +1,8 @@
-"""Codex and Copilot teammates in an Admiral ship: writers are crew boats, read-only teammates run headless."""
+"""Codex and Copilot teammates in an Admiral ship are crew boats, writers and read-only ones alike."""
 
 import json
+import os
+import shutil
 import sys
 import time
 import unittest
@@ -21,16 +23,14 @@ from evals.helpers import skip_on_windows
 skip_on_windows("agent-teammates isn't ported to Windows yet: #299, #303")
 
 LAUNCH = SCRIPTS / "launch-teammate.py"
-RETASK = SCRIPTS / "retask.py"
-WATCH = SCRIPTS / "watch-teammates.py"
-CLOSE = SCRIPTS / "close-teammate.py"
 TAIL = SCRIPTS / "teammate-tail.py"
+RETASK = SCRIPTS / "retask.py"
+STATUS = ADMIRAL_DRIVER / "status.py"
 
 OK = 0
 FAILED = 1
 USAGE = 5
 NOT_LISTED = 3
-FIELDS = 4
 
 COPILOT_TOOLS = ["bash", "view", "edit", "create", "glob", "grep"]
 COPILOT_DENIES = [
@@ -39,6 +39,23 @@ COPILOT_DENIES = [
     "shell(gh pr create:*)",
     "shell(gh api:*)",
     "shell(gh issue:*)",
+]
+# what drivers/copilot gives a read-only teammate outside a ship
+COPILOT_READ_ONLY = [
+    "--available-tools",
+    "bash",
+    "view",
+    "glob",
+    "grep",
+    "--deny-tool=write",
+    "--allow-tool",
+    "shell(git log)",
+    "shell(git show)",
+    "shell(git diff)",
+    "shell(git status)",
+    "shell(gh pr view)",
+    "shell(gh pr diff)",
+    "shell(gh issue view)",
 ]
 
 
@@ -112,7 +129,6 @@ class TestCodexWriterLaunch(LaunchCase):
         )
         self.assertEqual(self.w.calls("codex"), [])
         self.assertEqual([self.w.registry()[-1][i] for i in (0, 1, 3)], ["alpha", "alpha", "-"])
-        self.assertFalse((self.w.team / "admiral-delegated").exists())
 
     def test_arg_values_in_order_with_an_effort(self):
         self.w.write_team_env(harness="codex", extra=["MODEL_TEST_WRITER=gpt-5.5", "EFFORT_TEST_WRITER=high"])
@@ -134,6 +150,21 @@ class TestCodexWriterLaunch(LaunchCase):
                 "never",
             ],
         )
+
+    def test_under_autopilot_a_writer_is_still_a_crew_boat(self):
+        _, _, flags, _ = self.crew_launched("--role", "test-writer", ADMIRAL_AUTOPILOT="1")
+        self.assertEqual(flags["--harness"], ["codex"])
+        self.assertEqual(self.w.calls("codex"), [])
+
+    def test_a_boat_admiral_refuses_stops_the_launch_with_its_reason(self):
+        self.w.ctl_write("launch.rc", "1")
+        self.w.ctl_write("launch.msg", "admiral: risk codex-autopilot is not accepted; don't relaunch\n")
+        done = self.launch("--role", "test-writer", ADMIRAL_AUTOPILOT="1")
+        self.assertEqual(len(self.w.crew_calls("launch")), 1, done.text)
+        self.assertEqual(done.code, FAILED, done.text)
+        self.assertIn("risk codex-autopilot is not accepted", done.text)
+        self.assertEqual(self.w.calls("codex"), [])
+        self.assertEqual(self.w.registry(), [])
 
 
 class TestCopilotWriterLaunch(LaunchCase):
@@ -158,6 +189,11 @@ class TestCopilotWriterLaunch(LaunchCase):
         self.assertEqual(groups["--deny-tool"], [COPILOT_DENIES])
         self.assertEqual(groups["--model"], [["gpt-5.5"]])
         self.assertEqual(args[-2:], ["--model", "gpt-5.5"])
+        self.assertEqual(self.w.calls("copilot"), [])
+
+    def test_under_autopilot_a_writer_is_still_a_crew_boat(self):
+        _, _, flags, _ = self.crew_launched("--role", "test-writer", ADMIRAL_AUTOPILOT="1")
+        self.assertEqual(flags["--harness"], ["copilot"])
         self.assertEqual(self.w.calls("copilot"), [])
 
     def test_an_effort_adds_reasoning_effort(self):
@@ -188,243 +224,90 @@ class TestCopilotWriterLaunch(LaunchCase):
         self.assertEqual(self.w.crew_calls("launch"), [])
 
 
-class ReadOnlyDelegation:
-    """A read-only Codex or Copilot teammate runs headless; send, stop, status and tail route by its delegated id."""
+class TestCodexReadOnlyLaunch(LaunchCase):
+    """A read-only Codex teammate is a crew boat in a read-only sandbox."""
 
-    harness = None
-
-    def setUp(self):
-        super().setUp()
-        self.w.write_team_env(harness=self.harness, extra=["MODEL_REVIEWER=gpt-5.5", "EFFORT_REVIEWER=high"])
-        self.w.prompt("alpha")
-        self.w.boats()
-        # a fake kept alive by <tool>.sleep must not outlive a test that failed before it stopped the teammate
-        self.addCleanup(lambda: self.w.run(CLOSE, self.w.team, "alpha"))
-
-    # per-harness knowledge
-    def assert_headless_argv(self, argv):
-        raise NotImplementedError
-
-    def assert_resumed(self, argv, delegated_id):
-        raise NotImplementedError
-
-    @property
-    def tool(self):
-        return self.harness
-
-    def delegate(self, name="alpha", **env):
-        done = self.w.run(LAUNCH, "--read-only", "--role", "reviewer", self.w.team, name, self.w.work, **env)
-        self.assertEqual(done.code, OK, done.text)
-        delegated_id = self.w.registry()[-1][1]
-        # the admiral driver's launch recorded the id it handed over
-        self.assertEqual(self.delegated_file()[-1:], [delegated_id], self.delegated_file())
-        return done, delegated_id
-
-    def delegated_file(self):
-        path = self.w.team / "admiral-delegated"
-        return path.read_text().splitlines() if path.exists() else []
-
-    def wait_idle(self, name="alpha"):
-        """The run's own wrapper writes the report after the fake exits; wait for its marker and a `done` status."""
-        self.assertTrue(self.w.wait_for(self.w.team / "reports" / f"{name}.done"), "no .done marker")
-        delegated_id, deadline = self.delegated_file()[-1], time.time() + 10
-        while self.status_rows().get(delegated_id, [None] * 3)[2] != "done" and time.time() < deadline:
-            time.sleep(0.05)
-
-    def status_rows(self):
-        done = self.w.run(ADMIRAL_DRIVER / "status.py", self.w.team)
-        self.assertEqual((done.code, done.err), (OK, ""), done.text)
-        return {line.split()[0]: line.split() for line in done.out.splitlines()}
-
-    def retask_when_idle(self, name="alpha"):
-        msg = self.w.message("second job\n")
-        for _ in range(40):
-            done = self.w.run(RETASK, self.w.team, name, msg)
-            if "still running" not in done.text:
-                return done
-            time.sleep(0.25)
-        return done
-
-    def test_launch_runs_the_harness_driver_headless_and_calls_admiral_for_nothing(self):
-        done, delegated_id = self.delegate()
-        self.assertEqual(self.w.admiral(), [])
-        self.assertTrue(self.w.wait_finished(self.tool))
-        (call,) = self.w.calls(self.tool)
-        self.assert_headless_argv(call["argv"])
-        self.assertIn("high", " ".join(call["argv"]))
-        self.assertTrue(done.out.startswith(f"launched alpha as background session {delegated_id} in "), done.out)
-
-    # send
-    def test_send_goes_to_the_harness_driver_not_to_crew_send(self):
-        _, delegated_id = self.delegate()
-        self.wait_idle()
-        done = self.retask_when_idle()
-        self.assertEqual(done.code, OK, done.text)
-        self.assertEqual(self.w.crew_calls("send"), [])
-        self.assertTrue(self.w.wait_finished(self.tool, 2))
-        self.assert_resumed(self.w.calls(self.tool)[1]["argv"], delegated_id)
-
-
-class TestCodexReadOnlyDelegation(ReadOnlyDelegation, WorldCase):
     harness = "codex"
 
-    def assert_headless_argv(self, argv):
-        self.assertEqual(argv[:1], ["exec"])
-        self.assertIn("--json", argv)
-        self.assertEqual(argv[argv.index("-s") + 1], "read-only")
-        self.assertIn("--ignore-rules", argv)
+    def team_extra(self):
+        return ["MODEL_REVIEWER=gpt-5.5", "EFFORT_REVIEWER=high"]
 
-    def assert_resumed(self, argv, delegated_id):
-        self.assertEqual(argv[:2], ["exec", "resume"])
-        self.assertIn(delegated_id, argv)
+    def assert_read_only(self, args):
+        self.assertEqual([args[i + 1] for i, a in enumerate(args) if a == "-s"], ["read-only"], args)
+        self.assertNotIn("workspace-write", args)
+        self.assertNotIn(f"{self.w.team}/reports", args)
+        self.assertEqual(self.w.calls("codex"), [])
 
-    def test_the_read_only_teammate_still_writes_its_report(self):
-        self.delegate()
-        self.wait_idle()
-        self.assertEqual((self.w.team / "reports" / "alpha.md").read_text().strip(), f"{self.tool} report text")
+    def test_a_reviewer_is_a_boat_with_its_model_and_effort(self):
+        _, _, flags, args = self.crew_launched("--read-only", "--role", "reviewer")
+        self.assertEqual(flags["--harness"], ["codex"])
+        self.assert_read_only(args)
+        self.assertEqual(args[args.index("-m") + 1], "gpt-5.5")
+        self.assertIn("model_reasoning_effort=high", [unquoted(a) for a in args])
 
-    def test_a_name_and_role_admiral_would_refuse_still_launch(self):
-        self.w.write_team_env(harness=self.harness, extra=["MODEL_ODD_ROLE=gpt-5.5"])
-        self.w.prompt("Mixed_Case.1")
-        done = self.w.run(LAUNCH, "--read-only", "--role", "Odd_Role", self.w.team, "Mixed_Case.1", self.w.work)
-        self.assertEqual(done.code, OK, done.text)
-        self.assertNotIn("lowercase", done.text)
-        self.assertEqual(self.w.admiral(), [])
-        self.assertEqual(self.delegated_file()[-1:], [self.w.registry()[-1][1]])
-
-    def test_a_failed_harness_launch_records_nothing(self):
-        _, first = self.delegate()
-        self.w.prompt("beta")
-        (self.w.bin / self.tool).unlink()
-        done = self.w.run(LAUNCH, "--read-only", "--role", "reviewer", self.w.team, "beta", self.w.work)
-        self.assertNotEqual(done.code, OK)
-        self.assertEqual(self.delegated_file(), [first])
-        self.assertEqual([row[0] for row in self.w.registry()], ["alpha"])
-
-    def test_a_writer_launched_beside_it_is_not_delegated(self):
-        _, delegated_id = self.delegate()
-        self.w.prompt("beta")
-        self.w.boats(boat("beta", last_activity=rfc3339(time.time())))
-        done = self.w.run(LAUNCH, "--role", "test-writer", self.w.team, "beta", self.w.work)
-        self.assertEqual(done.code, OK, done.text)
-        self.assertEqual(len(self.w.crew_calls("launch")), 1)
-        self.assertEqual(self.delegated_file(), [delegated_id])
-
-    def test_stop_and_close_go_to_the_harness_driver_and_close_no_boat(self):
-        self.w.ctl_write(f"{self.tool}.sleep", "20")
-        _, delegated_id = self.delegate()
-        done = self.w.run(ADMIRAL_DRIVER / "stop.py", self.w.team, delegated_id)
-        self.assertEqual(done.code, OK, done.text)
-        self.assertEqual(self.status_rows()[delegated_id][2], "stopped")
-        done = self.w.run(CLOSE, self.w.team, "alpha")
-        self.assertEqual(done.code, OK, done.text)
-        self.assertEqual(self.w.crew_calls("close"), [])
-
-    def test_status_prints_the_boats_and_then_the_delegated_teammate(self):
-        _, delegated_id = self.delegate()
-        self.w.register("beta")
-        self.w.boats(boat("beta", "underway", last_activity="2026-10-25T10:00:00Z"))
-        self.wait_idle()
-        rows = self.status_rows()
-        self.assertEqual(rows["beta"][2:], ["working", "1792922400"])
-        self.assertEqual(rows[delegated_id][2], "done", rows)
-        self.assertTrue(all(len(r) == FIELDS for r in rows.values()), rows)
-        out = self.w.run(ADMIRAL_DRIVER / "status.py", self.w.team).out.splitlines()
-        self.assertEqual(len([line for line in out if line.startswith(delegated_id)]), 1, out)
-
-    def test_a_working_delegated_teammate_reads_as_working(self):
-        self.w.ctl_write(f"{self.tool}.sleep", "20")
-        _, delegated_id = self.delegate()
-        self.w.boats()
-        self.assertEqual(self.status_rows()[delegated_id][2], "working")
-        self.w.run(CLOSE, self.w.team, "alpha")
-
-    def test_a_delegated_id_is_never_missing_when_the_listing_lacks_it(self):
-        _, delegated_id = self.delegate()
-        self.w.boats(boat("someone-else"))
-        self.assertNotEqual(self.status_rows()[delegated_id][2], "missing")
-
-    def test_watch_does_not_call_a_working_delegated_teammate_gone(self):
-        self.w.ctl_write(f"{self.tool}.sleep", "20")
-        self.delegate()
-        done = self.w.run(WATCH, "--until-event", 1, self.w.team)
-        self.assertEqual(done.out.splitlines(), ["WATCH timeout 1"])
-        self.w.run(CLOSE, self.w.team, "alpha")
-
-    def test_status_with_a_failed_listing_exits_3_even_if_every_teammate_is_delegated(self):
-        self.delegate()
-        self.w.ctl_write("list.rc", "1")
-        done = self.w.run(ADMIRAL_DRIVER / "status.py", self.w.team)
-        self.assertEqual((done.code, done.out), (NOT_LISTED, ""))
-
-    def test_stop_says_why_when_the_listing_is_down_and_stops_nothing(self):
-        _, delegated_id = self.delegate()
-        self.assertTrue(self.w.wait_finished(self.tool))
-        self.w.ctl_write("list.rc", "1")
-        done = self.w.run(ADMIRAL_DRIVER / "stop.py", self.w.team, delegated_id)
-        self.assertNotEqual(done.code, OK)
-        self.assertIn("nothing stopped", done.text)
-        self.assertEqual(self.w.crew_calls("close"), [])
-
-    def test_an_id_that_is_an_open_crew_boats_name_is_not_delegated(self):
-        """A Copilot writer can write the team dir, so it could put a live boat's name in the file to steer `stop`."""
-        _, delegated_id = self.delegate()
-        self.assertTrue(self.w.wait_finished(self.tool))
-        before = len(self.w.calls(self.tool))
-        self.w.boats(boat(delegated_id, "underway"))
-        done = self.w.run(ADMIRAL_DRIVER / "stop.py", self.w.team, delegated_id)
-        self.assertEqual(done.code, OK, done.text)
-        self.assertEqual([c[:3] for c in self.w.crew_calls("close")], [["crew", "close", delegated_id]])
-        self.assertEqual(len(self.w.calls(self.tool)), before)
-
-    def test_an_id_with_no_registry_row_is_not_delegated(self):
-        _, delegated_id = self.delegate()
-        self.assertTrue(self.w.wait_finished(self.tool))
-        (self.w.team / "teammates.tsv").unlink()
-        self.w.register("beta")
-        msg = self.w.message()
-        before = len(self.w.calls(self.tool))
-        self.w.run(ADMIRAL_DRIVER / "send.py", self.w.team, delegated_id, msg)
-        self.assertEqual(len(self.w.calls(self.tool)), before)
-        self.assertEqual([c[:3] for c in self.w.crew_calls("send")], [["crew", "send", delegated_id]])
-
-    def test_tail_is_the_codex_drivers_not_the_raw_one(self):
-        self.delegate()
-        self.wait_idle()
-        done = self.w.run(TAIL, self.w.team, "alpha", 3)
-        self.assertEqual(done.code, OK, done.text)
-        lines = done.out.splitlines()
-        self.assertTrue(lines[0].startswith("transcript: "), lines)
-        self.assertEqual(lines[-1], "SAID  codex report text")
-        self.assertEqual(self.w.crew_calls("close"), [])
+    def test_under_autopilot_a_crew_member_reviewer_is_a_boat_too(self):
+        _, _, flags, args = self.crew_launched(
+            "--read-only", "--role", "reviewer", "--member", "crew-lead", ADMIRAL_AUTOPILOT="1"
+        )
+        self.assertEqual((flags["--harness"], flags["--member"]), (["codex"], ["crew-lead"]))
+        self.assert_read_only(args)
 
 
-class TestCopilotReadOnlyDelegation(ReadOnlyDelegation, WorldCase):
+class TestCopilotReadOnlyLaunch(LaunchCase):
+    """A read-only Copilot teammate is a crew boat with the read-only tool lists."""
+
     harness = "copilot"
 
-    def assert_headless_argv(self, argv):
-        self.assertIn("-p", argv)
-        self.assertIn("-s", argv)
-        self.assertIn("--session-id", argv)
-        self.assertIn("--no-ask-user", argv)
+    def team_extra(self):
+        return ["MODEL_REVIEWER=gpt-5.5", "EFFORT_REVIEWER=high"]
 
-    def assert_resumed(self, argv, delegated_id):
-        self.assertIn("-p", argv)
-        self.assertEqual(argv[argv.index("--session-id") + 1], delegated_id)
+    def assert_read_only(self, args):
+        self.assertIn("--available-tools", args)
+        start = args.index("--available-tools")
+        end = start + len(COPILOT_READ_ONLY)
+        self.assertEqual(args[start:end], COPILOT_READ_ONLY)
+        # nothing more is allowed: the list ends there
+        self.assertTrue(end == len(args) or args[end].startswith("-"), args)
+        self.assertEqual((args.count("--available-tools"), args.count("--allow-tool")), (1, 1), args)
+        for loose in ("--allow-all-tools", "edit", "create"):
+            self.assertNotIn(loose, args)
+        self.assertEqual(self.w.calls("copilot"), [])
 
-    def test_tail_is_the_copilot_drivers_not_the_raw_one(self):
-        _, delegated_id = self.delegate()
-        events = self.w.home / ".copilot" / "session-state" / delegated_id / "events.jsonl"
-        events.parent.mkdir(parents=True)
-        events.write_text(json.dumps({"type": "assistant.message", "data": {"content": "all done"}}) + "\n")
-        done = self.w.run(TAIL, self.w.team, "alpha", 3)
-        self.assertEqual(done.code, OK, done.text)
-        lines = done.out.splitlines()
-        self.assertTrue(lines[0].startswith(f"transcript: {events}"), lines)
-        self.assertEqual(lines[-1], "SAID  all done")
+    def test_a_reviewer_is_a_boat_with_its_model_and_effort(self):
+        _, _, flags, args = self.crew_launched("--read-only", "--role", "reviewer")
+        self.assertEqual(flags["--harness"], ["copilot"])
+        self.assert_read_only(args)
+        self.assertEqual(args[args.index("--model") + 1], "gpt-5.5")
+        self.assertEqual(args[args.index("--reasoning-effort") + 1], "high")
+
+    def test_under_autopilot_a_crew_member_reviewer_is_a_boat_too(self):
+        _, _, flags, args = self.crew_launched(
+            "--read-only", "--role", "reviewer", "--member", "crew-lead", ADMIRAL_AUTOPILOT="1"
+        )
+        self.assertEqual((flags["--harness"], flags["--member"]), (["copilot"], ["crew-lead"]))
+        self.assert_read_only(args)
+
+    def test_a_boat_admiral_refuses_is_not_replaced_by_a_session_of_its_own(self):
+        self.w.ctl_write("launch.rc", "1")
+        self.w.ctl_write("launch.msg", 'admiral: --arg "--allow-tool" is refused\n')
+        done = self.launch("--read-only", "--role", "reviewer", ADMIRAL_AUTOPILOT="1")
+        self.assertEqual(len(self.w.crew_calls("launch")), 1, done.text)
+        self.assertEqual(done.code, FAILED, done.text)
+        self.assertIn('"--allow-tool" is refused', done.text)
+        self.assertEqual(self.w.calls("copilot"), [])
+        self.assertEqual(self.w.registry(), [])
 
 
-class TestReadOnlyWithoutAHarnessDriver(WorldCase):
+class TestLaunchRefusedBeforeAdmiral(WorldCase):
+    def test_a_read_only_codex_teammate_with_a_name_admiral_would_refuse_exits_5(self):
+        self.w.write_team_env(harness="codex", extra=["MODEL_REVIEWER=gpt-5.5"])
+        self.w.prompt("Mixed_Case.1")
+        done = self.w.run(LAUNCH, "--read-only", "--role", "reviewer", self.w.team, "Mixed_Case.1", self.w.work)
+        self.assertEqual(done.code, USAGE, done.text)
+        self.assertIn("Mixed_Case.1", done.text)
+        self.assertEqual(self.w.crew_calls("launch"), [])
+        self.assertEqual(self.w.calls("codex"), [])
+
     def test_an_unknown_harness_read_only_launch_exits_5_with_a_message(self):
         self.w.write_team_env(harness="nosuch", extra=["MODEL_REVIEWER=x"])
         self.w.prompt("alpha")
@@ -507,6 +390,179 @@ class TestCodexRawTail(WorldCase):
         done = self.w.run(TAIL, self.w.team, "alpha", 5)
         self.assertEqual(done.code, NOT_LISTED, done.text)
         self.assertEqual(len(self.w.crew_calls("list")), 1)
+
+
+def stamped(at, kind, key, body):
+    """A transcript line; both harnesses stamp theirs to the millisecond."""
+    when = f"{time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime(at))}.{int(at % 1 * 1000):03d}Z"
+    return {"timestamp": when, "type": kind, key: body}
+
+
+def codex_job(at):
+    """The line a Codex rollout records a message given to the session with."""
+    payload = {"type": "item_completed", "turn_id": "t1", "item": {"type": "UserMessage"}}
+    return stamped(at, "event_msg", "payload", payload)
+
+
+def codex_end(message, at):
+    """The line a Codex rollout ends a turn with."""
+    payload = {"type": "task_complete", "turn_id": "t1", "last_agent_message": message}
+    return stamped(at, "event_msg", "payload", payload)
+
+
+def codex_turn(message, at):
+    return [codex_job(at), codex_end(message, at)]
+
+
+def copilot_job(at, **data):
+    return stamped(at, "user.message", "data", {"content": "You are teammate alpha.", **data})
+
+
+def copilot_end(message, at):
+    """A Copilot turn's end: a message that calls a tool, then the closing one."""
+
+    def said(text, tools):
+        return stamped(at, "assistant.message", "data", {"content": text, "toolRequests": tools})
+
+    closed = stamped(at, "assistant.turn_end", "data", {"turnId": "1"})
+    return [said("looking first", [{"name": "view"}]), said(message, []), closed]
+
+
+def copilot_turn(message, at):
+    return [copilot_job(at, delivery="idle"), *copilot_end(message, at)]
+
+
+class ReportCase(LaunchCase):
+    """A read-only boat writes no file, so the status poll saves its closing message as its report."""
+
+    def turns(self, *lines, state="idle"):
+        transcript = self.w.root / "transcript.jsonl"
+        transcript.write_text("".join(json.dumps(line) + "\n" for line in lines))
+        self.w.boats(boat("alpha", state, last_activity=rfc3339(time.time()), transcript=str(transcript)))
+        done = self.w.run(STATUS, self.w.team)
+        self.assertEqual((done.code, done.err), (OK, ""), done.text)
+        return done
+
+    def report(self):
+        report, marker = self.w.team / "reports" / "alpha.md", self.w.team / "reports" / "alpha.done"
+        self.assertEqual(report.exists(), marker.exists())
+        return report.read_text() if report.exists() else None
+
+    def backdated_marker(self):
+        marker = self.w.team / "reports" / "alpha.done"
+        os.utime(marker, (0, 0))
+        return marker
+
+    def retask(self):
+        message = self.w.root / "round2.md"
+        message.write_text("again\n")
+        done = self.w.run(RETASK, self.w.team, "alpha", message)
+        self.assertEqual(done.code, OK, done.text)
+
+
+class TestCodexReadOnlyReport(ReportCase):
+    def test_the_closing_message_of_a_finished_turn_is_the_report(self):
+        self.crew_launched("--read-only", "--role", "reviewer")
+        self.turns(*codex_turn("## Findings\nnone", time.time()))
+        self.assertEqual(self.report(), "## Findings\nnone\n")
+
+    def test_a_finished_turn_counts_when_the_boat_reads_as_underway_again(self):
+        self.crew_launched("--read-only", "--role", "reviewer")
+        self.turns(*codex_turn("findings", time.time()), state="underway")
+        self.assertEqual(self.report(), "findings\n")
+
+    def test_a_turn_that_ended_before_the_job_was_given_is_not_its_report(self):
+        self.crew_launched("--read-only", "--role", "reviewer")
+        self.turns(*codex_turn("an earlier job", time.time() - 60))
+        self.assertIsNone(self.report())
+
+    def test_a_writer_boat_writes_its_own_report(self):
+        self.crew_launched("--role", "test-writer")
+        self.turns(*codex_turn("done", time.time()))
+        self.assertIsNone(self.report())
+
+    def test_the_old_turn_that_ends_after_a_re_task_is_not_the_new_jobs_report(self):
+        self.crew_launched("--read-only", "--role", "reviewer")
+        first_job = codex_job(time.time())
+        self.retask()
+        old_end = codex_end("first round", time.time() + 1)
+        self.turns(first_job, old_end)
+        self.assertIsNone(self.report())
+        self.turns(first_job, old_end, *codex_turn("second round", time.time() + 2))
+        self.assertEqual(self.report(), "second round\n")
+
+    def test_a_re_tasked_boat_replaces_its_report_with_the_new_jobs(self):
+        self.crew_launched("--read-only", "--role", "reviewer")
+        first = codex_turn("first round", time.time())
+        self.turns(*first)
+        marker = self.backdated_marker()
+        self.retask()
+        self.turns(*first)
+        self.assertEqual(marker.stat().st_mtime, 0)
+        self.turns(*first, *codex_turn("second round", time.time() + 1))
+        self.assertEqual(self.report(), "second round\n")
+        self.assertGreater(marker.stat().st_mtime, 0)
+
+    def test_a_later_closing_message_replaces_the_report(self):
+        self.crew_launched("--read-only", "--role", "reviewer")
+        first = codex_turn("half the findings", time.time())
+        self.turns(*first)
+        marker = self.backdated_marker()
+        self.turns(*first, codex_end("all the findings", time.time() + 1))
+        self.assertEqual(self.report(), "all the findings\n")
+        self.assertGreater(marker.stat().st_mtime, 0)
+
+    def test_a_closing_message_with_carriage_returns_is_saved_once(self):
+        self.crew_launched("--read-only", "--role", "reviewer")
+        turn = codex_turn("## Findings\r\nnone", time.time())
+        self.turns(*turn)
+        marker = self.w.team / "reports" / "alpha.done"
+        later = time.time() + 1000
+        os.utime(marker, (later, later))
+        self.turns(*turn)
+        self.assertEqual(marker.stat().st_mtime, later)
+        self.assertEqual((self.w.team / "reports" / "alpha.md").read_bytes(), b"## Findings\r\nnone\n")
+
+    def test_a_report_that_cant_be_saved_still_lists_the_boat(self):
+        self.crew_launched("--read-only", "--role", "reviewer")
+        reports = self.w.team / "reports"
+        shutil.rmtree(reports, ignore_errors=True)
+        reports.write_text("in the way\n")
+        done = self.turns(*codex_turn("findings", time.time()))
+        self.assertTrue(done.out.startswith("alpha "), done.text)
+
+
+class TestCopilotReadOnlyReport(ReportCase):
+    harness = "copilot"
+
+    def test_a_boat_still_working_has_no_report(self):
+        self.crew_launched("--read-only", "--role", "reviewer")
+        self.turns(*copilot_turn("half way", time.time()), state="underway")
+        self.assertIsNone(self.report())
+
+    def test_the_closing_message_of_a_finished_turn_is_the_report(self):
+        self.crew_launched("--read-only", "--role", "reviewer")
+        self.turns(*copilot_turn("## Findings\nnone", time.time()))
+        self.assertEqual(self.report(), "## Findings\nnone\n")
+
+    def test_a_job_steered_into_a_running_turn_gets_its_report(self):
+        self.crew_launched("--read-only", "--role", "reviewer")
+        first_job = copilot_job(time.time(), delivery="idle")
+        self.retask()
+        old = copilot_end("before the new job", time.time() + 1)
+        self.turns(first_job, *old)
+        self.assertIsNone(self.report())
+        steered = copilot_job(time.time() + 2, delivery="steering")
+        self.turns(first_job, *old, steered, *copilot_end("after it", time.time() + 3))
+        self.assertEqual(self.report(), "after it\n")
+
+    def test_a_message_copilot_writes_itself_is_not_a_new_job(self):
+        self.crew_launched("--read-only", "--role", "reviewer")
+        self.retask()
+        injected = copilot_job(time.time() + 1, source="memory")
+        sub = {**copilot_job(time.time() + 1), "agentId": "sub"}
+        self.turns(injected, sub, *copilot_end("before the new job", time.time() + 2))
+        self.assertIsNone(self.report())
 
 
 if __name__ == "__main__":

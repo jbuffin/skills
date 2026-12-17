@@ -3,20 +3,17 @@
 
 import subprocess
 
-from admiral_lib import Team, boats_named, crew_list, delegate_if, main, ship_arg, usage
+from admiral_lib import Team, boats_named, crew_list, main, ship_arg, usage
 
 ARGS = 2
 
 
 def run(argv):
-    # Closes the crew boat when `crew list` shows it; exits 0 unless it was anchored (still closed, exits 1). A
-    # delegated teammate is no crew boat: its harness driver's stop runs instead.
+    # Closes the crew boat when `crew list` shows it; exits 0 unless it was anchored (still closed, exits 1).
     if len(argv) != ARGS:
         return usage(__doc__)
     team = Team(argv[0])
     ident = argv[1]
-    delegate_if(team, "stop", ident, argv)
-    # a delegated teammate can't be told from a planted id while the listing is down, so nothing is stopped
     listing = crew_list(team)
     if listing is None:
         print("can't list crew boats; nothing stopped")

@@ -124,26 +124,6 @@ class TestLaunchInsideAdmiral(LockCase):
         self.assertEqual(args[0], "--no-ask-user")
         self.assertEqual(self.row("impl")[5], "copilot")
 
-    def test_a_locked_read_only_reviewer_is_delegated_headless(self):
-        self.w.write_team_env(extra=["HARNESS_REVIEWER=codex", "MODEL_REVIEWER=gpt-5.5"])
-        done = self.launch("rev", "--read-only", role="reviewer", ship=SHIP)
-        self.assertEqual(done.code, 0, done.text)
-        self.assertEqual(self.w.crew_calls("launch"), [])
-        self.assertTrue(self.w.wait_finished("codex"), self.w.calls("codex"))
-        self.assertEqual(self.row("rev")[5], "codex")
-
-    def test_autopilot_runs_a_locked_codex_teammate_headless_and_keeps_claude_on_crew_launch(self):
-        done = self.launch("impl", ship=SHIP, ADMIRAL_AUTOPILOT="1")
-        self.assertEqual(done.code, 0, done.text)
-        self.assertEqual(self.w.crew_calls("launch"), [])
-        self.assertTrue(self.w.wait_finished("codex"), self.w.calls("codex"))
-        self.assertEqual(self.row("impl")[5], "codex")
-        control = self.launch("tw", role="test-writer", ship=SHIP, ADMIRAL_AUTOPILOT="1")
-        self.assertEqual(control.code, 0, control.text)
-        (argv,) = self.w.crew_calls("launch")
-        flags, _ = split_launch(self, argv, "tw")
-        self.assertEqual(flags["--harness"], ["claude"])
-
 
 class TestCloseRetaskTail(LockCase):
     def test_close_stops_a_codex_teammate_on_codex_and_keeps_its_harness(self):
@@ -314,7 +294,7 @@ class TestWatchdogAndCloseGroupByHarness(LockCase):
 
 
 class TestWatchdogInsideAdmiral(LockCase):
-    def test_autopilot_splits_the_listing_between_admiral_and_codex(self):
+    def test_autopilot_lists_a_locked_codex_teammate_through_admiral_too(self):
         scripts = copied_scripts(self.w)
         log = self.w.root / "driver.log"
         for name in ("admiral", "codex"):
@@ -322,9 +302,7 @@ class TestWatchdogInsideAdmiral(LockCase):
         self.w.register("ca", "c1")
         self.six_column_row("cx", "codex", "x1")
         self.w.run(scripts / "watch-teammates.py", "--until-event", "1", self.w.team, timeout=30, ADMIRAL_AUTOPILOT="1")
-        self.assertEqual(
-            sorted(log.read_text().splitlines()), ["admiral TEAMMATE_HARNESS=claude", "codex TEAMMATE_HARNESS=codex"]
-        )
+        self.assertEqual(log.read_text().splitlines(), ["admiral TEAMMATE_HARNESS=claude"])
 
 
 if __name__ == "__main__":
