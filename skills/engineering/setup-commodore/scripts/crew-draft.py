@@ -67,7 +67,8 @@ def target_dir(target, repo):
 
 def read_text(path):
     with open(path, "rb") as f:
-        return f.read().decode("utf-8", "replace")
+        # a kept \r breaks the frontmatter match, and Windows prints it as \r\r\n
+        return f.read().decode("utf-8", "replace").replace("\r\n", "\n")
 
 
 def env_value(run, key):

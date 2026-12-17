@@ -156,6 +156,14 @@ class TestSkills(DraftCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(done.stdout.splitlines(), [f"alpha\t{skill_file}\tAlpha does things"])
 
+    def test_a_skill_file_with_crlf_lines_is_described_like_one_with_lf(self):
+        skill_file = self.stub_skill()
+        skill_file.write_bytes(b"---\r\nname: alpha\r\ndescription: >\r\n  Alpha does\r\n  things\r\n---\r\n")
+        run, _ = self.init("user", "fake")
+        done = self.draft("skills", run)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stdout.splitlines(), [f"alpha\t{skill_file}\tAlpha does things"])
+
     def stub_skill(self, run_harness="fake", description="Alpha does things"):
         skill_file = self.w.root / "alpha" / "SKILL.md"
         skill_file.parent.mkdir(exist_ok=True)
