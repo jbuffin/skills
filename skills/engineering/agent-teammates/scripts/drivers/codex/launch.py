@@ -15,6 +15,7 @@ from codex_lib import (
     codex_on_path,
     live_named,
     main,
+    read_only_refusal,
     secret_args,
     start_turn,
     toml_str,
@@ -70,17 +71,27 @@ def failed(session, proc):
     return 1
 
 
+def refused(team, name, ro, workdir):
+    """(exit code, why) when the launch can't go ahead, or None."""
+    if not codex_on_path():
+        return 1, "codex is not on PATH"
+    if live_named(team, name):
+        return 5, f"a live Codex session is already named {name}; close it first or pick another name"
+    why = read_only_refusal(team, ro, workdir)
+    return (1, why) if why else None
+
+
 def run(argv):
     if len(argv) != ARGS:
         return usage(__doc__)
     team = Team(argv[0])
     name, workdir, model, prompt = argv[1:5]
-    if not codex_on_path():
-        print("codex is not on PATH")
-        return 1
-    if live_named(team, name):
-        print(f"a live Codex session is already named {name}; close it first or pick another name")
-        return 5
+    ro = argv[5] == "1"
+    refusal = refused(team, name, ro, workdir)
+    if refusal:
+        code, why = refusal
+        print(why)
+        return code
     pid = os.getpid()
     session = Session(
         name=name,
@@ -90,7 +101,7 @@ def run(argv):
         model=model,
         # TEAMMATE_EFFORT is the role's EFFORT_<ROLE> (empty: pass none).
         effort=os.environ.get("TEAMMATE_EFFORT", ""),
-        ro=argv[5] == "1",
+        ro=ro,
         workdir=workdir,
         events=str(team.dir / f"codex-{name}.{pid}.events"),
         errlog=str(team.dir / f"codex-{name}.{pid}.err"),

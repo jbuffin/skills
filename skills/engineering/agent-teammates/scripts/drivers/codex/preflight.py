@@ -12,7 +12,8 @@ import subprocess
 import sys
 import tempfile
 
-from codex_lib import Team, codex_env, codex_on_path, home_dir, read_env_file, toml_str
+from codex_lib import LEVEL_FIX, Team, codex_env, codex_on_path, detected_level, home_dir, read_env_file, toml_str
+from supervisor import command as runnable
 
 ARGS = 2
 # the command prefixes writers need, as prefix_rule patterns; rules are user-level (~/.codex/rules). An allow rule runs
@@ -223,7 +224,13 @@ def run(argv, env=None):
     """(exit code, stdout, stderr) of argv; 127 when it can't start."""
     try:
         done = subprocess.run(
-            argv, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, errors="replace", check=False
+            runnable(argv),
+            env=env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            check=False,
         )
     except OSError as err:
         return 127, "", str(err)
@@ -251,14 +258,43 @@ def sandbox_fix(stderr):
         return (
             f"AppArmor restricts user namespaces; {step}add the AppArmor profile for the bwrap Codex uses, from {DOCS}"
         )
+    first = error_line(stderr)
+    return f"{first} (see {DOCS})" if first else f"see {DOCS}"
+
+
+def error_line(stderr):
     # the line reaches a terminal and an agent, so no control sequences
     lines = ("".join(c for c in line if c.isprintable()).strip() for line in stderr.splitlines())
-    first = next((line for line in lines if line and not PANIC_HEADER.match(line)), "")[:MAX_STDERR]
-    return f"{first} (see {DOCS})" if first else f"see {DOCS}"
+    return next((line for line in lines if line and not PANIC_HEADER.match(line)), "")[:MAX_STDERR]
+
+
+def check_windows_sandbox(env):
+    """The detected level and a real writer run; returns 1 when there's no sandbox or writers can't start."""
+    level = detected_level(env)
+    rw_code, _, rw_err = codex_sandbox(env, "workspace-write", sys.executable, "-c", "pass")
+    broken = []
+    if level == "none":
+        broken.append("the Windows sandbox level is none, so read-only roles aren't isolated")
+    elif level == "unelevated":
+        print(
+            "WARN  codex sandbox: the Windows sandbox level is unelevated, a restricted token with no job or"
+            " AppContainer"
+        )
+    if rw_code != 0:
+        broken.append(f"a workspace-write run exited {rw_code}, so writers can't start: {error_line(rw_err)}")
+    if broken:
+        fix = LEVEL_FIX if level == "none" else f"see {DOCS}"
+        print(f"FAIL  codex sandbox: {'; '.join(broken)}. Fix: {fix}")
+        return 1
+    if level != "unelevated":
+        print(f"OK    codex sandbox: the Windows sandbox level is {level} and workspace-write runs")
+    return 0
 
 
 def check_sandbox(env):
     """Two real runs through codex's sandbox; returns 1 when read-only lets a write through or writers can't start."""
+    if sys.platform == "win32":
+        return check_windows_sandbox(env)
     with tempfile.TemporaryDirectory() as tmp:
         probe = os.path.join(tmp, "probe")
         ro_code, _, ro_err = codex_sandbox(env, "read-only", "sh", "-c", f"touch {shlex.quote(probe)}")

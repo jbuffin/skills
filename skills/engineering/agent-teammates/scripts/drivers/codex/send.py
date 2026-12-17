@@ -9,6 +9,7 @@ from codex_lib import (
     Team,
     codex_on_path,
     main,
+    read_only_refusal,
     secret_args,
     start_turn,
     toml_str,
@@ -49,6 +50,7 @@ def run(argv):
     team = Team(argv[0])
     session = Session.load(team, argv[1])
     why = refused(team, session, argv)
+    why = why or read_only_refusal(team, session.ro, session.workdir)
     if why:
         print(why)
         return 1
