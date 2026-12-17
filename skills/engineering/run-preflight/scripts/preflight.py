@@ -258,6 +258,12 @@ def works_as_python(path: str) -> bool:
     return not (done.returncode and "Python was not found" in done.stderr)
 
 
+def no_credential_manager() -> bool:
+    if sys.platform != "win32":
+        return False
+    return run(sys.executable, str(HERE / "secret_win.py"), "probe").stdout.strip() == "dpapi"
+
+
 def check_tools(tools: list[str]) -> None:
     for tool in tools:
         path = shutil.which(tool)
@@ -269,7 +275,10 @@ def check_tools(tools: list[str]) -> None:
             bad(f"{tool} not on PATH")
     if "gh" in tools:
         if run("gh", "auth", "status").returncode:
-            bad("gh not authenticated (gh auth login)")
+            hint = ""
+            if no_credential_manager():
+                hint = "; this session can't reach Credential Manager, so set GH_TOKEN"
+            bad(f"gh not authenticated (gh auth login){hint}")
         else:
             ok("gh authenticated")
 

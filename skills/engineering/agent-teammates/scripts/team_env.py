@@ -20,7 +20,7 @@ QUOTED_VALUE = re.compile(r"""\s*(["'])(.*?)\1(?:\s+#.*)?""")
 COMMENT = re.compile(r"(?:^|(?<=\s))#")
 HARNESS_NAME = re.compile(r"[a-z0-9-]+")
 TEAMMATE_NAME = re.compile(r"[A-Za-z0-9._-]+")
-SECRET_BACKENDS = ("keychain", "secret-service", "keyctl", "systemd-creds", "op", "pass", "bw")
+SECRET_BACKENDS = ("keychain", "secret-service", "keyctl", "systemd-creds", "op", "pass", "bw", "wincred", "dpapi")
 CMUX_DEFAULT = "/Applications/cmux.app/Contents/Resources/bin/cmux"
 # The defaults of the team.env table in SKILL.md.
 DEFAULTS = {

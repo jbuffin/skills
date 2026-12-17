@@ -22,7 +22,7 @@ A teammate is a background `copilot -p` run in its own process group, with a fix
    - a writer turn on `MODEL_IMPLEMENTER` (else the read-only turn's model), with the writer permission flags and the run's script directories, which fails when it can't run `evidence.py` in a throwaway git dir. The `FAIL` line names Copilot's path guard and `--add-dir`. This turn runs only when the read-only one passed. It uses no `EFFORT_<ROLE>`, so a bad effort still passes here.
 
    A bad model name fails with copilot's own message. Allow up to 240 s for the two turns.
-4. Copilot uses the engineer's existing sign-in. Have them sign in before the run.
+4. Copilot uses the engineer's existing sign-in. Have them sign in before the run. A Windows session over key-auth SSH can't reach that sign-in (it has no Credential Manager): there, have the engineer store a fine-grained PAT with only the **Copilot Requests** permission as `agent-team/copilot/github-token` with secret-store, or set `COPILOT_GITHUB_TOKEN`; the driver passes the stored token to every turn.
 
 ## Settings in `team.env`
 

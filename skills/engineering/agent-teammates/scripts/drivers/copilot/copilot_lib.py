@@ -6,6 +6,7 @@ import glob
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -24,6 +25,12 @@ REPORT_NAME = re.compile(r"[A-Za-z0-9._-]+")
 SKILL_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 START_WAIT = 10
 SUPERVISE_ARGS = 4
+PREFLIGHT_SCRIPTS = Path(__file__).resolve().parents[4] / "run-preflight" / "scripts"
+SECRET_RUN = PREFLIGHT_SCRIPTS / "secret-run.py"
+TOKEN_ITEM = "agent-team/copilot/github-token"
+TOKEN_VAR = "COPILOT_GITHUB_TOKEN"
+STORED = "stored"
+MISSING = "missing"
 
 
 def setting(team, key):
@@ -40,6 +47,35 @@ def copilot_env(team):
     if backend:
         over["AGENT_TEAM_SECRET_BACKEND"] = backend
     return child_env(over)
+
+
+def token_state(team):
+    """STORED or MISSING when this Windows session has no Credential Manager and exports no token, else ""."""
+    if sys.platform != "win32" or os.environ.get(TOKEN_VAR):
+        return ""
+    probe = [sys.executable, str(PREFLIGHT_SCRIPTS / "secret_win.py"), "probe"]
+    try:
+        done = subprocess.run(probe, stdin=subprocess.DEVNULL, capture_output=True, check=False)
+        # any other answer, a failed probe included, leaves the call as it is
+        if done.returncode or done.stdout.strip() != b"dpapi":
+            return ""
+        present = [sys.executable, str(PREFLIGHT_SCRIPTS / "secret-backend.py"), "present", TOKEN_ITEM]
+        found = subprocess.run(
+            present, env=copilot_env(team), stdin=subprocess.DEVNULL, capture_output=True, check=False
+        )
+    except OSError:
+        return ""
+    return STORED if found.returncode == 0 else MISSING
+
+
+def with_token(argv, state, cwd=None):
+    """argv, run by secret-run.py with the stored token in its environment when `state` is STORED."""
+    if state != STORED:
+        return argv
+    # secret-run.py finds only .exe and .com by name, so it gets the program already resolved
+    program, *args = supervisor.command(argv, cwd)
+    program = shutil.which(program) or program
+    return [sys.executable, str(SECRET_RUN), TOKEN_ITEM, TOKEN_VAR, "--", program, *args]
 
 
 def run_repo(team):
@@ -203,7 +239,7 @@ def run_turn(team, argv, cwd, out, err):
     """Runs copilot to its end, its output in two files: its exit code, 127 when it can't start, None without cwd."""
     try:
         done = subprocess.run(
-            supervisor.command(["copilot", *argv], cwd),
+            with_token(supervisor.command(["copilot", *argv], cwd), token_state(team)),
             cwd=cwd,
             env=copilot_env(team),
             stdin=subprocess.DEVNULL,
