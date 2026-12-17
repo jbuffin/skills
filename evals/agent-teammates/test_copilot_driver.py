@@ -23,6 +23,7 @@ skip_on_windows("agent-teammates isn't ported to Windows yet: #303, #304")
 
 BAD_CALL = 5
 NO_EVENTS = 3
+OLD = 1_600_000_000
 SESSION = "0b8f7c52-6a1e-4d3b-9c40-2f6e1a7d5b93"
 UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
@@ -120,6 +121,18 @@ def tool(name, **arguments):
 
 
 RESUME = {"type": "session.resume"}
+
+
+def grow(path, mtime):
+    """Append to a transcript without moving its mtime, as NTFS does while the writer holds it open."""
+    with open(path, "a") as out:
+        out.write("{}\n")
+    os.utime(path, (mtime, mtime))
+
+
+def next_second(epoch):
+    while int(time.time()) <= epoch:
+        time.sleep(0.05)
 
 
 class CopilotCase(WorldCase):
@@ -545,6 +558,45 @@ class TestStatus(CopilotCase):
         while self.lines()[sid][1] != "done" and time.time() < end:
             time.sleep(0.1)
         self.assertEqual(self.lines()[sid][1], "done")
+
+    def old_session(self, **keys):
+        """A finished session whose events file was last written long ago."""
+        self.write_state("one", pid=self.dead_pid(), pgid=1, started=OLD, **keys)
+        events = self.events([message("x")], "one")
+        os.utime(events, (OLD, OLD))
+        return events
+
+    def activity(self):
+        rows = self.lines()
+        self.assertEqual(list(rows), ["one"])
+        return int(rows["one"][2])
+
+    def stamped(self, events):
+        """Grow `events` under a stale mtime and return the activity, which has to be the time of that status."""
+        grow(events, OLD)
+        before = int(time.time())
+        seen = self.activity()
+        self.assertGreaterEqual(seen, before)
+        self.assertLessEqual(seen, int(time.time()))
+        return seen
+
+    def test_growth_under_a_stale_mtime_counts_as_activity_and_holds_until_the_next_change(self):
+        events = self.old_session()
+        self.assertEqual(self.activity(), OLD)
+        seen = self.stamped(events)
+        next_second(seen)
+        self.assertEqual(self.activity(), seen)
+        later = int(time.time()) + 10_000
+        os.utime(events, (later, later))
+        self.assertEqual(self.activity(), later)
+
+    def test_a_resume_newer_than_the_last_growth_still_wins(self):
+        events = self.old_session()
+        self.activity()
+        self.stamped(events)
+        resumed = int(time.time()) + 10_000
+        self.write_state("one", pid=self.dead_pid(), pgid=1, started=OLD, resumed=resumed)
+        self.assertEqual(self.activity(), resumed)
 
     def test_a_wrong_argument_count_exits_5(self):
         self.assertCode(BAD_CALL, self.op("status.py"))

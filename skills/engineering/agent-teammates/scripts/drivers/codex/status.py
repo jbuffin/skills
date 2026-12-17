@@ -4,7 +4,7 @@
 import glob
 import os
 
-from codex_lib import Session, Team, main, mtime_of, rollout_of, turn_alive, usage
+from codex_lib import Session, Team, main, rollout_of, transcript_activity, turn_alive, usage
 
 
 def run(argv):
@@ -19,7 +19,7 @@ def run(argv):
         # A turn that has exited is `done`, however it ended: codex exits when its turn does. Only `stop` stops it.
         state = "stopped" if session.stopped else "working" if turn_alive(session) else "done"
         target = rollout_of(session) or session.events
-        activity = mtime_of(target) if target else None
+        activity = transcript_activity(team.dir / f"codex-{thread}.activity", target) if target else None
         print(thread, "-", state, "-" if activity is None else activity)
     return 0
 

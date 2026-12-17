@@ -1,9 +1,12 @@
 """A team directory's settings, driver selection and registry, shared by the agent-teammates scripts."""
 
+import contextlib
+import json
 import os
 import re
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -119,6 +122,49 @@ def quiet(argv, **kw):
         ).returncode
     except OSError:
         return 127
+
+
+def transcript_activity(record, path):
+    """A transcript's last activity, None without one: the later of its mtime and when its size was seen to change."""
+    try:
+        now = os.stat(path)
+    except OSError:
+        return None
+    mtime, size = int(now.st_mtime), now.st_size
+    seen = read_size_record(record)
+    if seen and seen["path"] == str(path) and seen["size"] == size:
+        return max(mtime, seen["changed"])
+    # a first sight takes the mtime, so a restarted watchdog can't make a stale session look fresh
+    changed = int(time.time()) if seen and seen["path"] == str(path) else mtime
+    write_size_record(record, {"path": str(path), "size": size, "changed": changed})
+    return max(mtime, changed)
+
+
+def read_size_record(record):
+    """The record as data, or None when it is missing or malformed."""
+    try:
+        data = json.loads(Path(record).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    kinds = {"path": str, "size": int, "changed": int}
+    if not isinstance(data, dict) or any(type(data.get(key)) is not kind for key, kind in kinds.items()):
+        return None
+    return data
+
+
+def write_size_record(record, data):
+    """Best effort: a lost size change is restamped later. No fixed temp name, since teammates write the team dir."""
+    with contextlib.suppress(OSError):
+        handle, tmp = tempfile.mkstemp(
+            dir=os.path.dirname(record), prefix=f"{os.path.basename(record)}.", suffix=".tmp"
+        )
+        try:
+            with os.fdopen(handle, "w", encoding="utf-8") as out:
+                json.dump(data, out)
+            os.replace(tmp, record)
+        finally:
+            with contextlib.suppress(OSError):
+                os.unlink(tmp)
 
 
 def child_env(over):
