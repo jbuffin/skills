@@ -205,6 +205,18 @@ class TestHarnessLookup(TempCase):
     def test_the_harness_comes_from_path_and_never_from_the_current_directory(self):
         self.assertEqual(self.lookup("", ".", "rel", self.real.parent), [str(self.real), "--version"])
 
+    def test_a_path_entry_windows_refuses_to_look_into_is_passed_over(self):
+        blocked = self.root / "junction"
+        is_file = Path.is_file
+
+        def refuse(path):
+            if path.parent == blocked:
+                raise OSError(22, "untrusted mount point")
+            return is_file(path)
+
+        with mock.patch.object(Path, "is_file", refuse):
+            self.assertEqual(self.lookup(blocked, self.real.parent), [str(self.real), "--version"])
+
     def test_a_harness_found_inside_the_workdir_is_refused(self):
         with self.assertRaises(OSError):
             self.lookup(self.work, self.real.parent)

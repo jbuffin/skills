@@ -21,6 +21,9 @@ NO_BG = 2
 START_WAIT = 30
 CLOSE_WAIT = 10
 POLL = 0.05
+# the supervisor's side of stop; '+' is outside NAME, so no Job Object can take an event's name
+EVENTS = ("+stop", "+stopped", "+survived")
+END_PASSES = 3
 PATHEXT = os.pathsep.join([".COM", ".EXE", ".BAT", ".CMD"])
 
 JOB_OBJECT_QUERY = 0x0004
@@ -206,8 +209,12 @@ def find_program(name, path, pathext):
             continue
         for extension in pathext.split(os.pathsep):
             found = folder / f"{name}{extension.lower()}"
-            if extension and found.is_file():
-                return str(found)
+            try:
+                if extension and found.is_file():
+                    return str(found)
+            except OSError:
+                # Windows refuses to look through some junctions; shutil.which passes over them too
+                continue
     return None
 
 
@@ -286,15 +293,8 @@ def spawn(argv, name, cwd, **popen):
         raise OSError(f"bad Job Object name {name!r}")
     wait_closed(name)
     k32 = kernel32()
-    # '+' is outside NAME, so no Job Object can take the event's name
-    ctypes.set_last_error(0)
-    ready = k32.CreateEventW(None, True, False, f"{name}+ready")
-    if not ready:
-        raise last_error()
-    taken = ctypes.get_last_error() == ALREADY_EXISTS
+    ready = new_event(k32, f"{name}+ready")
     try:
-        if taken:
-            raise OSError(f"the ready event for {name} already exists")
         try:
             proc = subprocess.Popen(
                 [sys.executable, str(Path(__file__).resolve()), name, *argv],
@@ -393,7 +393,7 @@ def creation_time(k32, handle):
     return times[0].value
 
 
-def open_descendants(k32, job, adopted, access):
+def open_descendants(k32, job, adopted, accesses, every_member=False):
     """Handles, (pid, parent, created) rows and members of the job's and adopted's descendants by parent pid."""
     # a process created after this took over the pid of one in the snapshot
     now = ctypes.c_uint64()
@@ -403,10 +403,12 @@ def open_descendants(k32, job, adopted, access):
     pid_only = [(pid, parent, 0) for pid, parent in parents.items()]
     found = escaped(pid_only, listed, dict.fromkeys(adopted, 0)).keys()
     handles, table, members = {}, [], set()
-    if not found:
+    # with nothing to trace, the members are opened only for a caller that wants to hold them
+    if not found and not every_member:
         return handles, table, members
     for pid in (found | (listed - adopted.keys())) & parents.keys():
-        handle = k32.OpenProcess(access, False, pid) or k32.OpenProcess(PROCESS_QUERY | SYNCHRONIZE, False, pid)
+        attempts = (k32.OpenProcess(access, False, pid) for access in (*accesses, PROCESS_QUERY | SYNCHRONIZE))
+        handle = next(filter(None, attempts), None)
         if not handle:
             continue
         # held by the caller, so the pid can't pass to another process
@@ -422,7 +424,7 @@ def open_descendants(k32, job, adopted, access):
 def end_outside(k32, job):
     """Ends the job's descendants that are outside it, as a Store pwsh.exe is; False when one still runs."""
     # nothing was adopted here, so a descendant whose parent already exited can't be traced and is left running
-    handles, table, members = open_descendants(k32, job, {}, PROCESS_TERMINATE | PROCESS_QUERY | SYNCHRONIZE)
+    handles, table, members = open_descendants(k32, job, {}, [PROCESS_TERMINATE | PROCESS_QUERY | SYNCHRONIZE])
     try:
         ended = True
         for pid in descendants(table, members):
@@ -434,28 +436,32 @@ def end_outside(k32, job):
             k32.CloseHandle(handle)
 
 
-def adopt(k32, job, adopted):
-    """Adds the newly escaped processes to adopted, {pid: (handle, created)}."""
+def adopt(k32, job, adopted, hold_members=False):
+    """Adds the newly escaped processes to adopted, {pid: (handle, created)}; True when there were any."""
     # a process whose parent starts it and exits between two calls can't be traced
-    access = PROCESS_TERMINATE | PROCESS_QUERY | SYNCHRONIZE | PROCESS_SET_QUOTA
+    ending = PROCESS_TERMINATE | PROCESS_QUERY | SYNCHRONIZE
     times = {pid: created for pid, (_, created) in adopted.items()}
-    handles, table, members = open_descendants(k32, job, times, access)
+    # a process may refuse the right to be assigned and still grant the right to be ended
+    handles, table, members = open_descendants(k32, job, times, [ending | PROCESS_SET_QUOTA, ending], hold_members)
     new = escaped(table, members, times)
+    created = {pid: at for pid, _, at in table}
     for pid, handle in handles.items():
         if pid in new:
             # the job owns it if this works; the handle is kept either way, so the pid isn't reused
             k32.AssignProcessToJobObject(job, handle)
             adopted[pid] = handle, new[pid]
+        # a held member keeps what it started traceable after it ends
+        elif hold_members and pid in members and created[pid] is not None:
+            adopted[pid] = handle, created[pid]
         else:
             k32.CloseHandle(handle)
+    return bool(new)
 
 
-def end_adopted(k32, adopted):
-    """Ends the adopted processes; False when one still runs."""
+def end_adopted(k32, adopted, end):
+    """Ends the adopted processes; False when one still runs at the time end."""
     for handle, _ in adopted.values():
         k32.TerminateProcess(handle, 1)
-    # half of stop's wait, so a survivor is reported before stop gives up
-    end = time.time() + seconds("SUPERVISOR_CLOSE_WAIT", CLOSE_WAIT) / 2
     ended = True
     for handle, _ in adopted.values():
         left = int(max(end - time.time(), 0) * 1000)
@@ -468,7 +474,7 @@ def ask_supervisor(k32, name):
     # all opened before the request, because the supervisor exits as soon as it has answered
     events = [
         k32.OpenEventW(EVENT_MODIFY_STATE | SYNCHRONIZE, False, f"{name}{suffix}")
-        for suffix in ("+stop", "+stopped", "+survived")
+        for suffix in EVENTS
     ]
     try:
         if not all(events):
@@ -526,6 +532,8 @@ def new_event(k32, name):
     if not event:
         raise last_error()
     if ctypes.get_last_error() == ALREADY_EXISTS:
+        # this opened the other holder's event, which a long-lived caller would otherwise keep alive
+        k32.CloseHandle(event)
         raise OSError(f"the event {name} already exists")
     return event
 
@@ -542,7 +550,7 @@ def run_in_job(name, argv):
     """Runs argv in a new Job Object to its end: its exit code. This process's exit closes the job."""
     argv = command(argv, os.getcwd())
     k32 = kernel32()
-    asked, stopped, survived = (new_event(k32, f"{name}{suffix}") for suffix in ("+stop", "+stopped", "+survived"))
+    asked, stopped, survived = (new_event(k32, f"{name}{suffix}") for suffix in EVENTS)
     job = create_job(k32, name)
     startup = StartupInfo(cb=ctypes.sizeof(StartupInfo), dwFlags=STARTF_USESTDHANDLES)
     startup.hStdInput, startup.hStdOutput, startup.hStdError = std_handles(k32)
@@ -576,13 +584,20 @@ def run_in_job(name, argv):
     while not asked_to_stop and k32.WaitForSingleObject(info.hProcess, tick) == WAIT_TIMEOUT:
         adopt(k32, job, adopted)
         asked_to_stop = k32.WaitForSingleObject(asked, 0) == WAIT_OBJECT_0
-    # once more, while the job's members can still be traced from
-    adopt(k32, job, adopted)
-    if asked_to_stop:
-        # first, so the turn can't start anything while the adopted processes end
-        k32.TerminateJobObject(job, 1)
-        k32.WaitForSingleObject(info.hProcess, INFINITE)
-    if not end_adopted(k32, adopted):
+    # once more with the members held, then end the job so they start nothing else
+    adopt(k32, job, adopted, hold_members=True)
+    k32.TerminateJobObject(job, 1)
+    k32.WaitForSingleObject(info.hProcess, INFINITE)
+    # half of stop's wait, so a survivor is reported before stop gives up
+    end = time.time() + seconds("SUPERVISOR_CLOSE_WAIT", CLOSE_WAIT) / 2
+    for _ in range(END_PASSES):
+        ended = end_adopted(k32, adopted, end)
+        if not adopt(k32, job, adopted):
+            break
+    else:
+        # still finding processes, so some may run
+        ended = False
+    if not ended:
         k32.SetEvent(survived)
     k32.SetEvent(stopped)
     code = DWORD()
