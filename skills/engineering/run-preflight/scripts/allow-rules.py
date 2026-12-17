@@ -12,6 +12,7 @@ import sys
 
 FORMS = {"claude-bash": "Bash", "claude-powershell": "PowerShell", "codex": "prefix_rule"}
 MIN_ARGS = 3
+COPILOT_MIN_ARGS = 2
 DRIVE_LETTER = re.compile(r"[A-Za-z]:[\\/]")
 # A rule on any of these would let an agent read or replace a secret.
 NO_RULE = {
@@ -49,7 +50,7 @@ def rules(form: str, skill_dir: str, script: str) -> list[str]:
 
 def copilot(args: list[str]) -> int:
     """Print an unattended lead's rule and its warnings; an attended lead gets none."""
-    lead, skill_dir, flags = (*args[:2], args[2:]) if len(args) >= 2 else ("", "", [])
+    lead, skill_dir, *flags = args if len(args) >= COPILOT_MIN_ARGS else ("", "")
     if lead not in ("attended", "unattended") or skill_dir.startswith("-") or flags not in ([], ["--secrets"]):
         print(__doc__, end="", file=sys.stderr)
         return 5
