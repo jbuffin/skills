@@ -109,13 +109,15 @@ def login_fixes():
 
 def version_check(team):
     rc, out = run_claude(team, ["--version"])
-    found = re.search(r"(\d+)\.(\d+)\.(\d+)", out) if rc == 0 else None
+    # warnings share the output and can name versions; the lookbehind stops a long digit run matching by its tail
+    found = re.search(r"(?<!\d)(\d{1,9})\.(\d{1,9})\.(\d{1,9})[ \t]*\(Claude Code\)", out) if rc == 0 else None
     floor = ".".join(map(str, WINDOWS_FLOOR))
     if not found:
         return "FAIL", f"claude --version couldn't be read; Windows needs Claude Code {floor} or later"
+    version = ".".join(found.groups())
     if tuple(map(int, found.groups())) < WINDOWS_FLOOR:
-        return "FAIL", f"claude {found.group(0)} is too old; Windows needs {floor} or later: run `claude update`"
-    return "OK", f"claude {found.group(0)}"
+        return "FAIL", f"claude {version} is too old; Windows needs {floor} or later: run `claude update`"
+    return "OK", f"claude {version}"
 
 
 def cli_checks(team):

@@ -29,7 +29,7 @@ For a single teammate, a SendMessage with `notify_when_idle: true` gives you a o
 
 Keep the watchdog running for as long as any teammate is live. Pick how by checking your own tool list and environment:
 
-- **`Monitor` is in your tool list**, whichever shell tool you have: run `python3 <teammates>/watch-teammates.py --stream <team-dir>` under it with a 30-minute deadline (the default is 5). Re-arm it each time it reports expiry while someone is live. `--stream` never exits, so only Monitor can deliver its events.
+- **`Monitor` is in your tool list**, whichever shell tool you have: run `python3 <teammates>/watch-teammates.py --stream <team-dir>` under it with a 30-minute deadline (the default is 5). Re-arm it each time it reports expiry while someone is live. `--stream` never exits, so only Monitor can deliver its events. If the command fails to start under Monitor (an error, not an expiry), use the bounded `--until-event` mode below.
 - **No `Monitor`:** run `python3 <teammates>/watch-teammates.py --until-event 25 <team-dir>` with the shell tool's `run_in_background`. It exits on the first event, or with `WATCH timeout 25`. Run it again after each exit while someone is live.
 - **No `Monitor`, and background tasks are off** (`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS`): make one foreground `--until-event <max-min>` call between jobs, with `<max-min>` 9 or less and a 10-minute tool timeout. Tell the engineer that events reach you only when the call returns.
 

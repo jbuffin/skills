@@ -58,6 +58,11 @@ class TestVersionFloor(PreflightCase):
                 self.version(f"{version} (Claude Code)")
                 self.assert_one_fail(self.preflight(), FLOOR)
 
+    def test_a_version_in_a_warning_is_not_the_version_on_windows(self):
+        self.w.fake_platform("win32")
+        self.version("Update available: 2.1.300\n2.1.200 (Claude Code)")
+        self.assert_one_fail(self.preflight(), FLOOR)
+
     def test_the_floor_or_later_passes_on_windows(self):
         self.w.fake_platform("win32")
         for version in (FLOOR, "2.1.336", "2.2.0"):
@@ -69,7 +74,8 @@ class TestVersionFloor(PreflightCase):
 
     def test_a_version_that_cannot_be_read_fails_on_windows(self):
         self.w.fake_platform("win32")
-        for printed, rc in (("Claude Code, build unknown", 0), ("", 1)):
+        # the last is past what int() takes
+        for printed, rc in (("Claude Code, build unknown", 0), ("", 1), ("9" * 5000 + ".1.1 (Claude Code)", 0)):
             with self.subTest(printed=printed, rc=rc):
                 self.version(printed, rc)
                 self.assert_one_fail(self.preflight(), FLOOR)
@@ -95,6 +101,12 @@ class TestViewerPreflight(PreflightCase):
             with self.subTest(viewer=viewer):
                 self.w.write_team_env(extra=[f"VIEWER={viewer}"])
                 self.assert_one_fail(self.preflight(), "VIEWER")
+
+    def test_windows_allows_a_viewer_setting_inside_a_ship(self):
+        self.w.fake_platform("win32")
+        self.w.write_team_env(extra=["VIEWER=tmux"])
+        done = self.w.run(PREFLIGHT, self.w.team, TEAMMATE_HARNESS="claude")
+        self.assertEqual((done.code, lines(done.out, "FAIL")), (0, []), done.text)
 
     @unittest.skipIf(sys.platform == "win32", "the native platform there is the gated one")
     def test_only_windows_refuses_a_viewer(self):
