@@ -57,7 +57,7 @@ class Watch:
         self.seen_file.touch()
         self.seen = {}
         for line in self.seen_file.read_text(encoding="utf-8", errors="replace").splitlines():
-            path, _, stamp = line.strip().partition(" ")
+            path, _, stamp = line.strip().rpartition(" ")
             if path:
                 self.seen[path] = stamp.strip()
         # keep one line per marker so the file doesn't grow with every touch
