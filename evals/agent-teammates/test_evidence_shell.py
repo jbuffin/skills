@@ -2,15 +2,26 @@
 
 import shutil
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from admiral_world import SCRIPTS, WorldCase
 
-from evals.helpers import skip_on_windows
+from evals.helpers import run_script, skip_on_windows
 
 EVIDENCE = SCRIPTS / "evidence.py"
+
+
+class TestDeclaredProof(unittest.TestCase):
+    def test_it_runs_with_the_path_this_machine_has(self):
+        with tempfile.TemporaryDirectory() as run:
+            Path(run, "prompts").mkdir()
+            Path(run, "prompts", "a.proof").write_text("check echo proof-ran\n")
+            done = run_script(EVIDENCE, run, "a", "check", cwd=run, capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("\nproof-ran\n", done.stdout)
 
 
 class TestShellOnWindows(WorldCase):
