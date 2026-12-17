@@ -354,6 +354,13 @@ class CrewAccessTests(unittest.TestCase):
         self.assertEqual((got["access"], got["role"]), ("unknown", "-"))
         self.assertEqual(done.returncode, 0)
 
+    def test_a_boat_named_like_a_hostile_registry_name_matches_no_teammate(self):
+        done = self.in_ship(["a;b id 100 v /w claude"], [boat("a;b", role="reviewer", access="writer")])
+        got = self.fields(done, "?")
+        self.assertEqual((got["access"], got["role"]), ("unknown", "-"))
+        self.assertEqual(self.lines(done, "FLAG"), [])
+        self.assertEqual(done.returncode, 0)
+
     def test_the_summary_counts_the_reported_teammates(self):
         boats = [
             boat("a", role="reviewer", access="readonly-sandbox"),

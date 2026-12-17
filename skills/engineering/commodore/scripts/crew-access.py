@@ -84,6 +84,8 @@ def crew_list(team):
 
 
 def boat_of(boats, name):
+    if safe(name) == "?":
+        return None
     return next((b for b in boats if b.get("name") == name), None)
 
 

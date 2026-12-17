@@ -58,7 +58,6 @@ Inside Admiral, a moored ship's run comes back for a feedback round ([`SKILL.md`
 
 ### Per-round paths and names
 
-- After launching the triager, check its access as [Launching teammates](../SKILL.md#launching-teammates) says.
 - `<run>/feedback/<N>/` stands in for `<run>` in the `triage/`, `findings-draft.json`, `replies/` and `proposals/` paths above. The triager is named `triager-r<N>`, its report is `reports/triager-r<N>.md`, and its brief is `prompts/triager-r<N>.md`. The findings item id counter (`<run-name>-f<n>`) keeps counting across rounds.
 - Name the round's fix units `r<N>-u<k>`, so `review-round.py` counts their review rounds fresh. Record the round's triage item ids in `state.md` as `r<N>-t1`, `r<N>-r1`, `r<N>-c1` and `r<N>-ci1`, with the fix-commit map and reply URLs under those ids; `items.md` and the files under `feedback/<N>/triage/` keep the plain `t1`, `r1`, `c1`, `ci1` ids that `cards-draft.py` reads. An id in `state.md` is `r<N>-` plus its `items.md` id.
 - Write the round's briefs to `<run>/feedback/<N>/brief-common.md` and `<run>/prompts/triager-r<N>.md`, never over `<run>/brief-common.md`. Launch the triager and the fix units in the PR's own unit (its units row), never `u1`.
@@ -148,6 +147,8 @@ Run SKILL.md's phase 1 steps in this order. The triage comes before step 2, beca
    ```bash
    python3 <teammates>/launch-teammate.py --read-only --role triager <run> triager u1 <run>/prompts/triager.md
    ```
+
+   Then check its access as [Launching teammates](../SKILL.md#launching-teammates) says.
 
    On `DONE`, run `python3 <teammates>/verify-report.py <run> triager`. Done when every item ID in `items.md` has one entry in its report.
 8. Present the triage to the engineer as the triager's finding cards ([`finding-cards.md`](../references/finding-cards.md)), in three groups: people's items, bots' items, and failing checks. Print each card as it is, with its quote, verdict, reason, proposal and evidence.
