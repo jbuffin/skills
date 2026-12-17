@@ -17,6 +17,7 @@ from claude_lib import (
     bg_id,
     claude_env,
     column,
+    exe,
     git_toplevel,
     list_agents,
     live_named,
