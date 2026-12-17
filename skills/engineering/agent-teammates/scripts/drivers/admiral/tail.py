@@ -8,7 +8,7 @@ import sys
 import tempfile
 
 from admiral_lib import Team, boats_named, crew_list, hop, main, usage
-from host_paths import is_windows_path
+from platform_paths import is_windows_path
 
 ARGS = 4
 NOT_FOUND = 3

@@ -24,7 +24,7 @@ from claude_lib import (
     run_claude,
     run_repo,
 )
-from host_paths import covers, real
+from platform_paths import covers, real
 
 ARGS = 2
 BYPASS = "bypassPermissions"

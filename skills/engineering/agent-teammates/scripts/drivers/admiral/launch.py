@@ -30,7 +30,7 @@ from admiral_lib import (
     zsh_quote,
 )
 from boat_report import forget_job, start_job
-from host_paths import edit_deny_root
+from platform_paths import edit_deny_root
 
 ARGS = 6
 BAD_ARGS = 5
@@ -72,7 +72,10 @@ def harness_flags(team, workdir, chosen, read_only):  # noqa: PLR0912
         if read_only:
             root = edit_deny_root(workdir)
             if root is None:
-                return None, f"a read-only teammate can't be denied edits in a UNC folder: map {workdir} to a drive"
+                return (
+                    None,
+                    f"can't deny a read-only teammate edits in a network folder; use a local disk, not {workdir}",
+                )
             raw += ["--disallowedTools", f"Edit({root}/**)", f"NotebookEdit({root}/**)"]
         advisor = team.get("ADVISOR")
         if chosen and advisor != "none" and not advisor_same_family(chosen, advisor):

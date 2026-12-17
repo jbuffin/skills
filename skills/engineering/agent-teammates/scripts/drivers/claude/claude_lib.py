@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from admiral_dock import dock_env
 from advisor_family import advisor_same_family
-from host_paths import exe
+from platform_paths import exe
 from team_env import Team, child_env, column, git_toplevel, main, quiet, read_env_file, rows_of, usage
 
 __all__ = [

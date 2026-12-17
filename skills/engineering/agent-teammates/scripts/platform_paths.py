@@ -1,4 +1,4 @@
-"""Finding CLIs, and comparing paths that may be in Windows form, on any host."""
+"""Finding CLIs, and comparing paths that may be in Windows form, on any platform."""
 
 import os
 import re
@@ -11,7 +11,16 @@ WINDOWS_PATH = re.compile(r"[A-Za-z]:[\\/]|\\\\|//")
 
 def exe(name):
     """`name` as Windows needs it to start a `.cmd` shim; unresolved, so a missing CLI still raises OSError."""
-    return shutil.which(name) or name
+    if sys.platform != "win32":
+        return shutil.which(name) or name
+    # not shutil.which: it searches the current folder first, where a checkout can plant a `.cmd`
+    for folder in os.environ.get("PATH", "").split(os.pathsep):
+        for suffix in os.environ.get("PATHEXT", "").lower().split(";"):
+            path = os.path.join(folder, name + suffix)
+            # an empty or relative entry means the current folder
+            if os.path.isabs(path) and os.path.isfile(path):
+                return path
+    return name
 
 
 def is_windows_path(path):
@@ -21,6 +30,9 @@ def is_windows_path(path):
 def slashed(path):
     """A Windows-form path with forward slashes and a lowercase drive letter."""
     path = path.replace("\\", "/")
+    # the long-path prefix, which is not a share unless UNC follows it
+    if path.startswith("//?/") and not path[4:].upper().startswith("UNC/"):
+        path = path[4:]
     return path[0].lower() + path[1:] if path[1:2] == ":" else path
 
 

@@ -12,7 +12,7 @@ import subprocess
 import sys
 
 from admiral_lib import OLD_ADMIRAL, Team, crew_list, crew_takes, dock_env, hop, main, on_path
-from host_paths import covers, real
+from platform_paths import covers, real
 
 BG_LINES = re.compile(r"(OK|FAIL) +(claude (agents|background sessions)|a claude daemon)")
 

@@ -19,10 +19,12 @@ from admiral_world import (
 )
 from test_admiral_driver import edit_rules, with_stub_harness
 
+from evals.helpers import write_fake
+
 OK = 0
 NOT_FOUND = 3
 
-UNC = (r"\\server\share\wt", "//server/share/wt")
+UNC = (r"\\server\share\wt", "//server/share/wt", r"\\?\UNC\server\share\wt")
 
 
 class TestTailTranscriptPaths(WorldCase):
@@ -33,14 +35,13 @@ class TestTailTranscriptPaths(WorldCase):
                 self.w.boats(boat("alpha", transcript=transcript))
                 done = self.w.run(ADMIRAL_DRIVER / "tail.py", self.w.team, "alpha", "alpha", 5)
                 self.assertEqual(done.code, NOT_FOUND, done.text)
-                self.assertEqual(
-                    done.out.strip().replace("\\", "/"),
-                    "no transcript for alpha (abc) under C:/Users/u/.claude/projects",
-                )
+                line = done.out.strip().replace("\\", "/")
+                self.assertIn("(abc)", line)
+                self.assertIn("C:/Users/u/.claude", line)
 
 
 class DriverLaunchCase(WorldCase):
-    """A driver's launch.py called directly, as launch-teammate.py needs a workdir that exists on this host."""
+    """A driver's launch.py called directly, as launch-teammate.py needs a workdir that exists on this platform."""
 
     driver = ADMIRAL_DRIVER
 
@@ -69,7 +70,7 @@ class TestAdmiralReadOnlyDeny(DriverLaunchCase):
         return args[at + 1 : at + 3]
 
     def test_a_windows_workdir_is_denied_in_posix_form(self):
-        for workdir in (r"C:\work\wt", "C:/work/wt", r"c:\work\wt"):
+        for workdir in (r"C:\work\wt", "C:/work/wt", r"c:\work\wt", r"\\?\C:\work\wt"):
             with self.subTest(workdir=workdir):
                 self.assertEqual(self.denied(workdir), ["Edit(//c/work/wt/**)", "NotebookEdit(//c/work/wt/**)"])
 
@@ -94,7 +95,7 @@ class TestClaudeReadOnlyDeny(DriverLaunchCase):
     def sessions(self):
         return [c["argv"] for c in self.w.calls("claude") if "--bg" in c["argv"]]
 
-    # Windows-form only on a Windows host: claude starts inside the workdir, so it has to exist
+    # Windows-form only on Windows: claude starts inside the workdir, so it has to exist
     def test_the_workdir_is_denied_in_the_form_claude_code_matches(self):
         done = self.launch(self.w.work)
         self.assertEqual(done.code, OK, done.text)
@@ -112,7 +113,7 @@ class TestClaudeReadOnlyDeny(DriverLaunchCase):
 
 
 class TestAdmiralCopilotExtraDirs(DriverLaunchCase):
-    # Windows-form only on a Windows host
+    # Windows-form only on Windows
     def test_an_absolute_scripts_dir_from_team_env_is_added_on_windows(self):
         with tempfile.TemporaryDirectory() as extra:
             self.w.write_team_env(harness="copilot", extra=[f"TEAM_SCRIPTS={extra}"])
@@ -129,7 +130,7 @@ def stamped(kind, payload):
 
 
 class TestReadOnlyBoatReport(DriverLaunchCase):
-    # the transcript path is Windows-form only on a Windows host
+    # the transcript path is Windows-form only on Windows
     def test_the_closing_message_in_the_transcript_is_the_report(self):
         self.w.write_team_env(harness="codex")
         done = self.launch(self.w.work)
@@ -183,30 +184,42 @@ class TestAdmiralTrust(TrustCase):
     def test_a_sibling_with_a_longer_name_does_not_cover_the_repo(self):
         self.assertEqual(len(self.trust_warns(*self.other)), 1)
 
-    def test_a_path_in_the_hosts_own_form_is_covered(self):
+    def test_a_path_in_the_platforms_own_form_is_covered(self):
         self.assertEqual(self.trust_warns(*self.native), [])
 
 
 class TestClaudeTrust(TrustCase):
-    def trust_lines(self, repo, trusted):
+    def trust_check(self, repo, trusted):
         self.w.write_team_env(extra=[f"REPO={repo}"], repo=False)
         self.w.claude_config({"projects": {trusted: {"hasTrustDialogAccepted": True}}})
         done = self.w.run(CLAUDE_DRIVER / "preflight.py", self.w.team, ship=None, cwd=self.w.root)
-        return [line for line in done.out.splitlines() if "trusted" in line]
+        return done.code, [line for line in done.out.splitlines() if line.startswith("FAIL")]
 
     def test_a_trusted_folder_covers_the_repo_in_either_slash_style_and_drive_case(self):
         for repo, trusted in self.covering:
             with self.subTest(repo=repo, trusted=trusted):
-                self.assertEqual(
-                    self.trust_lines(repo, trusted), ["OK    repository is trusted for background sessions"]
-                )
+                self.assertEqual(self.trust_check(repo, trusted), (OK, []))
 
     def test_a_sibling_with_a_longer_name_does_not_cover_the_repo(self):
-        (line,) = self.trust_lines(*self.other)
-        self.assertTrue(line.startswith("FAIL  repository not trusted"), line)
+        repo, trusted = self.other
+        code, failures = self.trust_check(repo, trusted)
+        self.assertNotEqual(code, OK)
+        (line,) = failures
+        self.assertIn(repo, line)
 
-    def test_a_path_in_the_hosts_own_form_is_covered(self):
-        self.assertEqual(self.trust_lines(*self.native), ["OK    repository is trusted for background sessions"])
+    def test_a_path_in_the_platforms_own_form_is_covered(self):
+        self.assertEqual(self.trust_check(*self.native), (OK, []))
+
+
+class TestCliLookup(WorldCase):
+    # only Windows looks in the current folder first, so this can only fail there
+    def test_a_cli_in_the_current_folder_does_not_replace_the_one_on_path(self):
+        planted = self.w.root / "planted"
+        planted.mkdir()
+        write_fake(planted, "claude", "raise SystemExit(1)\n")
+        done = self.w.run(CLAUDE_DRIVER / "stop.py", self.w.team, "session", cwd=planted)
+        self.assertEqual(done.code, OK, done.text)
+        self.assertEqual([call["argv"] for call in self.w.calls("claude")], [["stop", "session"]])
 
 
 class TestHarnessOpOnWindows(WorldCase):

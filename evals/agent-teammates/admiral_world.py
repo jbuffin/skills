@@ -460,7 +460,6 @@ class World:
             system = [os.path.dirname(shutil.which("git")), os.path.join(os.environ["SYSTEMROOT"], "System32")]
         env = {
             "PATH": os.pathsep.join([str(self.bin), str(python), *system]),
-            "USERPROFILE": str(self.home),
             "HOME": str(self.home),
             "USERPROFILE": str(self.home),
             "LANG": "C.UTF-8",

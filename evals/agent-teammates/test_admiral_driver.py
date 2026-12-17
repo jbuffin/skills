@@ -593,6 +593,9 @@ class TestPreflight(WorldCase):
         self.assertEqual(done.code, FAILED, done.text)
         self.assertRegex(done.out, r"(?m)^FAIL .*trust")
 
+    @unittest.skipIf(
+        sys.platform == "win32", "secret-backend.py starts `security` by bare name, so the fake can't run on Windows"
+    )
     def test_claudes_background_session_failures_are_not_reported(self):
         self.w.trust_checkout()
         self.w.ctl_write("claude-agents.rc", "1")

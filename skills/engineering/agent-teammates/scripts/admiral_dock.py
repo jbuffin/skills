@@ -4,7 +4,7 @@ import json
 import os
 import subprocess
 
-from host_paths import exe
+from platform_paths import exe
 
 FLEET_COLUMNS = 3
 
