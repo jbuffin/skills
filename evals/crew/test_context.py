@@ -7,10 +7,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from evals.helpers import skip_on_windows
-
-skip_on_windows("crew isn't ported to Windows yet: #300")
-
 REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "skills" / "engineering" / "crew" / "scripts" / "context.py"
 KEYS = ["fenced", "teammate", "ship", "autopilot", "top"]
@@ -32,7 +28,7 @@ class ContextCase(unittest.TestCase):
 
     def env(self, **extra):
         base = {k: v for k, v in os.environ.items() if not k.startswith(("ADMIRAL_", "GIT_"))}
-        base.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL="/dev/null")
+        base.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
         base.update(extra)
         return base
 
@@ -85,6 +81,27 @@ class TestFence(ContextCase):
         self.fence().parent.mkdir()
         self.fence().symlink_to(self.tmp / "missing")
         self.assertEqual(self.facts()["fenced"], "yes")
+
+    def test_a_marker_that_neither_exists_nor_reads_as_a_link_still_fences(self):
+        # A dangling Windows junction looks like this; a dangling symlink with islink() blind stands in for it.
+        self.fence().parent.mkdir()
+        self.fence().symlink_to(self.tmp / "missing")
+        blind = (
+            "import os, runpy, sys\n"
+            "os.path.islink = lambda path: False\n"
+            "sys.argv = sys.argv[1:]\n"
+            "runpy.run_path(sys.argv[0], run_name='__main__')\n"
+        )
+        done = subprocess.run(
+            [sys.executable, "-c", blind, str(SCRIPT)],
+            cwd=self.repo,
+            env=self.env(),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(done.returncode, OK, done.stderr)
+        self.assertIn("fenced: yes", done.stdout.splitlines())
 
     def test_fence_is_found_from_a_subdirectory(self):
         self.fence().mkdir(parents=True)

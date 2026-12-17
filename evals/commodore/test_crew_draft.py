@@ -5,11 +5,7 @@ import sys
 import unittest
 from pathlib import Path
 
-from crew_world import WorldCase, member_text, parse_table
-
-from evals.helpers import skip_on_windows
-
-skip_on_windows("commodore isn't ported to Windows yet: #300")
+from crew_world import WorldCase, env_values, member_text, parse_table
 
 
 class DraftCase(WorldCase):
@@ -70,6 +66,15 @@ class TestInit(DraftCase):
         _, lines = self.init("repo")
         self.assertIn(f"ROLESJSON {legacy}", lines)
 
+    def test_the_repo_paths_are_native_when_run_from_a_subdirectory(self):
+        sub = self.w.repo / "src"
+        sub.mkdir()
+        done = self.w.sh([sys.executable, self.draft_py, "init", "repo", "claude"], cwd=sub)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        run, target = done.stdout.splitlines()[:2]
+        self.assertEqual(target, f"NEW {self.repo_dir}")
+        self.assertEqual(env_values(Path(run) / "team.env", "REPO"), [str(self.w.repo)])
+
     def test_a_symlinked_member_is_not_copied_and_a_warning_goes_to_stderr(self):
         secret = self.w.root / "secret.md"
         secret.write_text(member_text("implementer", "implementer", body="PRIVATE"))
@@ -111,6 +116,19 @@ class TestSkills(DraftCase):
         self.w.stub_driver("nolist", prefix="/")
         run, _ = self.init("user", "nolist")
         self.assertEqual(self.draft("skills", run).returncode, 3)
+
+    def test_a_list_skills_that_is_not_a_py_file_is_never_run(self):
+        self.w.stub_driver("legacy", prefix="/")
+        ran = self.w.root / "ran"
+        legacy = self.w.drivers / "legacy" / "list-skills"
+        legacy.write_bytes(f"#!/bin/sh\ntouch '{ran.as_posix()}'\nprintf 'alpha\\t-\\n'\n".encode())
+        legacy.chmod(0o755)
+        run, _ = self.init("user", "legacy")
+        done = self.draft("skills", run)
+        self.assertEqual(done.returncode, 3, done.stdout + done.stderr)
+        self.assertEqual(done.stdout, "")
+        self.assertNotIn("Traceback", done.stderr)
+        self.assertFalse(ran.exists())
 
     def stub_skill(self, run_harness="fake", description="Alpha does things"):
         skill_file = self.w.root / "alpha" / "SKILL.md"
@@ -312,9 +330,6 @@ class TestCheckEdges(DraftCase):
 
     def test_check_exits_with_the_cast_code_4_when_a_locked_harness_is_unavailable(self):
         self.w.stub_driver("codex", prefix="$")
-        available = self.w.drivers / "codex" / "available"
-        available.write_text("#!/bin/sh\necho 'codex CLI not found on PATH'\nexit 1\n")
-        available.chmod(0o755)
         run, _ = self.init("user")
         self.put(run / "draft", "implementer", skills=[], model="gpt-5.5", extra="harness: codex\n")
         done, out = self.check(run)
@@ -428,11 +443,18 @@ class TestSave(DraftCase):
         self.assert_save_refused(run, lambda: self.snap(self.user_dir))
         self.assertEqual(other.read_text(), "mine\n")
 
-    def test_save_leaves_no_temp_file_and_keeps_readable_modes(self):
+    def saved_scribe(self):
         run, _ = self.init("user")
         self.put(run / "draft", "scribe", skills=[])
         self.assertEqual(self.draft("save", run).returncode, 0)
+
+    def test_save_leaves_no_temp_file(self):
+        self.saved_scribe()
         self.assertEqual([p.name for p in self.user_dir.iterdir()], ["scribe.md"])
+
+    @unittest.skipIf(sys.platform == "win32", "Windows has no POSIX permission bits")
+    def test_save_keeps_readable_modes(self):
+        self.saved_scribe()
         self.assertEqual((self.user_dir / "scribe.md").stat().st_mode & 0o777, 0o644)
 
     def test_saved_files_resolve_when_the_crew_is_cast(self):
