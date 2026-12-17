@@ -5,12 +5,13 @@ import contextlib
 import ctypes
 import os
 import sys
-from ctypes.wintypes import BOOL, DWORD, HANDLE, LPWSTR
 
 ARGS = 2
 TOKEN_QUERY = 0x0008
 TOKEN_IS_APP_CONTAINER = 29
 USER_NAME_CHARS = 257
+# the Win32 types, spelled as ctypes types so this module imports on every OS
+BOOL, DWORD, HANDLE, LPWSTR = ctypes.c_int32, ctypes.c_uint32, ctypes.c_void_p, ctypes.c_wchar_p
 
 
 def classify(app_container, restricted, user, caller):
@@ -19,7 +20,7 @@ def classify(app_container, restricted, user, caller):
         return None
     if app_container:
         return "mxc"
-    if user is None or caller is None:
+    if not user or not caller:
         return None
     if user.casefold() != caller.casefold():
         return "elevated"
