@@ -107,6 +107,14 @@ class CrewAccessTests(unittest.TestCase):
     def fields(self, done, name):
         return dict(w.split("=", 1) for w in self.crew(done, name)[2:] if "=" in w)
 
+    def test_the_crew_and_summary_lines_are_ascii_under_a_console_code_page(self):
+        rows = ["c-ro id-1 100 viewer /w claude", "c-w id-2 100 viewer /w claude"]
+        boats = [boat("c-ro", "claude", "reviewer", "readonly-tools"), boat("c-w", "claude", "implementer", "writer")]
+        done = self.in_ship(rows, boats, PYTHONIOENCODING="cp1252", PYTHONUTF8="0")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertTrue(self.lines(done, "CREW") and self.lines(done, "SUMMARY"), done.stdout)
+        self.assertTrue(done.stdout.isascii(), done.stdout)
+
     def test_each_harness_reports_the_access_the_crew_list_gave(self):
         rows = [
             f"{n} id-{n} 100 viewer /w {h}"
