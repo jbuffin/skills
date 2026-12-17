@@ -165,7 +165,7 @@ Each session's rollout is `$CODEX_HOME/sessions/YYYY/MM/DD/rollout-<timestamp>-<
 
 ## Inside an Admiral ship
 
-With `ADMIRAL_SHIP` set (caller's environment or `team.env`), the admiral driver replaces `drivers/codex` for every teammate, under `ADMIRAL_AUTOPILOT=1` too. This section replaces what the rest of this page says about `codex exec` turns.
+With `ADMIRAL_SHIP` set (caller's environment or `team.env`), the admiral driver replaces `drivers/codex` for every teammate, under `ADMIRAL_AUTOPILOT=1` too, except on Windows, where a launch is refused (SKILL.md "Inside an Admiral ship"). This section replaces what the rest of this page says about `codex exec` turns.
 
 - **Teammates are crew boats.** A teammate is a live interactive Codex in a tmux window of the ship (`admiral crew launch --harness codex`), and `retask.py` re-tasks it by typing into it (`admiral crew send`). `LIVE_MESSAGING=1` lines of the teammate contract apply to it. The launch passes these as `--arg` values: for a writer `-s workspace-write`, `-c sandbox_workspace_write.network_access=true` and `--add-dir <team-dir>/reports`, or for a `--read-only` teammate `-s read-only`; then `-m <model>`, `-c model_reasoning_effort=…` when the role has an effort, and `-a never`. There is no `exec`, `--json`, `--skip-git-repo-check`, `-C` or `--ignore-rules`.
 - **`AGENT_TEAM_SECRET_BACKEND`.** When `team.env` records a secret backend (`SECRET_BACKEND=<name>`), the launch adds `-c shell_environment_policy.set.AGENT_TEAM_SECRET_BACKEND="<name>"` before `-a never`. Outside a ship, turns pass the same `-c` on `exec` and on `exec resume`, read from `team.env` again each time, because codex's default filter drops variables named like `*SECRET*`.
