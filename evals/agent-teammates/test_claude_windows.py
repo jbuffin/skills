@@ -96,6 +96,14 @@ class TestViewerPreflight(PreflightCase):
                 self.w.write_team_env(extra=[f"VIEWER={viewer}"])
                 self.assert_one_fail(self.preflight(), "VIEWER")
 
+    @unittest.skipIf(sys.platform == "win32", "the native platform there is the gated one")
+    def test_only_windows_refuses_a_viewer(self):
+        self.w.write_team_env(extra=["VIEWER=tmux"])
+        done = self.preflight()
+        self.assertEqual((done.code, lines(done.out, "FAIL")), (0, []), done.text)
+        self.w.fake_platform("win32")
+        self.assert_one_fail(self.preflight(), "VIEWER")
+
 
 class TestViewerLaunch(WorldCase):
     def test_a_windows_launch_inside_tmux_runs_no_tmux(self):
