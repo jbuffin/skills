@@ -122,7 +122,8 @@ def version_check(team):
 
 def cli_checks(team):
     yield ("OK", "claude found") if shutil.which("claude") else ("FAIL", "claude not on PATH")
-    if sys.platform == "win32" and shutil.which("claude"):
+    # the floor is for `claude --bg`, which a ship never uses
+    if sys.platform == "win32" and not team.ship and shutil.which("claude"):
         yield version_check(team)
     if quiet([exe("claude"), "agents", "--json"], env=claude_env(team)) == 0:
         yield "OK", "claude background sessions available (claude agents)"
