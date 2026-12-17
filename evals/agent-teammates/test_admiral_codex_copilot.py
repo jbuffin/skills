@@ -512,6 +512,17 @@ class TestCodexReadOnlyReport(ReportCase):
         self.assertEqual(self.report(), "all the findings\n")
         self.assertGreater(marker.stat().st_mtime, 0)
 
+    def test_a_closing_message_with_carriage_returns_is_saved_once(self):
+        self.crew_launched("--read-only", "--role", "reviewer")
+        turn = codex_turn("## Findings\r\nnone", time.time())
+        self.turns(*turn)
+        marker = self.w.team / "reports" / "alpha.done"
+        later = time.time() + 1000
+        os.utime(marker, (later, later))
+        self.turns(*turn)
+        self.assertEqual(marker.stat().st_mtime, later)
+        self.assertEqual((self.w.team / "reports" / "alpha.md").read_bytes(), b"## Findings\r\nnone\n")
+
     def test_a_report_that_cant_be_saved_still_lists_the_boat(self):
         self.crew_launched("--read-only", "--role", "reviewer")
         reports = self.w.team / "reports"

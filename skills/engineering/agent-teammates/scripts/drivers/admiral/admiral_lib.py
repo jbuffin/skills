@@ -108,7 +108,7 @@ def crew_takes(flag):
 def replace_file(path, text):
     """Write `path` by rename: a writer can plant a symlink in the team dir, and a plain write would follow it."""
     handle, temp = tempfile.mkstemp(dir=path.parent)
-    with os.fdopen(handle, "w", encoding="utf-8") as out:
+    with os.fdopen(handle, "w", encoding="utf-8", newline="") as out:
         out.write(text)
     os.replace(temp, path)
 

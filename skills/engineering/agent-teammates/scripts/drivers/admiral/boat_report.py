@@ -96,7 +96,7 @@ def save_report(team, name, boat):
     report, marker = reports / f"{name}.md", reports / f"{name}.done"
     try:
         saved = marker.is_file() and marker.stat().st_mtime >= since
-        if saved and report.read_text(encoding="utf-8") == text:
+        if saved and report.read_bytes() == text.encode("utf-8"):
             return
         reports.mkdir(exist_ok=True)
         replace_file(report, text)
