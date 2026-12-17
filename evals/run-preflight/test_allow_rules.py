@@ -1,4 +1,4 @@
-"""allow-rules.py drafts one allow rule per skill script, in the spelling a Windows or POSIX lead types."""
+"""allow-rules.py drafts the allow rules for each skill script, in the spelling a Windows or POSIX lead types."""
 
 import unittest
 from pathlib import Path
@@ -13,8 +13,8 @@ SPACED_DIR = "C:\\Users\\a b\\.claude\\skills\\run-preflight"
 PATH = "C:/Users/dev/.claude/skills/run-preflight/scripts/preflight.py"
 SPACED_PATH = "C:/Users/a b/.claude/skills/run-preflight/scripts/preflight.py"
 
-CLAUDE_BASH = f"Bash(python {PATH}:*)\n"
-CLAUDE_POWERSHELL = f"PowerShell(python {PATH}:*)\n"
+CLAUDE_BASH = f'Bash(python {PATH}:*)\nBash(python "{PATH}":*)\n'
+CLAUDE_POWERSHELL = f'PowerShell(python {PATH}:*)\nPowerShell(python "{PATH}":*)\n'
 CODEX = f'prefix_rule(pattern=["python", "{PATH}"], decision="allow")\n'
 
 
@@ -67,13 +67,13 @@ class TestAllowRules(unittest.TestCase):
             "Bash(python3 /home/dev/.claude/skills/run-preflight/scripts/preflight.py:*)\n",
         )
 
-    def test_several_scripts_give_one_rule_each_in_the_order_given(self):
+    def test_several_scripts_give_their_rule_pairs_in_the_order_given(self):
         scripts = "C:/Users/dev/.claude/skills/run-preflight/scripts"
         self.assert_drafts(
             ["claude-bash", WINDOWS_DIR, "preflight.py", "ci-branch-check.py", "secret-backend.py"],
-            f"Bash(python {scripts}/preflight.py:*)\n"
-            f"Bash(python {scripts}/ci-branch-check.py:*)\n"
-            f"Bash(python {scripts}/secret-backend.py:*)\n",
+            f'Bash(python {scripts}/preflight.py:*)\nBash(python "{scripts}/preflight.py":*)\n'
+            f'Bash(python {scripts}/ci-branch-check.py:*)\nBash(python "{scripts}/ci-branch-check.py":*)\n'
+            f'Bash(python {scripts}/secret-backend.py:*)\nBash(python "{scripts}/secret-backend.py":*)\n',
         )
 
     def test_no_script_is_refused(self):
