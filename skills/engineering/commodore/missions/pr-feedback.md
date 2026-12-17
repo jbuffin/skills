@@ -148,6 +148,8 @@ Run SKILL.md's phase 1 steps in this order. The triage comes before step 2, beca
    python3 <teammates>/launch-teammate.py --read-only --role triager <run> triager u1 <run>/prompts/triager.md
    ```
 
+   Then check its access as [Launching teammates](../SKILL.md#launching-teammates) says.
+
    On `DONE`, run `python3 <teammates>/verify-report.py <run> triager`. Done when every item ID in `items.md` has one entry in its report.
 8. Present the triage to the engineer as the triager's finding cards ([`finding-cards.md`](../references/finding-cards.md)), in three groups: people's items, bots' items, and failing checks. Print each card as it is, with its quote, verdict, reason, proposal and evidence.
 9. Plan the units (SKILL.md step 2) from the triager's **fix** items, provisionally. Group failing checks into units by cause, as [`modes.md`](../references/modes.md) says. Each fix item is one row of the acceptance trace. Step 11's answers settle the plan: an item that becomes a fix joins a unit and gets a row, and a fix the engineer doesn't approve leaves its unit and its row.

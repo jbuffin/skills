@@ -92,6 +92,8 @@ python3 <teammates>/launch-teammate.py --read-only --role security-reviewer <run
 
 When the steward runs, launch it with `--role target-steward` in `<WORKTREES_DIR>/<run-name>-steward`, and ask for a light check on the PR's head. Its findings get the source `target`. It's the only role that may build or run the PR's code.
 
+After launching each reviewer, check its access as [Launching teammates](../SKILL.md#launching-teammates) says.
+
 On every `DONE`, run `python3 <teammates>/verify-report.py <run> <name>`. Done when every launched role's report is in and verified.
 
 ## Phase 3: report, post and finish
