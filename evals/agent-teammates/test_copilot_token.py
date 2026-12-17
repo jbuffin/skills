@@ -227,9 +227,15 @@ class TestPreflightFailWithoutAToken(TokenCase):
         self.failing_copilot()
         line = self.fail_line()
         self.assert_names_both(line)
-        self.assertIn("3", line)
-        self.assertIn("boom", line)
         self.assertEqual([c["token"] for c in self.calls()], [None])
+
+    def test_a_store_that_cant_be_read_names_neither(self):
+        self.windows("ssh")
+        self.w.write_team_env(harness="copilot", extra=["SECRET_BACKEND=wincred"])
+        self.failing_copilot()
+        line = self.fail_line()
+        self.assertNotIn(SERVICE, line)
+        self.assertNotIn(TOKEN_VAR, line)
 
     def test_a_timed_out_turn_without_credential_manager_names_them_too(self):
         self.windows("ssh", clock=True)

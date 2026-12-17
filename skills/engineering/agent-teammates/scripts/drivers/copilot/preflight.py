@@ -37,8 +37,9 @@ def turn(team, argv, cwd, files, token):
     out, err = files
     with open(out, "wb") as stdout, open(err, "wb") as stderr:
         try:
+            # no workdir guard: "." may be the profile folder copilot is installed under, and no teammate has written yet
             proc = subprocess.Popen(
-                with_token(["copilot", *argv], token),
+                with_token(supervisor.command(["copilot", *argv]), token),
                 cwd=cwd,
                 env=copilot_env(team),
                 stdin=subprocess.DEVNULL,
@@ -57,7 +58,10 @@ def turn(team, argv, cwd, files, token):
                 # no process groups there, and copilot may be a child of secret-run.py
                 # resolved over PATH alone: Windows' own search would try the current directory first
                 taskkill = supervisor.find_program("taskkill", os.environ.get("PATH", ""), ".exe")
-                subprocess.run([taskkill, "/T", "/F", "/PID", str(proc.pid)], capture_output=True, check=False)
+                if taskkill:
+                    subprocess.run([taskkill, "/T", "/F", "/PID", str(proc.pid)], capture_output=True, check=False)
+                else:
+                    proc.kill()
             else:
                 with contextlib.suppress(OSError):
                     os.killpg(proc.pid, signal.SIGKILL)
@@ -89,6 +93,8 @@ class Preflight:
             self.line("FAIL", f"copilot {what} turn didn't finish within {TURN_SECONDS} s{hint}")
         elif result != "ok":
             first = Path(err).read_text(encoding="utf-8", errors="replace").split("\n")[0]
+            if hint:
+                first = first.rstrip().removesuffix(".")
             self.line("FAIL", f"copilot {what} turn exited {result}: {first}{hint}")
         return result == "ok"
 

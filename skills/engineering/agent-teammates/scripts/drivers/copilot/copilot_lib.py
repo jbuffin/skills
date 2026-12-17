@@ -31,6 +31,8 @@ TOKEN_ITEM = "agent-team/copilot/github-token"
 TOKEN_VAR = "COPILOT_GITHUB_TOKEN"
 STORED = "stored"
 MISSING = "missing"
+# `secret-backend.py present`'s exit code for no such item
+NOT_STORED = 3
 
 
 def setting(team, key):
@@ -65,7 +67,8 @@ def token_state(team):
         )
     except OSError:
         return ""
-    return STORED if found.returncode == 0 else MISSING
+    # any other failure means the store can't be read, which says nothing about the token
+    return {0: STORED, NOT_STORED: MISSING}.get(found.returncode, "")
 
 
 def with_token(argv, state, cwd=None):
