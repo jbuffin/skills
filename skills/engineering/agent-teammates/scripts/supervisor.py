@@ -472,10 +472,7 @@ def end_adopted(k32, adopted, end):
 def ask_supervisor(k32, name):
     """Asks the supervisor to end the turn: (whether it answered, whether nothing it adopted still runs)."""
     # all opened before the request, because the supervisor exits as soon as it has answered
-    events = [
-        k32.OpenEventW(EVENT_MODIFY_STATE | SYNCHRONIZE, False, f"{name}{suffix}")
-        for suffix in EVENTS
-    ]
+    events = [k32.OpenEventW(EVENT_MODIFY_STATE | SYNCHRONIZE, False, f"{name}{suffix}") for suffix in EVENTS]
     try:
         if not all(events):
             return False, True
