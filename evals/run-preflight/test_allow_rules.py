@@ -1,4 +1,4 @@
-"""allow-rules.py drafts the allow rules for each skill script, in the spelling a Windows or POSIX lead types."""
+"""allow-rules.py drafts the allow rules for skill scripts, and the Python rule for an unattended Copilot lead."""
 
 import unittest
 from pathlib import Path
@@ -10,6 +10,7 @@ SCRIPT = REPO / "skills/engineering/run-preflight/scripts/allow-rules.py"
 
 WINDOWS_DIR = "C:\\Users\\dev\\.claude\\skills\\run-preflight"
 SPACED_DIR = "C:\\Users\\a b\\.claude\\skills\\run-preflight"
+POSIX_DIR = "/home/dev/.claude/skills/run-preflight"
 PATH = "C:/Users/dev/.claude/skills/run-preflight/scripts/preflight.py"
 SPACED_PATH = "C:/Users/a b/.claude/skills/run-preflight/scripts/preflight.py"
 
@@ -33,6 +34,13 @@ class TestAllowRules(unittest.TestCase):
         self.assertEqual(done.stdout, "")
         self.assertNotEqual(done.stderr.strip(), "")
         return done
+
+    def assert_drafts_copilot(self, args, rule, warnings):
+        done = self.draft("copilot", *args)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        lines = done.stdout.splitlines()
+        self.assertEqual(lines[:1], [rule])
+        self.assertEqual([line[:6] for line in lines[1:]], ["WARN  "] * warnings, done.stdout)
 
     def test_claude_bash_rule_uses_forward_slashes_and_python(self):
         self.assert_drafts(["claude-bash", WINDOWS_DIR, "preflight.py"], CLAUDE_BASH)
@@ -63,7 +71,7 @@ class TestAllowRules(unittest.TestCase):
 
     def test_posix_base_directory_uses_python3(self):
         self.assert_drafts(
-            ["claude-bash", "/home/dev/.claude/skills/run-preflight", "preflight.py"],
+            ["claude-bash", POSIX_DIR, "preflight.py"],
             "Bash(python3 /home/dev/.claude/skills/run-preflight/scripts/preflight.py:*)\n",
         )
 
@@ -80,7 +88,7 @@ class TestAllowRules(unittest.TestCase):
         self.assert_refused(["claude-bash", WINDOWS_DIR])
 
     def test_unknown_rule_form_prints_the_usage(self):
-        done = self.assert_refused(["copilot", WINDOWS_DIR, "preflight.py"])
+        done = self.assert_refused(["claude-fish", WINDOWS_DIR, "preflight.py"])
         self.assertIn("usage", done.stderr.lower())
 
     def test_script_given_as_a_path_is_refused(self):
@@ -99,6 +107,31 @@ class TestAllowRules(unittest.TestCase):
             with self.subTest(form=form, script=script):
                 # A good script first: no partial output before the refusal.
                 self.assert_refused([form, WINDOWS_DIR, "preflight.py", script])
+
+    def test_unattended_copilot_lead_on_windows_gets_the_python_rule_and_one_warning(self):
+        self.assert_drafts_copilot(["unattended", WINDOWS_DIR], "shell(python)", warnings=1)
+
+    def test_unattended_copilot_lead_off_windows_gets_the_python3_rule_and_one_warning(self):
+        self.assert_drafts_copilot(["unattended", POSIX_DIR], "shell(python3)", warnings=1)
+
+    def test_run_with_secrets_adds_a_second_copilot_warning(self):
+        self.assert_drafts_copilot(["unattended", WINDOWS_DIR, "--secrets"], "shell(python)", warnings=2)
+
+    def test_attended_copilot_lead_gets_no_rule(self):
+        done = self.draft("copilot", "attended", WINDOWS_DIR)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stdout, "")
+
+    def test_bad_copilot_input_is_refused_with_the_copilot_usage(self):
+        for args in (
+            ("sometimes", WINDOWS_DIR),
+            ("unattended",),
+            ("unattended", WINDOWS_DIR, "preflight.py"),
+            ("unattended", WINDOWS_DIR, "--secret"),
+        ):
+            with self.subTest(args=args):
+                done = self.assert_refused(["copilot", *args])
+                self.assertIn("copilot", done.stderr)
 
 
 if __name__ == "__main__":
