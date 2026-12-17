@@ -94,7 +94,7 @@ def git_top():
         done = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=False)
     except OSError:
         return ""
-    return done.stdout.rstrip("\n") if done.returncode == 0 else ""
+    return os.path.normpath(done.stdout.rstrip("\n")) if done.returncode == 0 else ""
 
 
 def init(args, sk):
@@ -176,14 +176,10 @@ def skills(args, sk):
     if len(args) != 1:
         bad_call()
     run, harness, _, _ = load_run(args[0])
-    driver = os.path.join(sk, "agent-teammates", "scripts", "drivers", harness, "list-skills")
-    if os.path.isfile(driver + ".py"):
-        command = [sys.executable, driver + ".py"]
-    elif os.path.isfile(driver) and os.access(driver, os.X_OK):
-        command = [driver]
-    else:
+    driver = os.path.join(sk, "agent-teammates", "scripts", "drivers", harness, "list-skills.py")
+    if not os.path.isfile(driver):
         raise Exit(NO_LIST_SKILLS, f"harness {harness} has no list-skills: ask the engineer which skills to use")
-    done = subprocess.run([*command, run], stdout=subprocess.PIPE, text=True, check=False)
+    done = subprocess.run([sys.executable, driver, run], stdout=subprocess.PIPE, text=True, check=False)
     if done.returncode:
         raise Exit(FAILED, f"list-skills failed on {harness}")
     for line in done.stdout.rstrip("\n").split("\n"):
@@ -206,7 +202,8 @@ def run_crew(sk, *args, **kw):
 
 def outranking(sk, repo):
     """Resolved members of the repo crew as (role, name), or none when resolve fails."""
-    done = run_crew(sk, "resolve", "--layer", f"repo={repo}/.commodore/crew", stdout=subprocess.PIPE, text=True)
+    layer = "repo=" + os.path.join(repo, ".commodore", "crew")
+    done = run_crew(sk, "resolve", "--layer", layer, stdout=subprocess.PIPE, text=True)
     try:
         members = json.loads(done.stdout)["members"]
         return [(m.get("role"), m["name"]) for m in members if isinstance(m.get("name"), str)]
@@ -256,7 +253,7 @@ def check(args, sk):
                 n += 1
     ranked = outranking(sk, repo) if drafted else []
     for r in drafted:
-        shadow = f"{repo}/.commodore/crew/{r}.md"
+        shadow = os.path.join(repo, ".commodore", "crew", f"{r}.md")
         if target == "user" and os.path.isfile(shadow):
             print(f"SHADOWED {r}: {shadow} has the same name, so this member does nothing in this repo")
         for role, name in ranked:

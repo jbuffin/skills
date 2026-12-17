@@ -21,6 +21,9 @@ SKILL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]*")
 KEYS = {"skills", "instructions"}
 MAX_BODY = 65536
 USAGE_ARGS = 2
+# Windows has no O_NOFOLLOW; without O_BINARY it translates line ends on an os.open descriptor
+NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
+BINARY = getattr(os, "O_BINARY", 0)
 
 
 def warn(text):
@@ -123,10 +126,10 @@ def main(argv):  # noqa: PLR0911
     if not files:
         return 0
     crew_dir.mkdir(parents=True, exist_ok=True)
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | NOFOLLOW | BINARY
     for role, text in files.items():
         target = crew_dir / f"{role}.md"
-        with os.fdopen(os.open(target, flags, 0o644), "w", encoding="utf-8") as out:
+        with os.fdopen(os.open(target, flags, 0o644), "w", encoding="utf-8", newline="\n") as out:
             out.write(text)
         sys.stdout.write(f"WROTE {target}\n")
     sys.stdout.write(f"NEXT delete {roles_json} once the members resolve\n")

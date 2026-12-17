@@ -11,7 +11,7 @@ def repo_top():
         done = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=False)
     except OSError:
         return ""
-    return done.stdout.rstrip("\n") if done.returncode == 0 else ""
+    return os.path.normpath(done.stdout.rstrip("\n")) if done.returncode == 0 else ""
 
 
 def main(argv):
@@ -22,9 +22,9 @@ def main(argv):
     ship = bool(os.environ.get("ADMIRAL_SHIP"))
     autopilot = os.environ.get("ADMIRAL_AUTOPILOT") == "1"
     teammate = autopilot and not ship
-    # exists() misses a dangling symlink; islink() catches it. No repo fails closed.
+    # lexists also sees a dangling link or junction. No repo fails closed.
     marker = os.path.join(top, ".admiral", "untrusted")
-    fenced = not top or os.path.exists(marker) or os.path.islink(marker)
+    fenced = not top or os.path.lexists(marker)
     for key, value in (("fenced", fenced), ("teammate", teammate), ("ship", ship), ("autopilot", autopilot)):
         print(f"{key}: {'yes' if value else 'no'}")
     print(f"top: {top}")
