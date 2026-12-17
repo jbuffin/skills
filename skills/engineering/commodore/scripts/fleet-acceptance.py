@@ -4,10 +4,11 @@
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+from host_os import which
 
 ACCEPTED = 0
 NOT_ACCEPTED = 1
@@ -21,7 +22,7 @@ RISK_ID = re.compile(r"[a-z0-9-]+")
 
 def admiral(*args):
     """The stdout of one `admiral` call, or None when it can't be run or fails."""
-    binary = shutil.which("admiral")
+    binary = which("admiral")
     if not binary:
         return None
     try:

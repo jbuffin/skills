@@ -20,6 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(os.path.realpath(__file__)).parent.parent.parent / "agent-teammates" / "scripts"))
 
+from host_os import replace, which
 from team_env import read_env_file
 
 USAGE = 5
@@ -87,7 +88,9 @@ class Worktrees:
         return run(["git", "-C", self.repo, *args], **kw)
 
     def rows(self):
-        return [line.split() for line in self.reg.read_text(encoding="utf-8", errors="replace").splitlines()]
+        text = self.reg.read_text(encoding="utf-8", errors="replace")
+        # the path is the rest of the row, and may hold spaces
+        return [line.rstrip().split(maxsplit=2) for line in text.splitlines()]
 
     def path_of(self, unit):
         paths = [r[2] for r in self.rows() if len(r) >= REG_PATH and r[0] == unit]
@@ -98,7 +101,7 @@ class Worktrees:
         owner, found = "", ""
         for line in listing.splitlines():
             if line.startswith("worktree "):
-                owner = line.split()[1] if len(line.split()) > 1 else ""
+                owner = line.removeprefix("worktree ")
             elif line == f"branch refs/heads/{branch}":
                 found = owner
         return found
@@ -135,7 +138,7 @@ class Worktrees:
         kept.append(f"{unit} {branch} {path}")
         tmp = self.reg.with_name(self.reg.name + ".tmp")
         tmp.write_text("".join(line + "\n" for line in kept), encoding="utf-8")
-        os.replace(tmp, self.reg)
+        replace(tmp, self.reg)
         print(f"unit {unit}: branch {branch} at {path}")
 
     def not_repo(self, path, branch):
@@ -164,7 +167,7 @@ class Worktrees:
         )
 
     def need_stack_v2(self):
-        listing = text_of(["gh", "extension", "list"], quiet=True)
+        listing = text_of([which("gh") or "gh", "extension", "list"], quiet=True)
         found = ""
         for line in listing.splitlines():
             if "gh-stack" in line and line.split():
@@ -204,7 +207,9 @@ class Worktrees:
         target = self.dir / f"{self.name}-{unit}"
         origin = text_of(["git", "-C", self.repo, "remote", "get-url", "origin"])
         done = run(
-            ["gh", "pr", "view", number, "-R", origin, "--json", "headRefName"], stdout=subprocess.PIPE, text=True
+            [which("gh") or "gh", "pr", "view", number, "-R", origin, "--json", "headRefName"],
+            stdout=subprocess.PIPE,
+            text=True,
         )
         try:
             branch = json.loads(done.stdout)["headRefName"] if done.returncode == 0 else ""
@@ -259,7 +264,7 @@ class Worktrees:
             with open(stack_file, "a", encoding="utf-8") as out:
                 out.write(unit + "\n")
         first = self.path_of(pairs[0].split("=")[0]) if pairs else ""
-        if run(["gh", "stack", "init", "--base", base, *branches], cwd=first or None).returncode != 0:
+        if run([which("gh") or "gh", "stack", "init", "--base", base, *branches], cwd=first or None).returncode != 0:
             raise Stop(1)
 
     def stack_add(self, args):
@@ -279,7 +284,7 @@ class Worktrees:
         if text_of(["git", "-C", top_path, "status", "--porcelain"]):
             stop(1, f"top unit's worktree {top_path} has uncommitted changes; commit first")
         self.add("-b", branch, target, top_branch)
-        if run(["gh", "stack", "add", branch], cwd=top_path).returncode != 0:
+        if run([which("gh") or "gh", "stack", "add", branch], cwd=top_path).returncode != 0:
             raise Stop(1)
         self.record(unit, branch, target)
         with open(stack_file, "a", encoding="utf-8") as out:

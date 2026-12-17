@@ -13,6 +13,8 @@ import sys
 import unicodedata
 from pathlib import Path
 
+from host_os import BINARY, NOFOLLOW, NONBLOCK, replace
+
 LAYERS = ["built-in", "fleet", "user-global", "repo", "run", "ad-hoc", "memory"]
 ROLES = [
     "implementer",
@@ -344,7 +346,7 @@ def sidecar_fields(raw):
 def sidecar_bytes(path, layer_real):
     """(raw, problem): the sidecar's bytes, or why it can't be read."""
     try:
-        if os.path.commonpath([os.path.realpath(path), layer_real]) != layer_real:
+        if not inside_path(os.path.realpath(path), layer_real):
             return None, "sidecar resolves outside its layer directory"
         info = os.stat(path)
         if not stat.S_ISREG(info.st_mode):
@@ -378,7 +380,7 @@ def read_member(path, layer_real, layer, stem, sidecar=False):
         if os.stat(path).st_size > MAX_BYTES:
             raise Unreadable("too-large", None, f"file is over {MAX_BYTES} bytes")
         real = os.path.realpath(path)
-        if os.path.commonpath([real, layer_real]) != layer_real:
+        if not inside_path(real, layer_real):
             raise Unreadable("outside-layer", None, "file resolves outside its layer directory")
         with open(path, "rb") as handle:
             raw = handle.read()
@@ -444,13 +446,20 @@ def real_target(path):
     """The real path `path` will have; not normalized as text: a `..` after a symlink leaves its target."""
     head, rest = os.path.join(os.getcwd(), path), []
     while not os.path.lexists(head):
-        head, tail = os.path.split(head.rstrip(os.sep))
+        trimmed = head.rstrip(os.sep + (os.altsep or ""))
+        parent, tail = os.path.split(trimmed)
+        if parent == trimmed:  # a drive that isn't there
+            break
+        head = parent
         rest.append(tail)
     return os.path.normpath(os.path.join(os.path.realpath(head), *reversed(rest)))
 
 
 def inside_path(path, root):
-    return path == root or os.path.commonpath([path, root]) == root
+    try:
+        return path == root or os.path.commonpath([path, root]) == root
+    except ValueError:  # Windows: two drives share no path
+        return False
 
 
 def ad_hoc_problem(directory, links, repo):
@@ -473,7 +482,7 @@ def ad_hoc_warning(code, filename, message):
 def names_this_run(path, layer_real, run_id):
     """Whether the file's raw text holds this run's `ad-hoc-run` line. A file that can't be read holds none."""
     try:
-        if os.path.commonpath([os.path.realpath(path), layer_real]) != layer_real:
+        if not inside_path(os.path.realpath(path), layer_real):
             return False
         with open(path, "rb") as handle:
             raw = handle.read(MAX_BYTES + 1)
@@ -668,7 +677,7 @@ def read_note_file(path, rel):
     if not stat.S_ISREG(info.st_mode):
         raise MemoryProblem("memory-unreadable", f"{rel} is not a regular file, skipped")
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        fd = os.open(path, os.O_RDONLY | NOFOLLOW | NONBLOCK | BINARY)
         with os.fdopen(fd, "rb") as handle:
             raw = handle.read(MAX_BYTES + 1)
     except OSError as err:
@@ -1261,7 +1270,7 @@ def without_models_block(text):
 def write_atomic(path, text):
     tmp = f"{path}.tmp.{os.getpid()}"
     Path(tmp).write_text(text, encoding="utf-8")
-    os.replace(tmp, path)
+    replace(tmp, path)
 
 
 def save_cast(run_dir, picks, entries):
@@ -1511,8 +1520,10 @@ def read_body(path, run_dir, what="body file"):
     real = os.path.realpath(path)
     if real == prompts or not inside_path(real, prompts):
         raise Refusal(f"{what} {path} is not inside {run_dir}/prompts/")
+    if not NOFOLLOW and os.path.islink(path):
+        raise Refusal(f"{what} {path} is a symlink")
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        fd = os.open(path, os.O_RDONLY | NOFOLLOW | NONBLOCK | BINARY)
         with os.fdopen(fd, "rb") as handle:
             if not stat.S_ISREG(os.fstat(handle.fileno()).st_mode):
                 raise Refusal(f"{what} {path} is not a regular file")
@@ -1546,7 +1557,8 @@ def member_text(opts, skills, run_id, body):
 def make_directory(directory):
     """Create the missing directories down to `directory`, each with mode 0700."""
     missing, path = [], directory
-    while not os.path.lexists(path):
+    # a missing drive is its own parent
+    while not os.path.lexists(path) and os.path.dirname(path) != path:
         missing.append(path)
         path = os.path.dirname(path)
     try:
@@ -1563,7 +1575,7 @@ def create_file(directory, name, text):
     target = os.path.join(directory, f"{name}.md")
     tmp = os.path.join(directory, f".{name}.md.tmp.{os.getpid()}")
     try:
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | NOFOLLOW | BINARY, 0o600)
     except OSError as err:
         raise Refusal(f"can't write {target}: {err.strerror or err}") from None
     try:
@@ -1800,7 +1812,7 @@ def write_note_file(directory, name, text):
     target = os.path.join(directory, name)
     tmp = os.path.join(directory, f".{name}.tmp.{os.getpid()}")
     try:
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | NOFOLLOW | BINARY, 0o600)
     except OSError as err:
         raise Refusal(f"can't write {target}: {err.strerror or err}") from None
     try:

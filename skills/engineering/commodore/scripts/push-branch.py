@@ -26,7 +26,7 @@ def worktree_of(registry, branch):
     except OSError:
         return path
     for line in text.splitlines():
-        fields = line.split()
+        fields = line.rstrip().split(maxsplit=2)
         if len(fields) >= MAX_ARGS and fields[1] == branch:
             path = fields[2]
     return path

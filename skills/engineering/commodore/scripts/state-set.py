@@ -19,6 +19,8 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from host_os import replace
+
 USAGE = 5
 PAIR_MIN = 2
 MODE_ARGS = 2
@@ -323,7 +325,7 @@ def run(argv):
     try:
         with os.fdopen(fd, "wb") as out:
             out.write(editor.text().encode("utf-8", errors="surrogateescape"))
-        os.replace(tmp, path)
+        replace(tmp, path)
     except BaseException:
         if os.path.exists(tmp):
             os.unlink(tmp)

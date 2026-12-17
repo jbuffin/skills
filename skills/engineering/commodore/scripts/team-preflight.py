@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(os.path.realpath(__file__)).parent.parent.parent / "
 
 import drv
 from advisor_family import advisor_same_family
+from host_os import which
 from team_env import Team
 
 SKILLS = Path(os.path.realpath(__file__)).parent.parent.parent
@@ -87,7 +88,7 @@ def quiet_ok(argv):
 
 def stack_version():
     """gh-stack's version from `gh extension list`, as a tuple of numbers, or None when it isn't installed."""
-    rc, out = captured(["gh", "extension", "list"])
+    rc, out = captured([which("gh") or "gh", "extension", "list"])
     found = ""
     for line in out.splitlines() if rc == 0 else []:
         if "gh-stack" in line and line.split():
@@ -323,10 +324,16 @@ def top_level_ignored(repo):
     return names
 
 
+def normal(path):
+    """`path` with one spelling of its separators and, on Windows, of its case."""
+    return os.path.normcase(os.path.normpath(path))
+
+
 def check_worktrees(team, repo, out):
     worktrees = team.get("WORKTREES_DIR") or f"{repo}/.claude/worktrees"
-    if worktrees.startswith(repo + "/"):
-        if quiet_ok(["git", "-C", repo, "check-ignore", "-q", worktrees[len(repo) + 1 :] + "/probe"]):
+    if normal(worktrees).startswith(normal(repo) + os.sep):
+        below = os.path.normpath(worktrees)[len(os.path.normpath(repo)) + 1 :].replace(os.sep, "/")
+        if quiet_ok(["git", "-C", repo, "check-ignore", "-q", below + "/probe"]):
             out.ok("worktrees dir is git-ignored")
         else:
             out.warn(
@@ -350,7 +357,7 @@ def check_worktrees(team, repo, out):
         for name in top_level_ignored(repo)
         if name
         and name != ".claude"
-        and not f"{repo}/{name}".startswith(worktrees)
+        and not normal(f"{repo}/{name}").startswith(normal(worktrees))
         and f" {name} " not in f" {skip} "
         and f":{name} " not in f" {setup} "
     ]

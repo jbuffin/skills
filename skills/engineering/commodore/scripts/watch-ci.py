@@ -16,6 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(os.path.realpath(__file__)).parent.parent.parent / "agent-teammates" / "scripts"))
 
+from host_os import which
 from team_env import read_env_file
 
 USAGE = 5
@@ -39,9 +40,10 @@ def interval():
 def find_run(repo, branch, workflow, sha):
     """(run id or "", the last line gh failed with) after up to TRIES polls of `gh run list`."""
     error = ""
+    gh = which("gh") or "gh"
     for attempt in range(TRIES):
         listed = subprocess.run(
-            ["gh", "run", "list", "--branch", branch, "--workflow", workflow, "--json", "databaseId,headSha"],
+            [gh, "run", "list", "--branch", branch, "--workflow", workflow, "--json", "databaseId,headSha"],
             cwd=repo,
             capture_output=True,
             text=True,
@@ -67,7 +69,7 @@ def find_run(repo, branch, workflow, sha):
 def summary(repo, run_id):
     """`<conclusion> | <job>: <conclusion> ; ...`, or "" when gh can't say."""
     done = subprocess.run(
-        ["gh", "run", "view", run_id, "--json", "conclusion,jobs"],
+        [which("gh") or "gh", "run", "view", run_id, "--json", "conclusion,jobs"],
         cwd=repo,
         capture_output=True,
         text=True,
@@ -91,7 +93,11 @@ def keep_log(repo, run_dir, branch, sha, run_id):
     log = run_dir / f"ci-{re.sub('[^A-Za-z0-9._-]', '-', branch)}-{sha[:7]}.log"
     with open(log, "wb") as out:
         done = subprocess.run(
-            ["gh", "run", "view", run_id, "--log-failed"], cwd=repo, stdout=out, stderr=subprocess.STDOUT, check=False
+            [which("gh") or "gh", "run", "view", run_id, "--log-failed"],
+            cwd=repo,
+            stdout=out,
+            stderr=subprocess.STDOUT,
+            check=False,
         )
         if done.returncode != 0:
             out.write(b"(gh run view --log-failed failed; the lines above are its error)\n")
@@ -128,7 +134,7 @@ def run(argv):
         print(f"no {workflow} run found for {branch} at {sha}" + (f"; gh failed: {error}" if error else ""))
         return 1
     watched = subprocess.run(
-        ["gh", "run", "watch", run_id, "--exit-status", "--interval", "60"],
+        [which("gh") or "gh", "run", "watch", run_id, "--exit-status", "--interval", "60"],
         cwd=repo,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
