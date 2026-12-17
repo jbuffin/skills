@@ -18,11 +18,13 @@ from claude_lib import (
     claude_env,
     config_dir,
     credential,
+    exe,
     explicit_config_dir,
     quiet,
     run_claude,
     run_repo,
 )
+from platform_paths import covers, real
 
 ARGS = 2
 BYPASS = "bypassPermissions"
@@ -64,12 +66,14 @@ def main_checkout(repo):
 def trusted(repo, cfg):
     """Is `repo`, or a folder above it, marked trusted in Claude Code's config?"""
     # Claude Code keeps a linked worktree's trust with its main checkout
-    paths = {os.path.realpath(p) for p in (repo, main_checkout(repo)) if p}
+    paths = {real(p) for p in (repo, main_checkout(repo)) if p}
     for config in global_configs(cfg):
         projects = config.get("projects")
         for folder, value in projects.items() if isinstance(projects, dict) else ():
-            covers = any(p == folder or p.startswith(folder.rstrip("/") + "/") for p in paths)
-            if isinstance(value, dict) and value.get("hasTrustDialogAccepted") and covers:
+            accepted = isinstance(value, dict) and value.get("hasTrustDialogAccepted")
+            # on win32 a key may lack the drive that realpath gave the repo
+            key = real(folder) if sys.platform == "win32" else folder
+            if accepted and any(covers(key, p) for p in paths):
                 return True
     return False
 
@@ -104,7 +108,7 @@ def login_fixes():
 
 def cli_checks(team):
     yield ("OK", "claude found") if shutil.which("claude") else ("FAIL", "claude not on PATH")
-    if quiet(["claude", "agents", "--json"], env=claude_env(team)) == 0:
+    if quiet([exe("claude"), "agents", "--json"], env=claude_env(team)) == 0:
         yield "OK", "claude background sessions available (claude agents)"
     else:
         yield (

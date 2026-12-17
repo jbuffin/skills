@@ -5,7 +5,7 @@ import os
 import subprocess
 import sys
 
-from admiral_lib import Team, main, on_path, ship_arg, usage
+from admiral_lib import Team, exe, main, on_path, ship_arg, usage
 from boat_report import restart_job
 
 ARGS = 3
@@ -25,7 +25,7 @@ def run(argv):
     restart_job(team, ident)
     sys.stdout.flush()
     done = subprocess.run(
-        ["admiral", "crew", "send", ident, *ship_arg(team)],
+        [exe("admiral"), "crew", "send", ident, *ship_arg(team)],
         input=f"You are teammate {ident}. Read {message} and do exactly what it says.\n",
         text=True,
         check=False,

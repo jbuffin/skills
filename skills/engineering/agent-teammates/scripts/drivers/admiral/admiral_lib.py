@@ -20,6 +20,7 @@ from admiral_dock import dock_env
 from advisor_family import advisor_same_family
 from codex_lib import secret_args
 from copilot_lib import READ_ONLY_TOOL_FLAGS, SHELL_TOOL
+from platform_paths import exe
 from team_env import DRIVERS, HARNESS_NAME, SCRIPTS, Refusal, Team, column, main, usage
 
 __all__ = [
@@ -35,6 +36,7 @@ __all__ = [
     "advisor_same_family",
     "column",
     "dock_env",
+    "exe",
     "main",
     "secret_args",
     "usage",
@@ -66,7 +68,7 @@ def admiral_text(args):
     """(exit code, stdout and stderr together) of an `admiral` call; 127 when it can't start."""
     try:
         done = subprocess.run(
-            ["admiral", *args],
+            [exe("admiral"), *args],
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
@@ -83,7 +85,7 @@ def crew_list(team):
     """`admiral crew list --json` stdout for the ship, or None when the call fails."""
     try:
         done = subprocess.run(
-            ["admiral", "crew", "list", "--json", *ship_arg(team)],
+            [exe("admiral"), "crew", "list", "--json", *ship_arg(team)],
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
@@ -181,7 +183,11 @@ def hop_exec(driver, op, args):
         sys.exit(MISSING_OP)
     sys.stdout.flush()
     sys.stderr.flush()
-    os.execv(argv[0], [*argv, *map(str, args)])
+    argv += map(str, args)
+    if sys.platform == "win32":
+        # Windows' execv ends this process before the new one finishes, which loses its exit code
+        sys.exit(subprocess.run(argv, check=False).returncode)
+    os.execv(argv[0], argv)
 
 
 def run_harness_op(op, doc):
@@ -220,7 +226,7 @@ def cp_extra_dirs(team_env_file):
     dirs = [str(SCRIPTS)]
     for key in ("PREFLIGHT_SCRIPTS", "TEAM_SCRIPTS"):
         value = cp_get(team_env_file, key)
-        if value.startswith("/") and os.path.isdir(value) and value not in dirs:
+        if os.path.isabs(value) and os.path.isdir(value) and value not in dirs:
             dirs.append(value)
     return dirs
 

@@ -18,7 +18,7 @@ from admiral_world import (
 
 from evals.helpers import skip_on_windows
 
-skip_on_windows("agent-teammates isn't ported to Windows yet: #299, #303, #304, #305")
+skip_on_windows("agent-teammates isn't ported to Windows yet: #303, #304, #305")
 
 LAUNCH = SCRIPTS / "launch-teammate.py"
 CLOSE = SCRIPTS / "close-teammate.py"

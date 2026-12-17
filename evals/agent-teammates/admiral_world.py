@@ -4,6 +4,7 @@ import contextlib
 import json
 import os
 import queue
+import shutil
 import signal
 import subprocess
 import sys
@@ -13,6 +14,8 @@ import time
 import unittest
 from datetime import datetime, timezone
 from pathlib import Path
+
+from evals.helpers import write_fake
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
@@ -41,7 +44,7 @@ USAGE_NO_MEMBER = USAGE_NEW.replace(" [--member <member>]", "")
 
 FAKE_ADMIRAL = """#!{python}
 import json, os, sys
-ctl = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ctl")
+ctl = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "ctl")
 def read(name, default=""):
     try:
         return open(os.path.join(ctl, name)).read()
@@ -95,7 +98,7 @@ sys.exit(64)
 # ctl/claude-daemon: what `claude daemon status` prints; ctl/claude-login-dir: the one CLAUDE_CONFIG_DIR logged in.
 FAKE_CLAUDE = """#!{python}
 import json, os, sys
-ctl = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ctl")
+ctl = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "ctl")
 def read(name, default=None):
     try:
         return open(os.path.join(ctl, name)).read()
@@ -134,7 +137,7 @@ sys.exit(0)
 # ctl/keychain.json maps a service to its value, for run-preflight's secret-run.py.
 FAKE_SECURITY = """#!{python}
 import json, os, sys
-ctl = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ctl")
+ctl = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "ctl")
 args = sys.argv[1:]
 try:
     items = json.load(open(os.path.join(ctl, "keychain.json")))
@@ -151,7 +154,7 @@ sys.exit(44)
 # fail, empty, incomplete or silent; ctl/codex.child starts a tool process in its own session.
 FAKE_CODEX = """#!{python}
 import json, os, subprocess, sys, time, uuid
-ctl = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ctl")
+ctl = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "ctl")
 def read(name, default=""):
     try:
         return open(os.path.join(ctl, name)).read().strip()
@@ -229,7 +232,7 @@ sys.exit(rc)
 
 FAKE_COPILOT = """#!{python}
 import json, os, shlex, subprocess, sys, time
-ctl = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ctl")
+ctl = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "ctl")
 def read(name, default=""):
     try:
         return open(os.path.join(ctl, name)).read().strip()
@@ -277,7 +280,7 @@ sys.platform = fake
 
 FAKE_LOGGER = """#!{python}
 import json, os, sys
-ctl = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ctl")
+ctl = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "ctl")
 with open(os.path.join(ctl, "{tool}.log"), "a") as log:
     log.write(json.dumps({{"argv": sys.argv[1:], "stdin": ""}}) + "\\n")
 print("{answer}")
@@ -286,7 +289,7 @@ print("{answer}")
 # `sysctl -n <key>` prints ctl/sysctl.<key>; a key with no file is unknown, as on a kernel that lacks it.
 FAKE_SYSCTL = """#!{python}
 import json, os, sys
-ctl = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "ctl")
+ctl = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "ctl")
 args = sys.argv[1:]
 with open(os.path.join(ctl, "sysctl.log"), "a") as log:
     log.write(json.dumps({{"argv": args, "stdin": ""}}) + "\\n")
@@ -353,6 +356,14 @@ def split_launch(case, argv, name):
     return flags, args
 
 
+def stub_harness_preflight(world, harness):
+    """The Admiral driver dir in a scripts copy whose `harness` preflight always passes."""
+    scripts = world.root / "scripts"
+    shutil.copytree(SCRIPTS, scripts, ignore=shutil.ignore_patterns("__pycache__"))
+    (scripts / "drivers" / harness / "preflight.py").write_text(f'print("OK    {harness} stubbed")\n')
+    return scripts / "drivers" / "admiral"
+
+
 class Result:
     def __init__(self, proc):
         self.code = proc.returncode
@@ -406,9 +417,11 @@ class World:
         self.write_team_env()
 
     def install(self, name, template, **fmt):
-        path = self.bin / name
-        path.write_text(template.format(python=sys.executable, **fmt))
-        path.chmod(0o755)
+        write_fake(self.bin, name, template.format(python=sys.executable, **fmt))
+
+    def uninstall(self, name):
+        for launcher in (name, f"{name}.cmd"):
+            (self.bin / launcher).unlink()
 
     def ctl_write(self, name, text):
         (self.ctl / name).write_text(text)
@@ -441,14 +454,21 @@ class World:
         """An environment from scratch: no ADMIRAL_*, TMUX, CMUX_* or CLAUDE_CONFIG_DIR unless a test sets them."""
         # scripts' `env python3` shebang must find the interpreter running the tests, not the system's
         python = Path(sys.executable).parent
+        system = ["/usr/bin", "/bin", "/usr/sbin", "/sbin"]
+        if sys.platform == "win32":
+            # git for the preflights, System32 for cmd
+            system = [os.path.dirname(shutil.which("git")), os.path.join(os.environ["SYSTEMROOT"], "System32")]
         env = {
-            "PATH": f"{self.bin}:{python}:/usr/bin:/bin:/usr/sbin:/sbin",
+            "PATH": os.pathsep.join([str(self.bin), str(python), *system]),
             "HOME": str(self.home),
             "USERPROFILE": str(self.home),
             "LANG": "C.UTF-8",
             # secret-run.py reads the fake `security` on any platform
             "AGENT_SECRET_BACKEND": "keychain",
         }
+        if sys.platform == "win32":
+            env.update({k: os.environ[k] for k in ("SYSTEMROOT", "TEMP", "TMP") if k in os.environ})
+            env["PATHEXT"] = ".COM;.EXE;.BAT;.CMD"
         if ship is not None:
             env["ADMIRAL_SHIP"] = ship
         env.update(self.rig_env)
@@ -547,6 +567,8 @@ class World:
 
     @staticmethod
     def supervisor_alive(state):
+        if not hasattr(os, "getpgid"):
+            return False
         keys = dict(line.partition("=")[::2] for line in state.read_text(errors="replace").splitlines())
         pid, pgid = keys.get("pid", ""), keys.get("pgid", "")
         if not (pid.isdigit() and pgid.isdigit() and int(pid) > 1):
@@ -567,7 +589,7 @@ class World:
             time.sleep(0.05)
         for p in pids:
             with contextlib.suppress(OSError):
-                os.kill(p, signal.SIGKILL)
+                os.kill(p, getattr(signal, "SIGKILL", signal.SIGTERM))
 
     def wait_for(self, path, timeout=15):
         end = time.time() + timeout

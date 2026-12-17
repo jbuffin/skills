@@ -21,8 +21,10 @@ from claude_lib import (
     strip_ansi,
     usage,
 )
+from platform_paths import edit_deny_root
 
 ARGS = 6
+BAD_ARGS = 5
 NO_BG = 2
 SHOWN = 5
 BG_WARNING = "warning: --bg manages the session id"
@@ -68,6 +70,10 @@ class Launch:
 
     def refused(self):
         """The exit code when no session may start, after saying why; None to go ahead."""
+        # not NO_BG: the in-process fallback couldn't be kept from editing either
+        if self.read_only and edit_deny_root(self.workdir) is None:
+            print(f"can't deny a read-only teammate edits in a network folder; use a local disk, not {self.workdir}")
+            return BAD_ARGS
         if not shutil.which("claude"):
             print("claude is not on PATH")
             return 1
@@ -83,7 +89,10 @@ class Launch:
     def argv(self):
         w, team = self.workdir, self.team
         # --disallowedTools takes several values, so it goes before another flag, never right before the prompt.
-        deny = ["--disallowedTools", f"Edit(/{w}/**)", f"NotebookEdit(/{w}/**)"] if self.read_only else []
+        root = edit_deny_root(w) if self.read_only else None
+        if self.read_only and root is None:
+            raise ValueError(f"no rule denies edits in {w}")
+        deny = ["--disallowedTools", f"Edit({root}/**)", f"NotebookEdit({root}/**)"] if self.read_only else []
         advisor = team.get("ADVISOR")
         # a refused advisor pairing is dropped silently, with no error
         adv = ["--advisor", advisor] if advisor != "none" and not advisor_same_family(self.chosen, advisor) else []

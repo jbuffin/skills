@@ -20,6 +20,7 @@ from admiral_lib import (
     cp_extra_dirs,
     crew_list,
     crew_takes,
+    exe,
     main,
     on_path,
     secret_args,
@@ -29,6 +30,7 @@ from admiral_lib import (
     zsh_quote,
 )
 from boat_report import forget_job, start_job
+from platform_paths import edit_deny_root
 
 ARGS = 6
 BAD_ARGS = 5
@@ -68,7 +70,13 @@ def harness_flags(team, workdir, chosen, read_only):  # noqa: PLR0912
     if th == "claude":
         raw = []
         if read_only:
-            raw += ["--disallowedTools", f"Edit(/{workdir}/**)", f"NotebookEdit(/{workdir}/**)"]
+            root = edit_deny_root(workdir)
+            if root is None:
+                return (
+                    None,
+                    f"can't deny a read-only teammate edits in a network folder; use a local disk, not {workdir}",
+                )
+            raw += ["--disallowedTools", f"Edit({root}/**)", f"NotebookEdit({root}/**)"]
         advisor = team.get("ADVISOR")
         if chosen and advisor != "none" and not advisor_same_family(chosen, advisor):
             raw += ["--advisor", advisor]
@@ -139,13 +147,13 @@ def wait_for_activity(team, name, workdir, ships):
     while True:
         row = boat_row(crew_list(team), name)
         if row == "missing" or row.startswith("anchored"):
-            quietly(["admiral", "crew", "close", name, *ships])
+            quietly([exe("admiral"), "crew", "close", name, *ships])
             return 1, f"{name} exited during startup; board or check `admiral crew list`"
         # an empty row is a listing that failed this time, and a trailing '-' is a boat with no activity yet
         if row and not row.endswith(" -"):
             return None
         if time.monotonic() - start >= wait:
-            quietly(["admiral", "crew", "close", name, *ships])
+            quietly([exe("admiral"), "crew", "close", name, *ships])
             return BAD_ARGS, (
                 f"{name} showed no activity within {wait}s: the harness is probably waiting at a startup prompt "
                 "(folder trust, or a hook review on Codex). Run the dock's harness once in "
@@ -190,7 +198,7 @@ def run(argv):  # noqa: PLR0911, PLR0912
         print(problem)
         return BAD_ARGS
     ships = ship_arg(team)
-    command = ["admiral", "crew", "launch", "--name", name, "--dir", workdir, "--harness", team.driver.th, *ships]
+    command = [exe("admiral"), "crew", "launch", "--name", name, "--dir", workdir, "--harness", team.driver.th, *ships]
     if role:
         command += ["--role", role]
     if member:
