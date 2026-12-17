@@ -40,7 +40,11 @@ def real(path):
     """realpath, except for a Windows-form path on POSIX, which it would take as relative to the current folder."""
     if is_windows_path(path) and sys.platform != "win32":
         return path
-    return os.path.realpath(path)
+    try:
+        return os.path.realpath(path)
+    except OSError:
+        # ntpath.realpath on Python 3.9 raises for a share it cannot reach
+        return os.path.abspath(path)
 
 
 def covers(folder, path):

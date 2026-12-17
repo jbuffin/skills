@@ -6,11 +6,13 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from admiral_world import (
     ADMIRAL_DRIVER,
     CLAUDE_DRIVER,
+    SCRIPTS,
     WorldCase,
     boat,
     rfc3339,
@@ -20,6 +22,9 @@ from admiral_world import (
 from test_admiral_driver import edit_rules, with_stub_harness
 
 from evals.helpers import write_fake
+
+sys.path.insert(0, str(SCRIPTS))
+from platform_paths import real, slashed
 
 OK = 0
 NOT_FOUND = 3
@@ -209,6 +214,13 @@ class TestClaudeTrust(TrustCase):
 
     def test_a_path_in_the_platforms_own_form_is_covered(self):
         self.assertEqual(self.trust_check(*self.native), (OK, []))
+
+
+class TestUnreachableShare(unittest.TestCase):
+    # Python 3.9 on Windows raises here instead of returning the path, so the error is injected
+    def test_a_path_that_cannot_be_resolved_is_still_returned(self):
+        with mock.patch("sys.platform", "win32"), mock.patch("os.path.realpath", side_effect=OSError):
+            self.assertEqual(slashed(real("//server/share/repo")), "//server/share/repo")
 
 
 class TestCliLookup(WorldCase):
