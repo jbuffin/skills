@@ -592,7 +592,8 @@ def run_in_job(name, argv):
         if not adopt(k32, job, adopted):
             break
     else:
-        # still finding processes, so some may run
+        # still finding processes: end the last ones found, and report that more may run
+        end_adopted(k32, adopted, end)
         ended = False
     if not ended:
         k32.SetEvent(survived)
