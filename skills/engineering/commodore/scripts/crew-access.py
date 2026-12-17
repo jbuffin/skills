@@ -27,7 +27,7 @@ ACCESS = {
     "readonly-sandbox": ("Read-only", "OS sandbox"),
     "readonly-tools": ("Read-only", "tool list only"),
     "writer": ("Writes", "can edit files and run commands"),
-    "unknown": ("Unknown", "Admiral can\u2019t tell from its flags"),
+    "unknown": ("Unknown", "Admiral can't tell from its flags"),
 }
 
 
