@@ -16,6 +16,7 @@ from admiral_lib import (
     SHELL_TOOL,
     Team,
     advisor_same_family,
+    autopilot_refusal,
     boats_named,
     cp_extra_dirs,
     crew_list,
@@ -184,6 +185,10 @@ def run(argv):  # noqa: PLR0911, PLR0912
     if problem:
         print(problem)
         return BAD_ARGS
+    refusal = autopilot_refusal(team)
+    if refusal:
+        print(refusal)
+        return 1
     if not on_path():
         print("admiral is not on PATH")
         return 1

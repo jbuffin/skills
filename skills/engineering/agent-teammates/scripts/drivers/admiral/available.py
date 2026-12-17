@@ -5,7 +5,7 @@ import json
 import os
 import subprocess
 
-from admiral_lib import Team, exe, main, on_path, usage
+from admiral_lib import Team, autopilot_refusal, exe, main, on_path, usage
 
 FLEET_COLUMNS = 3
 
@@ -39,6 +39,10 @@ def run(argv):
     if len(argv) != 1 or not os.path.isdir(argv[0]):
         return usage(__doc__)
     team = Team(argv[0])
+    refusal = autopilot_refusal(team)
+    if refusal:
+        print(refusal)
+        return 1
     if not on_path():
         print("admiral is not on PATH")
         return 1

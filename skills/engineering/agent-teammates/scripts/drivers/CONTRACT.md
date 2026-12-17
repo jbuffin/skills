@@ -24,7 +24,7 @@ Each harness driver's `driver.env` sets three values and holds nothing else the 
 
 Starts a background session named `<name>` in `<workdir>` (an existing directory) on `<model>` (empty only when `TEAMMATE_MEMBER` is set: the launch names no model), told to read `<prompt-file>`, and opens a viewer pane if `team.env` asks for one. On success prints line 1 `<session-id> <viewer-ref|->`, then the lines to show the engineer after the "launched" line. Failure prints a message and exits:
 
-- 1: sessions couldn't be listed, the session started with no id, or the harness CLI isn't on `PATH`.
+- 1: sessions couldn't be listed, the session started with no id, the harness CLI isn't on `PATH`, or the admiral driver refuses the teammate (on Windows under `ADMIRAL_AUTOPILOT=1`, a Codex or Copilot one).
 - 2: no background session can run. The last line starts `NO_BG:` and names what to do instead. A host driver never exits 2, because the host is the only way to start a teammate there.
 - 5: a live session already has `<name>`, or the harness refuses an input, such as a malformed `TEAMMATE_EFFORT` (Copilot does).
 
@@ -88,7 +88,7 @@ Prints one `<name><TAB><file>` line for each skill the harness can load for the 
 
 `available <team-dir>` (optional)
 
-Exits 0 when a teammate can run on `TEAMMATE_HARNESS` in this run, and 1 when it can't, printing one reason line on stdout. A line starting `WARN` on stdout is passed through with exit 0, for a check the driver can't settle (the admiral driver prints `WARN  can't confirm a codex dock for ship <ship>` when it can't read the fleet). Reads `team.env`, writes nothing. The harness drivers check that their CLI is on `PATH`; the admiral driver also checks that Admiral is on `PATH` and, for Codex, that the ship's fleet has a `codex` key. `harness-available.py <team-dir> <harness>` calls it and first refuses a lead that can't message the teammate outside Admiral (`SEND=tool` on a different harness than the run's). A driver without `available` counts as available, with `WARN  harness <h> has no available operation`. commodore's `crew.py cast` and `team-preflight.py` call `harness-available.py` for each locked harness.
+Exits 0 when a teammate can run on `TEAMMATE_HARNESS` in this run, and 1 when it can't, printing one reason line on stdout. A line starting `WARN` on stdout is passed through with exit 0, for a check the driver can't settle (the admiral driver prints `WARN  can't confirm a codex dock for ship <ship>` when it can't read the fleet). Reads `team.env`, writes nothing. The harness drivers check that their CLI is on `PATH`; the admiral driver also checks that Admiral is on `PATH` and, for Codex, that the ship's fleet has a `codex` key, and on Windows under `ADMIRAL_AUTOPILOT=1` it refuses Codex and Copilot, as its `launch` does. `harness-available.py <team-dir> <harness>` calls it and first refuses a lead that can't message the teammate outside Admiral (`SEND=tool` on a different harness than the run's). A driver without `available` counts as available, with `WARN  harness <h> has no available operation`. commodore's `crew.py cast` and `team-preflight.py` call `harness-available.py` for each locked harness.
 
 ### preflight
 

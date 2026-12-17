@@ -322,10 +322,6 @@ class TestCopilotBoatShellToolOnWindows(LaunchCase):
         tools = self.tools("--role", "test-writer")
         self.assertEqual(tools, [["powershell", "view", "edit", "create", "glob", "grep"]])
 
-    def test_under_autopilot_a_writer_boat_still_asks_for_powershell(self):
-        tools = self.tools("--role", "test-writer", ADMIRAL_AUTOPILOT="1")
-        self.assertEqual(tools, [["powershell", "view", "edit", "create", "glob", "grep"]])
-
 
 class TestLaunchRefusedBeforeAdmiral(WorldCase):
     def test_a_read_only_codex_teammate_with_a_name_admiral_would_refuse_exits_5(self):

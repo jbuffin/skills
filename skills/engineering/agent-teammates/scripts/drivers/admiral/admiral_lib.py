@@ -64,6 +64,14 @@ def ship_arg(team):
     return []
 
 
+def autopilot_refusal(team):
+    """Why this teammate can't be a crew boat under autopilot on Windows, else None."""
+    th = team.driver.th
+    if sys.platform != "win32" or team.get("ADMIRAL_AUTOPILOT") != "1" or th not in ("codex", "copilot"):
+        return None
+    return f"Admiral doesn't accept {th} crew boats under autopilot yet (jbuffin/admiral#1152): use a claude teammate"
+
+
 def admiral_text(args):
     """(exit code, stdout and stderr together) of an `admiral` call; 127 when it can't start."""
     try:
