@@ -1,6 +1,6 @@
 # Roles
 
-Every brief starts "Read `<run>/brief-common.md` first and follow it. Your name is `<name>`." Then it gives the role's section below, built the way [Crew members](#crew-members) says, the unit, and the unit's pointers. The role sections speak to the teammate, so paste them as written. Names follow `u<unit>-<role>[-<round>]`, like `u3-reviewer-1` or `u3-security-reviewer-1`. The fix checker has one per unit, so its name has no round: `u3-fix-checker`. The target steward, the scribe and the triager are just `target-steward`, `scribe` and `triager`.
+Every brief starts "Read `<run>/brief-common.md` first and follow it. Your name is `<name>`." Then it gives the role's section below, built the way [Crew members](#crew-members) says, the unit, and the unit's pointers. The role sections speak to the teammate, so paste them as written. Names follow `u<unit>-<role>[-<round>]`, like `u3-reviewer-1` or `u3-security-reviewer-1`. The fix checker has one per unit, so its name has no round: `u3-fix-checker`. The target steward, the scribe and the triager are just `target-steward`, `scribe` and `triager`. A flagged reading role relaunched read-only takes `<old name>-ro`.
 
 ## Models
 
