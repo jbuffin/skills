@@ -4,15 +4,12 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from crew_world import BASE_PATH
-
-from evals.helpers import skip_on_windows
-
-skip_on_windows("commodore isn't ported to Windows yet: #300")
+from crew_world import BASE_PATH, host_env
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
@@ -64,8 +61,8 @@ class BuiltinMissionTests(unittest.TestCase):
         tmp = tempfile.mkdtemp(prefix="builtin-missions-")
         self.addCleanup(shutil.rmtree, tmp, True)
         proc = subprocess.run(
-            [str(MISSION_PY), "list"],
-            env={"PATH": BASE_PATH, "HOME": tmp, "LANG": "en_US.UTF-8", "XDG_CONFIG_HOME": tmp},
+            [sys.executable, str(MISSION_PY), "list"],
+            env={"PATH": BASE_PATH, "HOME": tmp, "LANG": "en_US.UTF-8", "XDG_CONFIG_HOME": tmp, **host_env(tmp)},
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,

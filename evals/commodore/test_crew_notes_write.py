@@ -11,10 +11,6 @@ from pathlib import Path
 
 from crew_world import WorldCase
 
-from evals.helpers import skip_on_windows
-
-skip_on_windows("commodore isn't ported to Windows yet: #300")
-
 OK, ERRORS, USAGE = 0, 1, 5
 CAP = 30
 MAX_BYTES = 65536
@@ -60,7 +56,7 @@ class WriteCase(WorldCase):
         self.today = None
 
     def git(self, *args):
-        env = self.w.env(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL="/dev/null")
+        env = self.w.env(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
         subprocess.run(["git", "-C", str(self.w.repo), *args], env=env, check=True, capture_output=True)
 
     def root(self):

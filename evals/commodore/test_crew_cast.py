@@ -8,10 +8,6 @@ import unittest
 
 from crew_world import NINE, WorldCase, env_values, parse_table
 
-from evals.helpers import skip_on_windows
-
-skip_on_windows("commodore isn't ported to Windows yet: #300")
-
 
 class CastCase(WorldCase):
     def assert_line(self, done, prefix, *names):

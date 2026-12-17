@@ -1,15 +1,12 @@
 """Tests for crew notes in `crew.py resolve --run` and `crew.py notes`: what the crew-resolution fixtures can't hold."""
 
 import json
+import os
 import shutil
 import subprocess
 import unittest
 
 from crew_world import WorldCase, is_root
-
-from evals.helpers import skip_on_windows
-
-skip_on_windows("commodore isn't ported to Windows yet: #300")
 
 OK, ERRORS, USAGE = 0, 1, 5
 FLEET_NOTES = [
@@ -36,7 +33,7 @@ class NotesCase(WorldCase):
         self.git("remote", "add", "origin", "https://github.com/acme/app.git")
 
     def git(self, *args, cwd=None):
-        env = self.w.env(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL="/dev/null")
+        env = self.w.env(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
         subprocess.run(["git", "-C", str(cwd or self.w.repo), *args], env=env, check=True, capture_output=True)
 
     def root(self, inside=False):
@@ -69,6 +66,17 @@ class NotesCase(WorldCase):
 
     def errors(self, done):
         return [ln for ln in done.stderr.splitlines() if ln.startswith("ERROR")]
+
+
+class CrlfNotes(NotesCase):
+    def test_crlf_note_files_read_the_same_as_lf(self):
+        self.standard_notes()
+        lf = self.resolve()
+        for path in self.root().rglob("*.md"):
+            path.write_bytes(path.read_bytes().replace(b"\n", b"\r\n"))
+        crlf = self.resolve()
+        self.assertEqual(self.notes(crlf), self.notes(lf))
+        self.assertEqual(self.memory_warnings(crlf), self.memory_warnings(lf))
 
 
 class NotesSubcommand(NotesCase):

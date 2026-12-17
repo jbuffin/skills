@@ -8,9 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from evals.helpers import skip_on_windows
-
-skip_on_windows("commodore isn't ported to Windows yet: #300")
+from evals.helpers import write_fake
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
@@ -20,17 +18,23 @@ BRANCH = "feat"
 WORKFLOW = "ci.yml"
 RUN_ID = 4242
 
-STUB_GH = """#!/bin/sh
-case "$1 $2" in
-"run list") cat "$GH_RUNS" ;;
-"run watch") exit "$GH_WATCH_RC" ;;
-"run view")
-  case "$*" in
-  *--log-failed*) cat "$GH_LOG_FAILED" ;;
-  *) cat "$GH_VIEW" ;;
-  esac ;;
-esac
-exit 0
+STUB_GH = """\
+import os
+import sys
+from pathlib import Path
+
+
+def cat(name):
+    sys.stdout.buffer.write(Path(os.environ[name]).read_bytes())
+
+
+args = sys.argv[1:]
+if args[:2] == ["run", "list"]:
+    cat("GH_RUNS")
+elif args[:2] == ["run", "watch"]:
+    sys.exit(int(os.environ["GH_WATCH_RC"]))
+elif args[:2] == ["run", "view"]:
+    cat("GH_LOG_FAILED" if "--log-failed" in args else "GH_VIEW")
 """
 
 
@@ -41,9 +45,7 @@ class WatchCiCase(unittest.TestCase):
         self.tmp = Path(tmp.name).resolve()
         self.bin = self.tmp / "bin"
         self.bin.mkdir()
-        gh = self.bin / "gh"
-        gh.write_text(STUB_GH)
-        gh.chmod(0o755)
+        write_fake(self.bin, "gh", STUB_GH)
         self.repo = self.tmp / "repo"
         self.run_dir = self.tmp / "run"
         self.run_dir.mkdir()

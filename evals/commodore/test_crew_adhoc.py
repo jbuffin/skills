@@ -2,14 +2,12 @@
 
 import json
 import os
+import subprocess
+import sys
 import unittest
 from pathlib import Path
 
 from crew_world import WorldCase, parse_table
-
-from evals.helpers import skip_on_windows
-
-skip_on_windows("commodore isn't ported to Windows yet: #300")
 
 MAX_BYTES = 65536
 TRICKY = 'He said "hi" \\ then: a # b'
@@ -250,6 +248,27 @@ class ResolveRefusesAnUnsafeAdHocDirectory(AdHocCase):
         xdg = self.w.repo / "cfg"
         self.put_ad_hoc("helper", directory=xdg / "commodore" / "crew" / "ad-hoc")
         self.assert_dir_refused(env=self.w.env(XDG_CONFIG_HOME=str(xdg)))
+
+
+@unittest.skipUnless(sys.platform == "win32", "drive letters are Windows")
+class ConfigHomeOnAMissingDrive(AdHocCase):
+    def test_adhoc_stops_with_one_error(self):
+        drive = next(letter for letter in "QRSTUVWXYZ" if not os.path.exists(f"{letter}:\\"))
+        env = self.w.env(XDG_CONFIG_HOME=f"{drive}:\\config")
+        try:
+            done = subprocess.run(
+                [sys.executable, str(self.w.crew_py), "adhoc", *map(str, self.adhoc_args())],
+                env=env,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=30,
+                check=False,
+            )
+        except subprocess.TimeoutExpired:
+            self.fail("adhoc never ended")
+        self.assertEqual(done.returncode, 1, done.stderr)
+        self.assertEqual(len(self.errors(done)), 1, done.stderr)
 
 
 class CastAdHoc(AdHocCase):

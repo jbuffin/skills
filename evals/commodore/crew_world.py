@@ -14,11 +14,17 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 SRC_SKILLS = REPO / "skills" / "engineering"
 COPIED = ("commodore", "agent-teammates", "setup-commodore", "run-preflight", "target-evaluation")
-sys.path.insert(0, str(SRC_SKILLS / "agent-teammates" / "scripts"))
+sys.path[:0] = [str(SRC_SKILLS / "agent-teammates" / "scripts"), str(REPO)]
 from team_env import read_env_file  # noqa: E402
 
+from evals.helpers import write_fake  # noqa: E402
+
+if sys.platform == "win32":
+    SYSTEM_PATH = [os.path.dirname(shutil.which("git")), os.path.join(os.environ["SYSTEMROOT"], "System32")]
+else:
+    SYSTEM_PATH = ["/usr/bin", "/bin", "/usr/sbin", "/sbin", "/usr/local/bin"]
 # Scripts' `env python3` shebang must find the interpreter running the tests, not the system's.
-BASE_PATH = f"{Path(sys.executable).parent}:/usr/bin:/bin:/usr/sbin:/sbin:/usr/local/bin"
+BASE_PATH = os.pathsep.join([str(Path(sys.executable).parent), *SYSTEM_PATH])
 NINE = [
     "implementer",
     "test-writer",
@@ -30,10 +36,28 @@ NINE = [
     "scribe",
     "fix-checker",
 ]
-HAS_SKILL_STUB = """#!/bin/sh
 # usage: has-skill <team-dir> <name>: installed when <team-dir>/installed.txt lists the name on a line of its own
-grep -qxF -- "$2" "$1/installed.txt" 2>/dev/null
+HAS_SKILL_STUB = """\
+import sys
+from pathlib import Path
+
+installed = Path(sys.argv[1], "installed.txt")
+sys.exit(0 if installed.is_file() and sys.argv[2] in installed.read_text(encoding="utf-8").splitlines() else 1)
 """
+LIST_SKILLS_STUB = """\
+import sys
+from pathlib import Path
+
+sys.stdout.write(Path(__file__).with_name("list.txt").read_text(encoding="utf-8"))
+"""
+
+
+def host_env(home):
+    """What a child also needs on Windows, where HOME alone names no home directory."""
+    if sys.platform != "win32":
+        return {}
+    env = {name: os.environ[name] for name in ("SYSTEMROOT", "TEMP", "TMP") if name in os.environ}
+    return {**env, "USERPROFILE": str(home), "PATHEXT": ".COM;.EXE;.BAT;.CMD"}
 
 
 def member_text(name, role, *, pick=None, body=None, skills=None, based_on=None, model=None, extra=""):  # noqa: PLR0913
@@ -68,7 +92,7 @@ def parse_table(stdout):
 
 def link(src, dst):
     """Hard-link a shipped file; drivers/ is copied: tests write there, and a link would alter the repo."""
-    if "/scripts/drivers/" not in dst:
+    if "drivers" not in Path(dst).parts:
         try:
             return os.link(src, dst)
         except OSError:
@@ -85,13 +109,20 @@ def fake_platform(root, platform):
 
 
 def fake_tool(path, answer=""):
-    """An executable at `path` that logs each call's arguments and prints `answer`; returns (path, calls)."""
+    """A fake CLI at `path` that logs each call's arguments and prints `answer`; returns (executable, calls)."""
     path = Path(path)
     log = path.with_name(path.name + ".log")
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(f"#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{log}'\nprintf '%s\\n' '{answer}'\n")
-    path.chmod(0o755)
-    return path, lambda: log.read_text().splitlines() if log.exists() else []
+    write_fake(
+        path.parent,
+        path.name,
+        "import sys\n"
+        f"with open({str(log)!r}, 'a', encoding='utf-8') as out:\n"
+        "    out.write(' '.join(sys.argv[1:]) + '\\n')\n"
+        f"print({answer!r})\n",
+    )
+    found = Path(shutil.which(path.name, path=str(path.parent)))
+    return found, lambda: log.read_text(encoding="utf-8").splitlines() if log.exists() else []
 
 
 def env_values(team_env, *names):
@@ -139,17 +170,13 @@ class World:
             op.unlink()
         lines = ["LIVE_MESSAGING=1", "SEND=tool"] + ([] if prefix is None else [f"SKILL_PREFIX={prefix}"])
         (d / "driver.env").write_text("\n".join(lines) + "\n")
-        stub = d / "has-skill"
+        for op in ("has-skill", "list-skills"):
+            (d / op).unlink(missing_ok=True)
         if has_skill:
-            stub.write_text(HAS_SKILL_STUB)
-            stub.chmod(0o755)
-        else:
-            stub.unlink(missing_ok=True)
+            (d / "has-skill.py").write_text(HAS_SKILL_STUB, encoding="utf-8")
         if list_skills is not None:
-            lister = d / "list-skills"
-            (d / "list.txt").write_text("".join(f"{line}\n" for line in list_skills))
-            lister.write_text('#!/bin/sh\ncat "$(dirname "$0")/list.txt"\n')
-            lister.chmod(0o755)
+            (d / "list.txt").write_text("".join(f"{line}\n" for line in list_skills), encoding="utf-8")
+            (d / "list-skills.py").write_text(LIST_SKILLS_STUB, encoding="utf-8")
 
     def team_env(self, harness="claude", lines=(), repo=True):
         body = ([f"HARNESS={harness}"] if harness else []) + ([f"REPO={self.repo}"] if repo else []) + list(lines)
@@ -172,6 +199,7 @@ class World:
             "LANG": "en_US.UTF-8",
             "XDG_CONFIG_HOME": str(self.xdg),
             "TMPDIR": str(self.tmp),
+            **host_env(self.home),
         }
         env.update({k: v for k, v in extra.items() if v is not None})
         return env
@@ -185,8 +213,11 @@ class World:
         )
 
     def sh(self, cmd, env=None, cwd=None):
+        cmd = [str(c) for c in cmd]
+        if cmd[0].endswith(".py"):
+            cmd.insert(0, sys.executable)
         return subprocess.run(
-            [str(c) for c in cmd],
+            cmd,
             env=env or self.env(),
             cwd=cwd,
             stdin=subprocess.DEVNULL,
@@ -197,7 +228,7 @@ class World:
         )
 
     def cast(self, *args, env=None, run=None):
-        return self.sh([self.crew_py, "cast", "--run", run or self.run, *args], env=env)
+        return self.sh([sys.executable, self.crew_py, "cast", "--run", run or self.run, *args], env=env)
 
     def read_json(self, name="cast.json"):
         return json.loads((self.run / name).read_text())
@@ -237,15 +268,29 @@ DEFAULT_ROLES = [
     "MODEL_SCRIBE=sonnet",
 ]
 # The claude driver's own preflight needs `claude agents --json` to succeed, a login and a trusted repo.
-FAKE_CLAUDE = """#!/bin/sh
-[ "$1" = agents ] && echo "[]"
-[ "$1" = auth ] && echo '{"loggedIn": true}'
-exit 0
+FAKE_CLAUDE = """\
+import sys
+
+if sys.argv[1:2] == ["agents"]:
+    print("[]")
+if sys.argv[1:2] == ["auth"]:
+    print('{"loggedIn": true}')
 """
-PROBE_STUB = """#!/bin/sh
-printf '%s %s\\n' "$1" "$2" >> "$PROBE_LOG"
-echo "ADVISOR ON $2"
+PROBE_STUB = """\
+import os
+import sys
+
+with open(os.environ["PROBE_LOG"], "a", encoding="utf-8") as log:
+    log.write(f"{sys.argv[1]} {sys.argv[2]}\\n")
+print(f"ADVISOR ON {sys.argv[2]}")
 """
+
+
+def write_tool(bin_dir, name, source):
+    """A fake CLI in `bin_dir` that is run by path rather than looked up on PATH; returns that path."""
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    write_fake(bin_dir, name, source)
+    return Path(shutil.which(name, path=str(bin_dir)))
 
 
 class PreflightCase(unittest.TestCase):
@@ -264,16 +309,12 @@ class PreflightCase(unittest.TestCase):
         subprocess.run([*git, "config", "user.email", "test@example.com"], check=True)
         subprocess.run([*git, "config", "user.name", "Test"], check=True)
         self.log = self.root / "probe.log"
-        self.stub = self.root / "probe-stub"
-        self.stub.write_text(PROBE_STUB)
-        self.stub.chmod(0o755)
+        self.stub = write_tool(self.root / "probe-bin", "probe-stub", PROBE_STUB)
         self.home = self.root / "home"
         self.home.mkdir()
         self.bin = self.root / "bin"
         self.bin.mkdir()
-        fake = self.bin / "claude"
-        fake.write_text(FAKE_CLAUDE)
-        fake.chmod(0o755)
+        write_fake(self.bin, "claude", FAKE_CLAUDE)
         trusted = {"projects": {str(self.repo): {"hasTrustDialogAccepted": True}}}
         (self.home / ".claude.json").write_text(json.dumps(trusted))
 
@@ -294,11 +335,12 @@ class PreflightCase(unittest.TestCase):
     def run_preflight(self, probe=True, claudecode="1", **extra):
         # Without CLAUDECODE, detect-harness.py prints nothing and no probe starts at all.
         env = {
-            "PATH": f"{self.bin}:{BASE_PATH}",
+            "PATH": f"{self.bin}{os.pathsep}{BASE_PATH}",
             "HOME": str(self.home),
             "LANG": "en_US.UTF-8",
             "PROBE_LOG": str(self.log),
             "CLAUDECODE": claudecode,
+            **host_env(self.home),
         }
         if not claudecode:
             del env["CLAUDECODE"]
@@ -319,7 +361,7 @@ class PreflightCase(unittest.TestCase):
         """(run-dir, model) for every probe the stub logged, sorted."""
         if not self.log.exists():
             return []
-        return sorted(tuple(line.split(" ", 1)) for line in self.log.read_text().splitlines())
+        return sorted(tuple(line.rsplit(" ", 1)) for line in self.log.read_text().splitlines())
 
     def lines(self, done, prefix):
         return [line for line in done.stdout.splitlines() if line.startswith(prefix)]

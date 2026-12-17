@@ -1,4 +1,4 @@
-"""team-preflight.py passing crew.py cast's warnings and errors through, and team-init.py's Admiral variables."""
+"""team-preflight.py's crew, worktrees and gh-stack checks, and the team.env team-init.py writes."""
 
 import sys
 import unittest
@@ -6,9 +6,7 @@ from typing import ClassVar
 
 from crew_world import PreflightCase, WorldCase, env_values, parse_table
 
-from evals.helpers import skip_on_windows
-
-skip_on_windows("commodore isn't ported to Windows yet: #300")
+from evals.helpers import write_fake
 
 
 class TestPreflightPassThrough(PreflightCase):
@@ -56,6 +54,27 @@ class TestPreflightPassThrough(PreflightCase):
         done = self.run_preflight(probe=False)
         self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
         self.assertIn("pin-a, pin-b", done.stdout)
+
+
+class TestPreflightWorktreesDir(PreflightCase):
+    def test_a_worktrees_dir_inside_the_repo_is_checked_against_gitignore(self):
+        worktrees = self.repo / ".claude" / "work trees"
+        self.team_env(f"WORKTREES_DIR={worktrees}", advisor="none")
+        done = self.run_preflight(probe=False)
+        warned = [ln for ln in self.lines(done, "WARN  ") if "not git-ignored" in ln]
+        self.assertEqual(len(warned), 1, done.stdout + done.stderr)
+        (self.repo / ".gitignore").write_text(".claude/\n")
+        done = self.run_preflight(probe=False)
+        self.assertIn("worktrees dir is git-ignored", done.stdout, done.stderr)
+        self.assertNotIn("not git-ignored", done.stdout)
+
+
+class TestPreflightGhStack(PreflightCase):
+    def test_stack_mode_reads_the_version_from_gh_on_path(self):
+        write_fake(self.bin, "gh", "print('gh stack\\tgithub/gh-stack\\tv9.8.7')\n")
+        self.team_env("MODE=stack", advisor="none")
+        done = self.run_preflight(probe=False)
+        self.assertIn("gh-stack 9.8.7", done.stdout, done.stderr)
 
 
 class TestTeamInitAdmiralVars(WorldCase):
@@ -148,14 +167,25 @@ class TestTeamInitRequiredTools(WorldCase):
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         return teams / f"tools-{backend}" / "team.env"
 
-    def test_team_env_requires_git_gh_python3_and_the_backends_tool_but_not_jq_or_curl(self):
+    def test_team_env_requires_git_gh_python_and_the_backends_tool_but_not_jq_or_curl(self):
+        python = "python" if sys.platform == "win32" else "python3"
         for backend, tool in self.TOOL.items():
             with self.subTest(backend=backend):
                 (tools,) = env_values(self.init(backend), "REQUIRED_TOOLS")
                 required = set(tools.split())
                 self.assertFalse(required & {"jq", "curl"}, tools)
-                self.assertLessEqual({"git", "gh", "python3", tool}, required)
+                self.assertLessEqual({"git", "gh", python, tool}, required)
                 self.assertEqual(required & set(self.TOOL.values()), {tool}, tools)
+
+    @unittest.skipUnless(sys.platform == "win32", "Windows' own secret store needs no tool")
+    def test_windows_requires_only_git_gh_and_python(self):
+        done = self.w.sh(
+            [sys.executable, self.w.scripts / "team-init.py", "tools-windows", self.w.repo],
+            env=self.w.env(AGENT_TEAMS_DIR=str(self.w.root / "teams"), HARNESS="claude"),
+        )
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        (tools,) = env_values(self.w.root / "teams" / "tools-windows" / "team.env", "REQUIRED_TOOLS")
+        self.assertEqual(sorted(tools.split()), ["gh", "git", "python"])
 
     def test_team_init_leaves_recording_the_backend_to_preflight(self):
         self.assertEqual(env_values(self.init("keyctl"), "SECRET_BACKEND"), [""])

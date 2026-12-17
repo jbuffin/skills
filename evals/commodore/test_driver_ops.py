@@ -1,5 +1,6 @@
 """team-preflight.py and advisor-probe.py reach the run harness's driver ops through drv."""
 
+import os
 import shutil
 import subprocess
 import sys
@@ -8,11 +9,14 @@ import unittest
 
 from crew_world import BASE_PATH, World
 
-from evals.helpers import skip_on_windows
+from evals.helpers import write_fake
 
-skip_on_windows("commodore isn't ported to Windows yet: #300")
+FAKE_CLAUDE = """\
+import sys
 
-FAKE_CLAUDE = '#!/bin/sh\n[ "$1" = agents ] && echo "[]"\nexit 0\n'
+if sys.argv[1:2] == ["agents"]:
+    print("[]")
+"""
 
 
 class DriverOpCase(unittest.TestCase):
@@ -28,9 +32,7 @@ class DriverOpCase(unittest.TestCase):
             subprocess.run(["git", "-C", repo, "config", key, value], check=True)
         self.bin = self.w.root / "bin"
         self.bin.mkdir()
-        fake = self.bin / "claude"
-        fake.write_text(FAKE_CLAUDE)
-        fake.chmod(0o755)
+        write_fake(self.bin, "claude", FAKE_CLAUDE)
         self.w.team_env(lines=["MODE=single", "ADVISOR=none", "MODEL=sonnet"])
         self.w.stub_driver("claude")
         self.driver = self.w.drivers / "claude"
@@ -49,7 +51,7 @@ class DriverOpCase(unittest.TestCase):
         return self.marker.read_text().splitlines() if self.marker.exists() else []
 
     def run_script(self, name, *args):
-        env = self.w.env(PATH=f"{self.bin}:{BASE_PATH}", CLAUDECODE="1")
+        env = self.w.env(PATH=f"{self.bin}{os.pathsep}{BASE_PATH}", CLAUDECODE="1")
         return self.w.sh([sys.executable, self.w.scripts / name, *args], env=env)
 
 

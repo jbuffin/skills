@@ -13,11 +13,7 @@ sys.path.insert(0, str(REPO / "evals" / "agent-teammates"))
 
 from admiral_world import SCRIPTS as AT_SCRIPTS  # noqa: E402
 from admiral_world import WorldCase  # noqa: E402
-from crew_world import BASE_PATH  # noqa: E402
-
-from evals.helpers import skip_on_windows  # noqa: E402
-
-skip_on_windows("commodore isn't ported to Windows yet: #300")
+from crew_world import BASE_PATH, host_env  # noqa: E402
 
 CO_SCRIPTS = REPO / "skills" / "engineering" / "commodore" / "scripts"
 REVIEW_ROUND = CO_SCRIPTS / "review-round.py"
@@ -31,13 +27,14 @@ def sh_env(home, **extra):
         "HOME": str(home),
         "LANG": "en_US.UTF-8",
         "XDG_CONFIG_HOME": str(Path(home) / "xdg"),
+        **host_env(home),
         **extra,
     }
 
 
 def run(cmd, env, **kw):
     return subprocess.run(
-        [str(c) for c in cmd],
+        [*([sys.executable] if str(cmd[0]).endswith(".py") else []), *[str(c) for c in cmd]],
         env=env,
         stdin=subprocess.DEVNULL,
         capture_output=True,

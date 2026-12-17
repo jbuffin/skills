@@ -4,16 +4,13 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
-from crew_world import BASE_PATH
+from crew_world import BASE_PATH, host_env
 from test_mission_files import ERRORS, MISSION_PY, OK, mission_text
-
-from evals.helpers import skip_on_windows
-
-skip_on_windows("commodore isn't ported to Windows yet: #300")
 
 SCRIPTS = MISSION_PY.parent
 BUILTIN_DIR = SCRIPTS.parent / "missions"
@@ -49,13 +46,14 @@ class LayerCase(unittest.TestCase):
     def run_list(self, *args, env=None, cwd=None, script=MISSION_PY):
         """Run `mission.py list`; `env` overrides the scratch environment, and a None value removes the variable."""
         environ = {"PATH": BASE_PATH, "HOME": str(self.tmp), "LANG": "en_US.UTF-8", "XDG_CONFIG_HOME": str(self.xdg)}
+        environ.update(host_env(self.tmp))
         for key, value in (env or {}).items():
             if value is None:
                 environ.pop(key, None)
             else:
                 environ[key] = value
         proc = subprocess.run(
-            [str(script), "list", *[str(a) for a in args]],
+            [sys.executable, str(script), "list", *[str(a) for a in args]],
             env=environ,
             stdin=subprocess.DEVNULL,
             capture_output=True,

@@ -2,11 +2,7 @@
 
 import unittest
 
-from crew_world import PreflightCase
-
-from evals.helpers import skip_on_windows
-
-skip_on_windows("commodore isn't ported to Windows yet: #300")
+from crew_world import PreflightCase, write_tool
 
 OPUS_ROLES = ["brief-checker", "reviewer", "security-reviewer", "triager"]
 
@@ -54,11 +50,13 @@ class TestSameFamily(AdvisorCase):
 
 class TestStillProbed(AdvisorCase):
     def test_off_result_for_a_probed_model_still_warns(self):
-        self.stub.write_text(
-            """#!/bin/sh
-printf '%s %s\\n' "$1" "$2" >> "$PROBE_LOG"
-echo "ADVISOR OFF $2: advisor unavailable (refused)"
-"""
+        write_tool(
+            self.stub.parent,
+            "probe-stub",
+            "import os, sys\n"
+            "with open(os.environ['PROBE_LOG'], 'a', encoding='utf-8') as log:\n"
+            "    log.write(f'{sys.argv[1]} {sys.argv[2]}\\n')\n"
+            "print(f'ADVISOR OFF {sys.argv[2]}: advisor unavailable (refused)')\n",
         )
         self.team_env(roles=["MODEL_REVIEWER=opus"])
         done = self.run_preflight()

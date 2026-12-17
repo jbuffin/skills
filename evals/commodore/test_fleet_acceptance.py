@@ -8,11 +8,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from crew_world import BASE_PATH, SRC_SKILLS, fake_platform
+from crew_world import BASE_PATH, SRC_SKILLS, fake_platform, host_env
 
-from evals.helpers import skip_on_windows
-
-skip_on_windows("commodore isn't ported to Windows yet: #300")
+from evals.helpers import write_fake
 
 SCRIPT = SRC_SKILLS / "commodore" / "scripts" / "fleet-acceptance.py"
 OUTCOMES = ("not accepted", "not in a ship", "no list", "accepted")
@@ -34,11 +32,11 @@ CODEX_WINDOWS = [
 ]
 
 # Answers only the fleet it holds, so asking about any other fleet fails the way an unknown fleet would.
-FAKE_ADMIRAL = """#!/usr/bin/env python3
+FAKE_ADMIRAL = """\
 import sys
 from pathlib import Path
 
-here = Path(__file__).resolve().parent
+here = Path(__file__).resolve().parents[1]
 args = sys.argv[1:]
 fleet = (here / "fleet").read_text()
 if args[:1] == ["ships"]:
@@ -102,9 +100,7 @@ class FleetAcceptanceTests(unittest.TestCase):
         self.root = Path(tmp.name).resolve()
         self.bin = self.root / "bin"
         self.bin.mkdir()
-        admiral = self.bin / "admiral"
-        admiral.write_text(FAKE_ADMIRAL)
-        admiral.chmod(0o755)
+        write_fake(self.bin, "admiral", FAKE_ADMIRAL)
         (self.bin / "fleet").write_text("acme")
         (self.bin / "ships.txt").write_text(SHIPS.format(fleet="other"))
         self.risks(json.dumps({"entries": ENTRIES}))
@@ -138,6 +134,7 @@ class FleetAcceptanceTests(unittest.TestCase):
         env = {
             "PATH": f"{self.bin}{os.pathsep}{BASE_PATH}",
             "HOME": str(self.root),
+            **host_env(self.root),
             "ADMIRAL_SHIP": "kelpie",
             "ADMIRAL_CREW_DIR": str(self.crew),
             **self.platform(platform),

@@ -1,25 +1,20 @@
 """team-preflight.py with a harness lock: the locked harness's preflight, the advisor skip and the cast failure."""
 
+import os
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 
-from crew_world import BASE_PATH, World
+from crew_world import BASE_PATH, World, write_tool
 
-from evals.helpers import skip_on_windows
+FAKE_CLAUDE = """\
+import sys
 
-skip_on_windows("commodore isn't ported to Windows yet: #300")
-
-FAKE_CLAUDE = '#!/bin/sh\n[ "$1" = agents ] && echo "[]"\nexit 0\n'
-
-
-def script(path, text):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text)
-    path.chmod(0o755)
-    return path
+if sys.argv[1:2] == ["agents"]:
+    print("[]")
+"""
 
 
 def logging_op(path, log, line, printed=(), rc=0):
@@ -45,9 +40,14 @@ class LockWorld:
             subprocess.run(["git", "-C", repo, "config", key, value], check=True)
         self.log = self.w.root / "calls.log"
         self.bin = self.w.root / "bin"
-        script(self.bin / "claude", FAKE_CLAUDE)
-        self.probe = script(
-            self.w.root / "probe", f'#!/bin/sh\necho "probe $2" >> "{self.log}"\necho "ADVISOR ON $2"\n'
+        write_tool(self.bin, "claude", FAKE_CLAUDE)
+        self.probe = write_tool(
+            self.w.root / "probe-bin",
+            "probe",
+            "import sys\n"
+            f"with open({str(self.log)!r}, 'a', encoding='utf-8') as out:\n"
+            "    out.write(f'probe {sys.argv[2]}\\n')\n"
+            "print(f'ADVISOR ON {sys.argv[2]}')\n",
         )
         self.locked_driver()
         admiral = self.w.drivers / "admiral" / "preflight.py"
@@ -76,7 +76,8 @@ class LockWorld:
         logging_op(d / "available.py", self.log, line, answer, 1 if avail_reason else 0)
 
     def preflight(self, **extra):
-        env = self.w.env(PATH=f"{self.bin}:{BASE_PATH}", CLAUDECODE="1", ADVISOR_PROBE=str(self.probe), **extra)
+        path = f"{self.bin}{os.pathsep}{BASE_PATH}"
+        env = self.w.env(PATH=path, CLAUDECODE="1", ADVISOR_PROBE=str(self.probe), **extra)
         return self.w.sh([sys.executable, self.w.scripts / "team-preflight.py", self.w.run], env=env)
 
     def calls(self):
