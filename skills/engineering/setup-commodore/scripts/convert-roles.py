@@ -102,6 +102,8 @@ def build(data, source):
 
 
 def main(argv):  # noqa: PLR0911
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8", errors=stream.errors)
     if len(argv) != USAGE_ARGS:
         sys.stderr.write("usage: convert-roles.py <roles.json> <crew-dir>\n")
         return 5

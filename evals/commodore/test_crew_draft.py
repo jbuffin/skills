@@ -7,6 +7,8 @@ from pathlib import Path
 
 from crew_world import WorldCase, env_values, member_text, parse_table
 
+from evals.helpers import write_fake
+
 
 class DraftCase(WorldCase):
     def setUp(self):
@@ -27,7 +29,7 @@ class DraftCase(WorldCase):
 
     def put(self, directory, name, role=None, **kw):
         directory.mkdir(parents=True, exist_ok=True)
-        (directory / f"{name}.md").write_text(member_text(name, role or name, **kw))
+        (directory / f"{name}.md").write_text(member_text(name, role or name, **kw), encoding="utf-8")
 
     def check(self, run):
         done = self.draft("check", run)
@@ -101,6 +103,18 @@ class TestInit(DraftCase):
         self.assertIn("usage: crew-draft.py init", done.stderr)
 
 
+class TestFromAPlantedCheckout(DraftCase):
+    def test_a_git_in_the_current_folder_is_not_run(self):
+        ran = self.w.root / "ran"
+        write_fake(self.w.repo, "git", f"open({str(ran)!r}, 'w').close()\n")
+        env = self.w.env()
+        env["PATH"] = f".{os.pathsep}{env['PATH']}"
+        done = self.w.sh([sys.executable, self.draft_py, "init", "repo", "claude"], cwd=self.w.repo, env=env)
+        self.assertFalse(ran.exists())
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stdout.splitlines()[1], f"NEW {self.repo_dir}")
+
+
 class TestSkills(DraftCase):
     def test_lists_the_harnesss_skills_with_their_descriptions(self):
         skill_file = self.w.root / "alpha" / "SKILL.md"
@@ -129,6 +143,18 @@ class TestSkills(DraftCase):
         self.assertEqual(done.stdout, "")
         self.assertNotIn("Traceback", done.stderr)
         self.assertFalse(ran.exists())
+
+    def test_a_skill_path_outside_the_console_encoding_survives_list_skills(self):
+        skill_file = self.w.root / "zo\u00eb" / "SKILL.md"
+        skill_file.parent.mkdir()
+        skill_file.write_text("---\nname: alpha\ndescription: Alpha does things\n---\n", encoding="utf-8")
+        self.w.stub_driver("fake", prefix="$", list_skills=[f"alpha\t{skill_file}"])
+        run, _ = self.init("user", "fake")
+        done = self.w.sh(
+            [sys.executable, self.draft_py, "skills", run], cwd=self.w.repo, env=self.w.env(PYTHONIOENCODING="ascii")
+        )
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stdout.splitlines(), [f"alpha\t{skill_file}\tAlpha does things"])
 
     def stub_skill(self, run_harness="fake", description="Alpha does things"):
         skill_file = self.w.root / "alpha" / "SKILL.md"
@@ -174,6 +200,16 @@ class TestCheck(DraftCase):
         self.assertEqual(rows["reviewer"][3], "`/code-review`")
         self.assertEqual(rows["reviewer"][4], "Review it.")
         self.assertEqual(rows["reviewer"][7], "run (pinned)")
+
+    def test_member_text_outside_the_locale_encoding_is_read_from_cast_and_resolve(self):
+        self.put(self.repo_dir, "rev-strict", "reviewer", skills=[], body="Caf\u00e9 \u2713")
+        run, _ = self.init("user")
+        self.put(run / "draft", "reviewer", skills=[], body="Caf\u00e9 \u2713")
+        env = self.w.env(LC_ALL="C", PYTHONUTF8="0", PYTHONCOERCECLOCALE="0")
+        done = self.w.sh([sys.executable, self.draft_py, "check", run], cwd=self.w.repo, env=env)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(parse_table(done.stdout)[2]["reviewer"][4], "Caf\u00e9 \u2713")
+        self.assertIn("OUTRANKED reviewer: rev-strict", done.stdout.splitlines())
 
     def test_a_role_without_a_draft_file_is_unset_but_never_the_fix_checker(self):
         run, _ = self.init("user")

@@ -7,6 +7,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from evals.helpers import write_fake
+
 REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "skills" / "engineering" / "crew" / "scripts" / "context.py"
 KEYS = ["fenced", "teammate", "ship", "autopilot", "top"]
@@ -44,7 +46,7 @@ class ContextCase(unittest.TestCase):
             cwd=cwd or self.repo,
             env=self.env(**extra),
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             check=False,
         )
 
@@ -120,6 +122,40 @@ class TestFence(ContextCase):
 class TestTop(ContextCase):
     def test_top_is_the_repo_top_level_from_a_subdirectory(self):
         self.assertEqual(self.facts(cwd=self.sub)["top"], str(self.repo))
+
+
+class TestFromAPlantedCheckout(ContextCase):
+    def test_a_git_in_the_current_folder_is_not_run(self):
+        self.fence().mkdir(parents=True)
+        ran = self.tmp / "ran"
+        write_fake(self.repo, "git", f"open({str(ran)!r}, 'w').close()\n")
+        done = subprocess.run(
+            [sys.executable, str(SCRIPT)],
+            cwd=self.repo,
+            env=self.env(PATH=f".{os.pathsep}{os.environ['PATH']}"),
+            capture_output=True,
+            encoding="utf-8",
+            check=False,
+        )
+        self.assertFalse(ran.exists())
+        self.assertEqual(done.stdout.splitlines()[0], "fenced: yes", done.stderr)
+        self.assertEqual(done.stdout.splitlines()[-1], f"top: {self.repo}")
+
+
+class TestEncoding(ContextCase):
+    def test_a_top_outside_the_console_encoding_is_printed_as_utf_8(self):
+        repo = self.tmp / "zo\u00eb"
+        subprocess.run(["git", "init", "-q", str(repo)], check=True, capture_output=True, env=self.env())
+        done = subprocess.run(
+            [sys.executable, str(SCRIPT)],
+            cwd=repo,
+            env=self.env(PYTHONIOENCODING="ascii"),
+            capture_output=True,
+            encoding="utf-8",
+            check=False,
+        )
+        self.assertEqual(done.returncode, OK, done.stderr)
+        self.assertEqual(done.stdout.splitlines()[-1], f"top: {repo}")
 
 
 class TestShipAndAutopilot(ContextCase):
