@@ -59,14 +59,19 @@ class TestPreflightPassThrough(PreflightCase):
 class TestPreflightWorktreesDir(PreflightCase):
     def test_a_worktrees_dir_inside_the_repo_is_checked_against_gitignore(self):
         worktrees = self.repo / ".claude" / "work trees"
-        self.team_env(f"WORKTREES_DIR={worktrees}", advisor="none")
-        done = self.run_preflight(probe=False)
-        warned = [ln for ln in self.lines(done, "WARN  ") if "not git-ignored" in ln]
-        self.assertEqual(len(warned), 1, done.stdout + done.stderr)
-        (self.repo / ".gitignore").write_text(".claude/\n")
-        done = self.run_preflight(probe=False)
-        self.assertIn("worktrees dir is git-ignored", done.stdout, done.stderr)
-        self.assertNotIn("not git-ignored", done.stdout)
+        ignore = self.repo / ".gitignore"
+        # the two forms differ only on Windows, where Git Bash writes forward slashes
+        for form in (str(worktrees), worktrees.as_posix()):
+            with self.subTest(form=form):
+                ignore.unlink(missing_ok=True)
+                self.team_env(f"WORKTREES_DIR={form}", advisor="none")
+                done = self.run_preflight(probe=False)
+                warned = [ln for ln in self.lines(done, "WARN  ") if "not git-ignored" in ln]
+                self.assertEqual(len(warned), 1, done.stdout + done.stderr)
+                ignore.write_text(".claude/\n")
+                done = self.run_preflight(probe=False)
+                self.assertIn("worktrees dir is git-ignored", done.stdout, done.stderr)
+                self.assertNotIn("not git-ignored", done.stdout)
 
 
 class TestPreflightGhStack(PreflightCase):

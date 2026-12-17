@@ -49,8 +49,8 @@ class StateSetFeedbackKeys(unittest.TestCase):
         self.assertRegex(text, r"result\W+done\b")
 
 
-class PushBranchLease(unittest.TestCase):
-    """push-branch.py with an expected sha pushes only while the remote branch is still at that sha."""
+class PushBranchCase(unittest.TestCase):
+    WORK = "work"
 
     def git(self, *args, cwd):
         return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=True).stdout.strip()
@@ -59,7 +59,7 @@ class PushBranchLease(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         root = Path(tmp.name)
-        self.remote, self.work, self.run = root / "remote.git", root / "work", root / "run"
+        self.remote, self.work, self.run = root / "remote.git", root / self.WORK, root / "run"
         self.git("init", "-q", "--bare", str(self.remote), cwd=root)
         self.git("init", "-q", "-b", "b", str(self.work), cwd=root)
         for k, v in (("user.email", "t@example.com"), ("user.name", "t")):
@@ -81,6 +81,10 @@ class PushBranchLease(unittest.TestCase):
             check=False,
         ).returncode
 
+
+class PushBranchLease(PushBranchCase):
+    """push-branch.py with an expected sha pushes only while the remote branch is still at that sha."""
+
     def test_a_stale_expected_sha_refuses_the_push(self):
         self.assertEqual(self.push("0" * 40), 1)
         self.assertEqual(self.git("rev-parse", "b", cwd=self.remote), self.pushed)
@@ -91,6 +95,14 @@ class PushBranchLease(unittest.TestCase):
 
     def test_a_malformed_sha_is_refused(self):
         self.assertEqual(self.push("HEAD"), 5)
+
+
+class PushBranchFromAPathWithASpace(PushBranchCase):
+    WORK = "work tree"
+
+    def test_the_branch_is_pushed(self):
+        self.assertEqual(self.push(self.pushed), 0)
+        self.assertEqual(self.git("rev-parse", "b", cwd=self.remote), self.git("rev-parse", "HEAD", cwd=self.work))
 
 
 if __name__ == "__main__":
