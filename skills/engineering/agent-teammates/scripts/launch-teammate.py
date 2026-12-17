@@ -26,7 +26,6 @@ import os
 import time
 
 import drv
-from platform_paths import real
 from team_env import Refusal, Team, column, git_toplevel, last_line_fields, main, usage, valid_name
 
 OPTIONS = ("--model", "--role", "--member", "--harness")
@@ -126,7 +125,7 @@ def run(argv):
     workdir = workdir_of(team, where)
     # Anywhere inside the engineer's checkout counts, not only its top directory; a worktree has its own top level.
     repo = team.get("REPO")
-    if repo and os.path.realpath(git_toplevel(workdir) or workdir) == real(repo):
+    if repo and os.path.realpath(git_toplevel(workdir) or workdir) == os.path.realpath(repo):
         raise Refusal(f"refusing to start {name} in the repository's own checkout ({repo}); give it a worktree")
     if not os.path.isfile(prompt):
         raise Refusal(f"missing prompt file {prompt}")

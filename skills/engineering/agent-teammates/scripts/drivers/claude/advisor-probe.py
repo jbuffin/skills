@@ -29,7 +29,6 @@ from claude_lib import (
     transcript_of,
     usage,
 )
-from platform_paths import real
 
 ARGS = 2
 ATTEMPTS = 2
@@ -103,7 +102,7 @@ class Probe:
     def workdir(self):
         """A directory to start in: trusted, and not the engineer's own checkout."""
         repo = self.team.get("REPO")
-        repo_top = real(repo) if repo else ""
+        repo_top = os.path.realpath(repo) if repo else ""
 
         def usable(path):
             if not path or not os.path.isdir(path):
