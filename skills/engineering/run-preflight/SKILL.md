@@ -70,7 +70,7 @@ Every other script gets one prefix rule, never a rule for bare `python` or `pyth
 python3 <skill-dir>/scripts/allow-rules.py <rule-form> <script-skill-dir> <script.py>...
 ```
 
-`<rule-form>` is `claude-bash`, `claude-powershell` (Claude Code's PowerShell tool) or `codex`; draft one for each shell tool the run's agents use. `<script-skill-dir>` is the base directory the harness reports for the skill that owns the scripts. It prints one rule per script and exits 5 on a script that gets no rule. A `codex` rule is user-level: it runs its script outside the sandbox for every Codex session (see agent-teammates' `references/harness-codex.md`, the `~/.codex/rules` lines), so draft none for a script that section rules out.
+`<rule-form>` is `claude-bash`, `claude-powershell` (Claude Code's PowerShell tool) or `codex`; draft one for each shell tool the run's agents use. `<script-skill-dir>` is the base directory the harness reports for the skill that owns the scripts. It prints one rule per script and exits 5 on a script that gets no rule. A `codex` rule is user-level: it runs its script outside the sandbox for every Codex session (see agent-teammates' `references/harness-codex.md`, the `~/.codex/rules` lines), so draft none for a script that reference rules out.
 
 On Windows, script rules and the commands agents type, in either shell, share one spelling: `python` and the `C:/…` path with forward slashes, so turn backslashes in the reported base directory into forward slashes. That includes the hand-written `secret-run.py` rules. Path rules (Read, Edit, Write) keep each harness's own spelling: Claude Code `//c/…`, Copilot CLI `C:\…`. A rule that doesn't match what agents type shows up as PROMPTED or DENIED in the probe; fix it in the batch.
 
