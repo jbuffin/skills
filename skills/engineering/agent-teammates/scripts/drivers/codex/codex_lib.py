@@ -1,6 +1,7 @@
 """Shared by the Codex driver's operations: session state, the turn's processes and the skill search."""
 
 import contextlib
+import getpass
 import glob
 import json
 import os
@@ -16,21 +17,25 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+import sandbox_level
 import supervisor
 from team_env import Team, child_env, main, read_env_file, transcript_activity, usage
 
 __all__ = [
+    "LEVEL_FIX",
     "Session",
     "Team",
     "codex_env",
     "codex_home",
     "codex_on_path",
+    "detected_level",
     "home_dir",
     "kill_group",
     "live_named",
     "main",
     "mtime_of",
     "read_env_file",
+    "read_only_refusal",
     "rollout_of",
     "run_repo",
     "secret_args",
@@ -47,6 +52,10 @@ DRIVER_DIR = Path(__file__).resolve().parent
 SESSION_ID = re.compile(r"[A-Za-z0-9._-]+")
 TERM_WAIT = 50
 TERM_POLL = 0.1
+LEVELS = ("none", "unelevated", "mxc", "elevated")
+LEVEL_FIX = (
+    'set `windows.sandbox` in Codex\'s config.toml to "mxc", "unelevated", or "elevated" after its one-time setup'
+)
 
 
 def home_dir():
@@ -77,6 +86,41 @@ def secret_args(team):
     """The `-c` that puts team.env's secret backend in the shell's environment, past codex's *SECRET* filter."""
     backend = team.secret_backend()
     return ["-c", f"shell_environment_policy.set.AGENT_TEAM_SECRET_BACKEND={toml_str(backend)}"] if backend else []
+
+
+def detected_level(env):
+    """The Windows sandbox level inside `codex sandbox` read-only; "none" when it can't be told."""
+    user = sandbox_level.user_name() if os.name == "nt" else getpass.getuser()
+    # sys.executable, because `py -3` finds no Python inside MXC
+    argv = ["codex", "sandbox", "-c", f"sandbox_mode={toml_str('read-only')}", "--"]
+    argv += [sys.executable, str(DRIVER_DIR / "sandbox_level.py"), user or ""]
+    try:
+        done = subprocess.run(
+            supervisor.command(argv),
+            env=env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            check=False,
+        )
+    except OSError:
+        return "none"
+    level = done.stdout.strip()
+    return level if done.returncode == 0 and level in LEVELS else "none"
+
+
+def read_only_refusal(team):
+    """Why a read-only turn can't start on Windows, or None; warns when the sandbox is only a restricted token."""
+    level = detected_level(codex_env(team))
+    if level == "none":
+        return f"codex: the Windows sandbox level is none, so a read-only turn isn't isolated; {LEVEL_FIX}"
+    if level == "unelevated":
+        print(
+            "WARN  codex: the Windows sandbox level is unelevated, a restricted token with no job or AppContainer",
+            file=sys.stderr,
+        )
+    return None
 
 
 def mtime_of(path):

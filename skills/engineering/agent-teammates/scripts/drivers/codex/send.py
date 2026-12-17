@@ -3,12 +3,14 @@
 
 import os
 import shutil
+import sys
 
 from codex_lib import (
     Session,
     Team,
     codex_on_path,
     main,
+    read_only_refusal,
     secret_args,
     start_turn,
     toml_str,
@@ -49,6 +51,8 @@ def run(argv):
     team = Team(argv[0])
     session = Session.load(team, argv[1])
     why = refused(team, session, argv)
+    if not why and session.ro and sys.platform == "win32":
+        why = read_only_refusal(team)
     if why:
         print(why)
         return 1

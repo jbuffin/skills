@@ -6,6 +6,7 @@ import json
 import os
 import re
 import signal
+import sys
 import time
 
 from codex_lib import (
@@ -15,6 +16,7 @@ from codex_lib import (
     codex_on_path,
     live_named,
     main,
+    read_only_refusal,
     secret_args,
     start_turn,
     toml_str,
@@ -81,6 +83,12 @@ def run(argv):
     if live_named(team, name):
         print(f"a live Codex session is already named {name}; close it first or pick another name")
         return 5
+    ro = argv[5] == "1"
+    if ro and sys.platform == "win32":
+        why = read_only_refusal(team)
+        if why:
+            print(why)
+            return 1
     pid = os.getpid()
     session = Session(
         name=name,
@@ -90,7 +98,7 @@ def run(argv):
         model=model,
         # TEAMMATE_EFFORT is the role's EFFORT_<ROLE> (empty: pass none).
         effort=os.environ.get("TEAMMATE_EFFORT", ""),
-        ro=argv[5] == "1",
+        ro=ro,
         workdir=workdir,
         events=str(team.dir / f"codex-{name}.{pid}.events"),
         errlog=str(team.dir / f"codex-{name}.{pid}.err"),
