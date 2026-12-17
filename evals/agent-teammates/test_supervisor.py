@@ -408,6 +408,16 @@ class TestJobObjectTurns(Turns, TempCase):
             self.assertFalse(stopping.is_alive(), "stop never returned")
         self.assertIs(windows_jobs.event_is_set(f"{self.name}+stop"), True)
 
+    def test_stop_returns_false_when_the_supervisor_never_answers(self):
+        with mock.patch.dict(os.environ, {"SUPERVISOR_CLOSE_WAIT": "1"}):
+            module, record, pids = self.start_turn(self.name)
+            self.processes(pids)
+            holder = int(pids.read_text().split()[1])
+            windows_jobs.set_suspended(holder, True)
+            # runs before the cleanup that stops the turn
+            self.addCleanup(windows_jobs.set_suspended, holder, False)
+            self.assertFalse(module.stop(record))
+
 
 # A Store pwsh.exe that starts a sleeping child and records "<its pid> <child pid>".
 STORE_PWSH = Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "WindowsApps" / "pwsh.exe"
