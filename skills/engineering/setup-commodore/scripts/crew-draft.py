@@ -67,7 +67,8 @@ def target_dir(target, repo):
 
 def read_text(path):
     with open(path, "rb") as f:
-        return f.read().decode("utf-8", "replace")
+        # a kept \r breaks the frontmatter match, and Windows prints it as \r\r\n
+        return f.read().decode("utf-8", "replace").replace("\r\n", "\n")
 
 
 def env_value(run, key):
@@ -89,12 +90,26 @@ def draft_names(run):
     return sorted(os.path.basename(p) for p in glob.glob(os.path.join(run, "draft", "*.md")))
 
 
+def git_exe():
+    """git from an absolute PATH entry: a bare name or shutil.which searches the current folder on Windows."""
+    suffixes = os.environ.get("PATHEXT", "").lower().split(";") if sys.platform == "win32" else [""]
+    for folder in os.environ.get("PATH", os.defpath).split(os.pathsep):
+        for suffix in suffixes:
+            path = os.path.join(folder, "git" + suffix)
+            if os.path.isabs(folder) and os.path.isfile(path) and os.access(path, os.X_OK):
+                return path
+    return None
+
+
 def git_top():
+    git = git_exe()
+    if not git:
+        return ""
     try:
-        done = subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=False)
+        done = subprocess.run([git, "rev-parse", "--show-toplevel"], capture_output=True, encoding="utf-8", check=False)
     except OSError:
         return ""
-    return done.stdout.rstrip("\n") if done.returncode == 0 else ""
+    return os.path.normpath(done.stdout.rstrip("\n")) if done.returncode == 0 else ""
 
 
 def init(args, sk):
@@ -176,14 +191,12 @@ def skills(args, sk):
     if len(args) != 1:
         bad_call()
     run, harness, _, _ = load_run(args[0])
-    driver = os.path.join(sk, "agent-teammates", "scripts", "drivers", harness, "list-skills")
-    if os.path.isfile(driver + ".py"):
-        command = [sys.executable, driver + ".py"]
-    elif os.path.isfile(driver) and os.access(driver, os.X_OK):
-        command = [driver]
-    else:
+    driver = os.path.join(sk, "agent-teammates", "scripts", "drivers", harness, "list-skills.py")
+    if not os.path.isfile(driver):
         raise Exit(NO_LIST_SKILLS, f"harness {harness} has no list-skills: ask the engineer which skills to use")
-    done = subprocess.run([*command, run], stdout=subprocess.PIPE, text=True, check=False)
+    # a driver prints in the locale's encoding unless told otherwise
+    env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
+    done = subprocess.run([sys.executable, driver, run], env=env, stdout=subprocess.PIPE, encoding="utf-8", check=False)
     if done.returncode:
         raise Exit(FAILED, f"list-skills failed on {harness}")
     for line in done.stdout.rstrip("\n").split("\n"):
@@ -206,7 +219,8 @@ def run_crew(sk, *args, **kw):
 
 def outranking(sk, repo):
     """Resolved members of the repo crew as (role, name), or none when resolve fails."""
-    done = run_crew(sk, "resolve", "--layer", f"repo={repo}/.commodore/crew", stdout=subprocess.PIPE, text=True)
+    layer = "repo=" + os.path.join(repo, ".commodore", "crew")
+    done = run_crew(sk, "resolve", "--layer", layer, stdout=subprocess.PIPE, encoding="utf-8")
     try:
         members = json.loads(done.stdout)["members"]
         return [(m.get("role"), m["name"]) for m in members if isinstance(m.get("name"), str)]
@@ -241,7 +255,7 @@ def check(args, sk):
     # The Admiral variables would swap in the fleet and run layers, so the check runs without them.
     err_path = os.path.join(run, "check.err")
     with open(err_path, "w") as err:
-        done = run_crew(sk, "cast", "--run", run, stdout=subprocess.PIPE, stderr=err, text=True)
+        done = run_crew(sk, "cast", "--run", run, stdout=subprocess.PIPE, stderr=err, encoding="utf-8")
     errors = read_text(err_path)
     if done.returncode:
         sys.stderr.write(errors)
@@ -256,7 +270,7 @@ def check(args, sk):
                 n += 1
     ranked = outranking(sk, repo) if drafted else []
     for r in drafted:
-        shadow = f"{repo}/.commodore/crew/{r}.md"
+        shadow = os.path.join(repo, ".commodore", "crew", f"{r}.md")
         if target == "user" and os.path.isfile(shadow):
             print(f"SHADOWED {r}: {shadow} has the same name, so this member does nothing in this repo")
         for role, name in ranked:
