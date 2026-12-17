@@ -21,6 +21,7 @@ from codex_lib import (
     turn_command,
     usage,
 )
+from supervisor import WINDOWS, NoBreakaway, stop
 
 ARGS = 6
 THREAD_ID = re.compile(r"[0-9a-f-]{36}")
@@ -49,7 +50,9 @@ def thread_of(events):
 def failed(session, proc):
     """codex never printed a thread: stop it and show why."""
     if proc is not None:
-        if proc.poll() is None:
+        if proc.poll() is None and WINDOWS:
+            stop({"name": session.job_object})
+        elif proc.poll() is None:
             with contextlib.suppress(OSError):
                 os.killpg(proc.pid, signal.SIGKILL)
         proc.wait()
@@ -107,7 +110,12 @@ def run(argv):
             " Your sandbox is read-only: you can't write files, so don't try to write a report or marker;"
             " your final message is your report."
         )
-    proc = start_turn(session, team, turn_command(session, team, [*args, text]), os.devnull)
+    try:
+        proc = start_turn(session, team, turn_command(session, team, [*args, text]), os.devnull)
+    except NoBreakaway:
+        for path in (session.events, session.errlog):
+            os.unlink(path)
+        raise
     if proc is None:
         return failed(session, None)
     session.pid = session.pgid = proc.pid

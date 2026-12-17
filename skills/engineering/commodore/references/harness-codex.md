@@ -22,7 +22,7 @@ Launch every teammate with `--role <role>`. A fresh `team.env` from `team-init.p
 
 The efforts weren't measured against each other. Treat them as a starting point, and change one in the profile (and `EFFORT_<ROLE>` in `team.env`) if a role's reports show it needs more or less. An empty `EFFORT_<ROLE>` passes no effort.
 
-A launch that fails to start has no fallback on Codex: there's no `NO_BG` and no in-process subagent. agent-teammates' harness reference says what to do on exit 1.
+On Windows, `launch-teammate.py` or `retask.py` can exit 2 with `NO_BG:`: run the same command again outside the sandbox, through your harness's own approval. A failed launch never falls back to an in-process subagent on Codex. agent-teammates' harness reference says what to do on exit 1.
 
 ## The capability rule on Codex
 

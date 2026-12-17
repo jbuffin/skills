@@ -149,7 +149,6 @@ Close teammates with `close-teammate.py`. It sends `TERM`, then `KILL`, to the r
 
 ## Fallback when a launch fails
 
-There is no `NO_BG` on Copilot: a launch exits 1 or 5, never 2, so the in-process subagent fallback in `SKILL.md` doesn't apply.
-
+- Exit `2` (`NO_BG`, Windows only: your shell's sandbox won't let the teammate outlive it) comes from `launch-teammate.py`, or from `retask.py` when it sends new work. Run the same command again outside the sandbox, through your harness's own approval. Don't run the teammate as an in-process subagent.
 - Exit `5` means the launch was refused. When the message says a session is already running under that name, close it or pick another name. Otherwise fix what the message names and launch again.
 - Exit `1` means copilot isn't on `PATH`, or it exited non-zero within 1 s. Retry once. If it fails again, stop and ask the engineer, attaching `<team-dir>/copilot-<session-id>.err`.

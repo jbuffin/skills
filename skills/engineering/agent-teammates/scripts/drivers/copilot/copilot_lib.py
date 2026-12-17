@@ -13,6 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+import supervisor
 from team_env import Team, child_env, main, read_env_file, transcript_activity, usage
 
 __all__ = ["Team", "main", "transcript_activity", "usage"]
@@ -98,7 +99,7 @@ def session_files(team_dir):
     return sorted(
         p
         for p in glob.glob(os.path.join(glob.escape(str(team_dir)), "copilot-*"))
-        if "." not in p.rsplit("/", 1)[1] and os.path.isfile(p)
+        if "." not in os.path.basename(p) and os.path.isfile(p)
     )
 
 
@@ -110,8 +111,15 @@ def mtime(path):
     return int(os.stat(path).st_mtime)
 
 
+def job_of(state):
+    """The record of the Job Object a session's turns run in on Windows."""
+    return {"name": supervisor.job_name(os.path.basename(state)[len("copilot-") :])}
+
+
 def alive(state):
     """Is the recorded process still alive and still the leader of the recorded group?"""
+    if supervisor.WINDOWS:
+        return supervisor.alive(job_of(state))
     pid, pgid = state_num(state, "pid"), state_num(state, "pgid")
     if pid is None or pgid is None or pid <= 1:
         return False
@@ -195,7 +203,7 @@ def run_turn(team, argv, cwd, out, err):
     """Runs copilot to its end, its output in two files: its exit code, 127 when it can't start, None without cwd."""
     try:
         done = subprocess.run(
-            ["copilot", *argv],
+            supervisor.command(["copilot", *argv], cwd),
             cwd=cwd,
             env=copilot_env(team),
             stdin=subprocess.DEVNULL,
@@ -237,16 +245,30 @@ def supervise(team_dir, session_id, prompt):
 def start(team, session_id, prompt, resume=False):
     """Starts a turn as a detached supervisor; False, after saying why, when copilot exits at once."""
     state = state_path(team.dir, session_id)
+    before = Path(state).read_text(encoding="utf-8", errors="replace") if supervisor.WINDOWS else ""
     state_put(state, "stopped", "")
     Path(f"{state}.rc").unlink(missing_ok=True)
-    proc = subprocess.Popen(
-        [sys.executable, str(Path(__file__).resolve()), "supervise", str(team.dir), session_id, prompt],
-        env=copilot_env(team),
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        start_new_session=True,
-    )
+    argv = [sys.executable, str(Path(__file__).resolve()), "supervise", str(team.dir), session_id, prompt]
+    if supervisor.WINDOWS:
+        try:
+            with open(f"{state}.err", "wb") as err:
+                proc = supervisor.spawn(argv, job_of(state)["name"], None, env=copilot_env(team), stderr=err)
+        except supervisor.NoBreakaway:
+            write_atomic(state, before)
+            raise
+        except OSError as problem:
+            first = Path(f"{state}.err").read_text(encoding="utf-8", errors="replace").split("\n")[0]
+            print(f"couldn't start copilot: {first or problem}")
+            return False
+    else:
+        proc = subprocess.Popen(
+            argv,
+            env=copilot_env(team),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+        )
     state_put(state, "pid", proc.pid)
     state_put(state, "pgid", proc.pid)
     state_put(state, "started", int(time.time()))

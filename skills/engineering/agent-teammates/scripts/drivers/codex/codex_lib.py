@@ -1,10 +1,11 @@
-"""Shared by the Codex driver's operations: session state, the turn's process group and the skill search."""
+"""Shared by the Codex driver's operations: session state, the turn's processes and the skill search."""
 
 import contextlib
 import glob
 import json
 import os
 import re
+import secrets
 import shutil
 import signal
 import subprocess
@@ -15,6 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+import supervisor
 from team_env import Team, child_env, main, read_env_file, transcript_activity, usage
 
 __all__ = [
@@ -101,6 +103,7 @@ class Session:
     errlog: str
     cxhome: str
     stopped: bool
+    job_object: str = ""
 
     @staticmethod
     def path(team, thread):
@@ -171,6 +174,8 @@ def ps_field(field, pid):
 
 def turn_alive(session):
     """Checks args, never `comm` (the real binary hides behind shims), so a reused pid is never signaled."""
+    if supervisor.WINDOWS:
+        return supervisor.alive({"name": session.job_object})
     if session.pid != session.pgid or session.pid <= 0:
         return False
     args = ps_field("args", session.pid)
@@ -214,21 +219,18 @@ def turn_command(session, team, args):
 
 
 def start_turn(session, team, argv, stdin_path):
-    """Starts argv in its own session and process group in the session's workdir; returns the Popen, or None."""
+    """Starts argv in the session's workdir, in its own process group or Job Object; returns a Popen, or None."""
     try:
         with contextlib.ExitStack() as files:
             stdin = files.enter_context(open(stdin_path, "rb"))
             events = files.enter_context(open(session.events, "ab"))
             errlog = files.enter_context(open(session.errlog, "ab"))
-            return subprocess.Popen(
-                argv,
-                cwd=session.workdir,
-                env=codex_env(team),
-                stdin=stdin,
-                stdout=events,
-                stderr=errlog,
-                start_new_session=True,
-            )
+            io = {"env": codex_env(team), "stdin": stdin, "stdout": events, "stderr": errlog}
+            if supervisor.WINDOWS:
+                # no thread id exists before codex starts, and a pid recurs, so the token tells turns apart
+                session.job_object = supervisor.job_name(f"{session.name}.{os.getpid()}.{secrets.token_hex(8)}")
+                return supervisor.spawn(argv, session.job_object, session.workdir, **io)
+            return subprocess.Popen(argv, cwd=session.workdir, start_new_session=True, **io)
     except OSError as err:
         with open(session.errlog, "ab") as errlog:
             errlog.write(f"{err}\n".encode())
@@ -279,6 +281,8 @@ def kill_group(session):
     # signals nothing unless the leader is still this session's codex
     if not turn_alive(session):
         return False
+    if supervisor.WINDOWS:
+        return supervisor.stop({"name": session.job_object})
     targets = [-session.pgid]
     for pid, pgid in process_tree(session.pid):
         targets.append(-pid if pgid == pid else pid)

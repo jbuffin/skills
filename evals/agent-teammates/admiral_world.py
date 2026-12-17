@@ -444,6 +444,7 @@ class World:
         env = {
             "PATH": f"{self.bin}:{python}:/usr/bin:/bin:/usr/sbin:/sbin",
             "HOME": str(self.home),
+            "USERPROFILE": str(self.home),
             "LANG": "C.UTF-8",
             # secret-run.py reads the fake `security` on any platform
             "AGENT_SECRET_BACKEND": "keychain",

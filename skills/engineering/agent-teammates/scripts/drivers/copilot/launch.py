@@ -21,10 +21,16 @@ from copilot_lib import (
     state_path,
     usage,
 )
+from supervisor import NoBreakaway
 
 ARGS = 6
 BAD_CALL = 5
 EFFORT = re.compile(r"[A-Za-z0-9._][A-Za-z0-9._-]*")
+
+
+def discard(state):
+    for leftover in [state, *glob.glob(glob.escape(state) + ".*")]:
+        os.unlink(leftover)
 
 
 def run(argv):
@@ -57,9 +63,13 @@ def run(argv):
     keys = (("name", name), ("workdir", os.path.realpath(workdir)), ("model", chosen), ("effort", effort))
     Path(state).write_text("".join(f"{k}={v}\n" for k, v in (*keys, ("ro", int(read_only)))), encoding="utf-8")
     # A read-only teammate can't write files; the driver writes its report from its final message.
-    if not start(team, session_id, prompt_for(name, prompt_file, read_only)):
-        for leftover in [state, *glob.glob(glob.escape(state) + ".*")]:
-            os.unlink(leftover)
+    try:
+        started = start(team, session_id, prompt_for(name, prompt_file, read_only))
+    except NoBreakaway:
+        discard(state)
+        raise
+    if not started:
+        discard(state)
         return 1
     print(f"{session_id} -")
     print(f"  watch: python3 {SCRIPTS}/teammate-tail.py {team.dir} {name}   ·   output: {state}.out")
