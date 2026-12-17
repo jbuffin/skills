@@ -37,7 +37,7 @@ def turn(team, argv, cwd, files, token):
     out, err = files
     with open(out, "wb") as stdout, open(err, "wb") as stderr:
         try:
-            # no workdir guard: "." may be the profile folder copilot is installed under, and no teammate has written yet
+            # no workdir guard: "." may be the profile copilot is installed under, and no teammate has written yet
             proc = subprocess.Popen(
                 with_token(supervisor.command(["copilot", *argv]), token),
                 cwd=cwd,
