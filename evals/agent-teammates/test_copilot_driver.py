@@ -372,6 +372,28 @@ class TestLaunch(CopilotCase):
         self.assertIn("usage", done.text)
 
 
+class TestShellToolOnWindows(CopilotCase):
+    """Windows has no `bash` tool in Copilot, so the tool list names `powershell`."""
+
+    def setUp(self):
+        super().setUp()
+        self.w.fake_platform("win32")
+
+    def tool_flags(self, ro):
+        self.launch(ro=ro)
+        self.assertTrue(self.w.wait_finished("copilot"))
+        argv = self.calls()[0]["argv"]
+        return argv[argv.index("--available-tools") : argv.index("-p")]
+
+    def test_a_read_only_session_gets_powershell_and_the_same_allows(self):
+        tools = ["--available-tools", "powershell", "view", "glob", "grep", "--deny-tool=write", "--allow-tool"]
+        self.assertEqual(self.tool_flags("1"), [*tools, *READ_ONLY_ALLOWS])
+
+    def test_a_writer_gets_powershell_and_the_same_denies(self):
+        tools = ["--available-tools", "powershell", "view", "edit", "create", "glob", "grep"]
+        self.assertEqual(self.tool_flags("0"), [*tools, "--allow-all-tools", "--deny-tool", *WRITER_DENIES])
+
+
 class TestReadOnlyReport(CopilotCase):
     def report(self, name="rev"):
         return self.w.team / "reports" / f"{name}.md"
