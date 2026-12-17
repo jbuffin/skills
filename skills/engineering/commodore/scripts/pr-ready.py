@@ -13,7 +13,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from host_os import utf8_stdio, which
+from host_os import exe, utf8_stdio
 
 USAGE = 5
 ARGS = 2
@@ -99,7 +99,7 @@ def view(pr):
     """The parsed `gh pr view` JSON, or None when gh fails or prints something else."""
     try:
         done = subprocess.run(
-            [which("gh") or "gh", "pr", "view", pr, "--json", "isDraft,state"],
+            [exe("gh"), "pr", "view", pr, "--json", "isDraft,state"],
             stdout=subprocess.PIPE,
             encoding="utf-8",
             errors="replace",

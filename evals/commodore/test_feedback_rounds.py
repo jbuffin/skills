@@ -7,6 +7,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from evals.helpers import write_fake
+
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 SCRIPTS = REPO / "skills" / "engineering" / "commodore" / "scripts"
@@ -80,6 +82,25 @@ class PushBranchCase(unittest.TestCase):
             encoding="utf-8",
             check=False,
         ).returncode
+
+
+class PushBranchFromAPlantedCheckout(PushBranchCase):
+    def test_a_git_in_the_current_folder_is_not_run(self):
+        planted = self.work.parent / "planted"
+        planted.mkdir()
+        ran = planted / "ran"
+        write_fake(planted, "git", f"open({str(ran)!r}, 'w').close()\n")
+        done = subprocess.run(
+            [sys.executable, str(SCRIPTS / "push-branch.py"), str(self.run), "b", self.pushed],
+            cwd=planted,
+            env={**os.environ, "PATH": f".{os.pathsep}{os.environ['PATH']}"},
+            capture_output=True,
+            encoding="utf-8",
+            check=False,
+        )
+        self.assertFalse(ran.exists())
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.git("rev-parse", "b", cwd=self.remote), self.git("rev-parse", "HEAD", cwd=self.work))
 
 
 class PushBranchLease(PushBranchCase):

@@ -1,5 +1,6 @@
 """Finding CLIs, opening and replacing files, in the ways Windows needs."""
 
+import errno
 import os
 import shutil
 import sys
@@ -14,17 +15,26 @@ REPLACE_WAIT = 0.05
 
 
 def which(name):
-    """The CLI's path, so that a `.cmd` shim starts on Windows, or None."""
+    """The CLI's absolute path, so that a `.cmd` shim starts on Windows, or None."""
+    # an empty or relative entry means the current folder, where a checkout can plant a program
+    folders = [f for f in os.environ.get("PATH", os.defpath).split(os.pathsep) if os.path.isabs(f)]
     if sys.platform != "win32":
-        return shutil.which(name)
-    # not shutil.which: it searches the current folder first, where a checkout can plant a `.cmd`
-    for folder in os.environ.get("PATH", "").split(os.pathsep):
+        return shutil.which(name, path=os.pathsep.join(folders))
+    # not shutil.which: on Windows it searches the current folder first
+    for folder in folders:
         for suffix in os.environ.get("PATHEXT", "").lower().split(";"):
             path = os.path.join(folder, name + suffix)
-            # an empty or relative entry means the current folder
-            if os.path.isabs(path) and os.path.isfile(path):
+            if os.path.isfile(path):
                 return path
     return None
+
+
+def exe(name):
+    """`which`, or FileNotFoundError: given a bare name, Windows runs a program from the current folder."""
+    path = which(name)
+    if path is None:
+        raise FileNotFoundError(errno.ENOENT, os.strerror(errno.ENOENT), name)
+    return path
 
 
 def utf8_stdio():

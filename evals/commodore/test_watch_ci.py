@@ -117,6 +117,13 @@ class Usage(WatchCiCase):
         self.assertIn(f"branch no-such-branch not found in {self.repo}", done.stdout)
 
 
+class BranchName(WatchCiCase):
+    def test_a_name_a_cmd_shim_would_read_as_a_command_exits_5(self):
+        subprocess.run(["git", "-C", str(self.repo), "branch", "a&b"], check=True)
+        done = self.watch_branch("a&b", **self.stub([]))
+        self.assertEqual(done.returncode, 5, done.stdout)
+
+
 class Outcome(WatchCiCase):
     def runs(self, sha=None):
         return [{"databaseId": RUN_ID, "headSha": sha or self.sha}]

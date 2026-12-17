@@ -468,7 +468,13 @@ class AdhocRefusals(AdHocCase):
 
     def test_a_dot_dot_after_a_symlink_into_the_repo_is_refused_outside_and_inside_admiral(self):
         xdg = self.dotdot_after_a_symlink("cfg")
-        self.assert_refused("xdg", env=self.w.env(XDG_CONFIG_HOME=xdg))
+        if sys.platform == "win32":
+            # Windows collapses `link\..` as text before following the link, so the path never enters the repo
+            done = self.adhoc(env=self.w.env(XDG_CONFIG_HOME=xdg))
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertTrue((self.w.root / "outside" / "cfg" / "commodore" / "crew" / "ad-hoc").is_dir())
+        else:
+            self.assert_refused("xdg", env=self.w.env(XDG_CONFIG_HOME=xdg))
         fleet = self.dotdot_after_a_symlink("fleet")
         (self.w.repo / "fleet").mkdir()
         self.assert_refused("fleet", env=self.w.admiral_env() | {"ADMIRAL_CREW_DIR": fleet})

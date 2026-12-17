@@ -13,7 +13,7 @@ import sys
 import unicodedata
 from pathlib import Path
 
-from host_os import BINARY, NOFOLLOW, NONBLOCK, replace, utf8_stdio
+from host_os import BINARY, NOFOLLOW, NONBLOCK, exe, replace, utf8_stdio
 
 LAYERS = ["built-in", "fleet", "user-global", "repo", "run", "ad-hoc", "memory"]
 ROLES = [
@@ -629,7 +629,7 @@ def origin_repo(repo_dir):
     env["GIT_CONFIG_NOSYSTEM"] = "1"
     try:
         done = subprocess.run(
-            ["git", "-C", repo_dir, "remote", "get-url", "origin"],
+            [exe("git"), "-C", repo_dir, "remote", "get-url", "origin"],
             stdin=subprocess.DEVNULL,
             capture_output=True,
             encoding="utf-8",

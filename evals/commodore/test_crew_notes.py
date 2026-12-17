@@ -242,6 +242,8 @@ class Safety(NotesCase):
     def test_a_note_file_with_no_read_permission_is_unreadable(self):
         if is_root():
             self.skipTest("root reads files whatever their mode")
+        if sys.platform == "win32":
+            self.skipTest("Windows has no POSIX permission bits")
         self.standard_notes()
         locked = self.root() / "implementer" / "repos" / "acme" / "app.md"
         locked.chmod(0)

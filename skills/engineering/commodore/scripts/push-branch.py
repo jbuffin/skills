@@ -11,7 +11,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from host_os import utf8_stdio
+from host_os import exe, utf8_stdio
 
 USAGE = 5
 BRANCH = re.compile(r"[A-Za-z0-9._/-]+")
@@ -47,7 +47,7 @@ def run(argv):
         print(f"{branch} isn't one of this run's branches (worktrees.tsv); refusing to push it")
         return USAGE
     current = subprocess.run(
-        ["git", "-C", wt, "symbolic-ref", "-q", "--short", "HEAD"],
+        [exe("git"), "-C", wt, "symbolic-ref", "-q", "--short", "HEAD"],
         capture_output=True,
         encoding="utf-8",
         errors="replace",
@@ -63,7 +63,7 @@ def run(argv):
             return USAGE
         lease = f"--force-with-lease=refs/heads/{branch}:{argv[2]}"
     ref = f"refs/heads/{branch}"
-    return subprocess.run(["git", "-C", wt, "push", lease, "origin", f"{ref}:{ref}"], check=False).returncode
+    return subprocess.run([exe("git"), "-C", wt, "push", lease, "origin", f"{ref}:{ref}"], check=False).returncode
 
 
 if __name__ == "__main__":

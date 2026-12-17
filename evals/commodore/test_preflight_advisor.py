@@ -54,7 +54,7 @@ class TestStillProbed(AdvisorCase):
             self.stub.parent,
             "probe-stub",
             "import os, sys\n"
-            "with open(os.environ['PROBE_LOG'], 'a', encoding='utf-8') as log:\n"
+            "with open(os.path.join(os.environ['PROBE_LOG'], str(os.getpid())), 'w', encoding='utf-8') as log:\n"
             "    log.write(f'{sys.argv[1]} {sys.argv[2]}\\n')\n"
             "print(f'ADVISOR OFF {sys.argv[2]}: advisor unavailable (refused)')\n",
         )

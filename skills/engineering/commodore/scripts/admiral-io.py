@@ -21,7 +21,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from host_os import utf8_stdio, which
+from host_os import exe, utf8_stdio, which
 
 HERE = Path(os.path.realpath(__file__)).parent
 REFS = HERE.parent / "references"
@@ -143,9 +143,7 @@ def judge(draft):
     """admiral advise's one-line answer for the draft; it has its own one-minute timeout and answers high."""
     try:
         with open(draft, "rb") as stdin:
-            done = subprocess.run(
-                [which("admiral") or "admiral", "advise"], stdin=stdin, capture_output=True, check=False
-            )
+            done = subprocess.run([exe("admiral"), "advise"], stdin=stdin, capture_output=True, check=False)
     except OSError:
         high("admiral advise exited 127")
     if done.returncode != 0:

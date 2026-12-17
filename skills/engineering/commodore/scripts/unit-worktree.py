@@ -20,7 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(os.path.realpath(__file__)).parent.parent.parent / "agent-teammates" / "scripts"))
 
-from host_os import replace, utf8_stdio, which
+from host_os import exe, replace, utf8_stdio
 from team_env import read_env_file
 
 USAGE = 5
@@ -87,7 +87,7 @@ class Worktrees:
         self.reg.touch()
 
     def git(self, *args, **kw):
-        return run(["git", "-C", self.repo, *args], **kw)
+        return run([exe("git"), "-C", self.repo, *args], **kw)
 
     def rows(self):
         text = self.reg.read_text(encoding="utf-8", errors="replace")
@@ -99,7 +99,7 @@ class Worktrees:
         return paths[-1] if paths else ""
 
     def owner_of(self, branch):
-        listing = text_of(["git", "-C", self.repo, "worktree", "list", "--porcelain"])
+        listing = text_of([exe("git"), "-C", self.repo, "worktree", "list", "--porcelain"])
         owner, found = "", ""
         for line in listing.splitlines():
             if line.startswith("worktree "):
@@ -155,10 +155,12 @@ class Worktrees:
 
     def catch_up(self, path, branch):
         """A local branch behind the PR would throw the PR's newer commits away on a lease push."""
-        behind = text_of(["git", "-C", path, "rev-list", "-1", f"HEAD..origin/{branch}"], quiet=True)
+        behind = text_of([exe("git"), "-C", path, "rev-list", "-1", f"HEAD..origin/{branch}"], quiet=True)
         if not behind:
             return
-        merged = run(["git", "-C", path, "merge", "-q", "--ff-only", f"origin/{branch}"], stderr=subprocess.DEVNULL)
+        merged = run(
+            [exe("git"), "-C", path, "merge", "-q", "--ff-only", f"origin/{branch}"], stderr=subprocess.DEVNULL
+        )
         if merged.returncode == 0:
             print(f"fast-forwarded {branch} to origin/{branch}")
             return
@@ -169,7 +171,7 @@ class Worktrees:
         )
 
     def need_stack_v2(self):
-        listing = text_of([which("gh") or "gh", "extension", "list"], quiet=True)
+        listing = text_of([exe("gh"), "extension", "list"], quiet=True)
         found = ""
         for line in listing.splitlines():
             if "gh-stack" in line and line.split():
@@ -207,9 +209,9 @@ class Worktrees:
     def pr(self, args):
         unit, number = [*args, "", ""][:2]
         target = self.dir / f"{self.name}-{unit}"
-        origin = text_of(["git", "-C", self.repo, "remote", "get-url", "origin"])
+        origin = text_of([exe("git"), "-C", self.repo, "remote", "get-url", "origin"])
         done = run(
-            [which("gh") or "gh", "pr", "view", number, "-R", origin, "--json", "headRefName"],
+            [exe("gh"), "pr", "view", number, "-R", origin, "--json", "headRefName"],
             stdout=subprocess.PIPE,
             encoding="utf-8",
             errors="replace",
@@ -267,7 +269,7 @@ class Worktrees:
             with open(stack_file, "a", encoding="utf-8", newline="\n") as out:
                 out.write(unit + "\n")
         first = self.path_of(pairs[0].split("=")[0]) if pairs else ""
-        if run([which("gh") or "gh", "stack", "init", "--base", base, *branches], cwd=first or None).returncode != 0:
+        if run([exe("gh"), "stack", "init", "--base", base, *branches], cwd=first or None).returncode != 0:
             raise Stop(1)
 
     def stack_add(self, args):
@@ -284,10 +286,10 @@ class Worktrees:
             stop(USAGE, f"no stack recorded in {stack_file}; create it with the stack mode first")
         top_branch = ([r[1] for r in self.rows() if len(r) >= REG_BRANCH and r[0] == top] or [""])[-1]
         top_path = self.path_of(top)
-        if text_of(["git", "-C", top_path, "status", "--porcelain"]):
+        if text_of([exe("git"), "-C", top_path, "status", "--porcelain"]):
             stop(1, f"top unit's worktree {top_path} has uncommitted changes; commit first")
         self.add("-b", branch, target, top_branch)
-        if run([which("gh") or "gh", "stack", "add", branch], cwd=top_path).returncode != 0:
+        if run([exe("gh"), "stack", "add", branch], cwd=top_path).returncode != 0:
             raise Stop(1)
         self.record(unit, branch, target)
         with open(stack_file, "a", encoding="utf-8", newline="\n") as out:

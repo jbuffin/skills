@@ -294,7 +294,8 @@ PROBE_STUB = """\
 import os
 import sys
 
-with open(os.environ["PROBE_LOG"], "a", encoding="utf-8") as log:
+# a file per probe: probes run together, and Windows loses a line when two append to one file
+with open(os.path.join(os.environ["PROBE_LOG"], str(os.getpid())), "w", encoding="utf-8") as log:
     log.write(f"{sys.argv[1]} {sys.argv[2]}\\n")
 print(f"ADVISOR ON {sys.argv[2]}")
 """
@@ -322,7 +323,8 @@ class PreflightCase(unittest.TestCase):
         subprocess.run([*git, "init", "-q"], check=True)
         subprocess.run([*git, "config", "user.email", "test@example.com"], check=True)
         subprocess.run([*git, "config", "user.name", "Test"], check=True)
-        self.log = self.root / "probe.log"
+        self.log = self.root / "probe-log"
+        self.log.mkdir()
         self.stub = write_tool(self.root / "probe-bin", "probe-stub", PROBE_STUB)
         self.home = self.root / "home"
         self.home.mkdir()
@@ -373,9 +375,8 @@ class PreflightCase(unittest.TestCase):
 
     def probed(self):
         """(run-dir, model) for every probe the stub logged, sorted."""
-        if not self.log.exists():
-            return []
-        return sorted(tuple(line.rsplit(" ", 1)) for line in self.log.read_text(encoding="utf-8").splitlines())
+        lines = (line for log in self.log.iterdir() for line in log.read_text(encoding="utf-8").splitlines())
+        return sorted(tuple(line.rsplit(" ", 1)) for line in lines)
 
     def lines(self, done, prefix):
         return [line for line in done.stdout.splitlines() if line.startswith(prefix)]

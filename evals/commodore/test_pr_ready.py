@@ -67,6 +67,7 @@ class PrReadyCase(unittest.TestCase):
         view_fails=False,
         pr_cell=URL,
         path=None,
+        cwd=None,
     ):
         """Run the script on the fixture run; `on` sets ADMIRAL_AUTOPILOT=1 and state.md's `autopilot: on`."""
         self.log.write_text("")
@@ -98,6 +99,7 @@ class PrReadyCase(unittest.TestCase):
         proc = subprocess.run(
             [sys.executable, str(SCRIPT), str(run), unit],
             env=env,
+            cwd=cwd,
             capture_output=True,
             encoding="utf-8",
             timeout=60,
@@ -141,6 +143,15 @@ class NotReady(PrReadyCase):
     def test_gh_pr_view_failure_exits_1(self):
         r = self.go(view_fails=True)
         self.assertEqual((r.code, r.out), (1, [f"not ready: {URL}: gh pr view failed"]))
+
+
+class NoGhOnPath(PrReadyCase):
+    def test_a_gh_in_the_current_folder_does_not_stand_in(self):
+        empty = self.tmp / "empty"
+        empty.mkdir()
+        done = self.go(path=f".{os.pathsep}{empty}", cwd=self.bin)
+        self.assertEqual(done.calls, [])
+        self.assertEqual((done.code, done.out), (1, [f"not ready: {URL}: gh pr view failed"]))
 
 
 class Preconditions(PrReadyCase):
