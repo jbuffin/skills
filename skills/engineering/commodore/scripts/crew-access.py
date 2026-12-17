@@ -17,6 +17,8 @@ OK = 0
 ERROR = 1
 FLAGGED = 4
 USAGE = 5
+ARGS = 2
+REGISTRY_COLUMNS = 3
 TIMEOUT = 60
 WORD = re.compile(r"[a-z0-9-]+")
 READING_ROLES = {"reviewer", "security-reviewer", "brief-checker", "triager", "fix-checker"}
@@ -25,7 +27,7 @@ ACCESS = {
     "readonly-sandbox": ("Read-only", "OS sandbox"),
     "readonly-tools": ("Read-only", "tool list only"),
     "writer": ("Writes", "can edit files and run commands"),
-    "unknown": ("Unknown", "Admiral can’t tell from its flags"),
+    "unknown": ("Unknown", "Admiral can\u2019t tell from its flags"),
 }
 
 
@@ -41,7 +43,7 @@ def open_teammates(team):
     """(name, harness) for each teammate whose last registry row isn't closed, in first-seen order."""
     last = {}
     for fields in team.rows():
-        if len(fields) >= 3:
+        if len(fields) >= REGISTRY_COLUMNS:
             last[fields[0]] = fields
     return [(name, column(f, 6) or team.harness) for name, f in last.items() if f[2] != "closed"]
 
@@ -115,7 +117,7 @@ def report_ship(mates, boats):
 
 def main():
     utf8_stdio()
-    if len(sys.argv) != 2:
+    if len(sys.argv) != ARGS:
         print(__doc__.strip(), file=sys.stderr)
         return USAGE
     run = Path(sys.argv[1])
