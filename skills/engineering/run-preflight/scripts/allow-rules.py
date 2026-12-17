@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """usage: allow-rules.py <rule-form> <skill-dir> <script>...
+       allow-rules.py copilot <attended|unattended> <skill-dir> [--secrets]
 <rule-form> is claude-bash, claude-powershell or codex.
 """
 
@@ -46,8 +47,27 @@ def rules(form: str, skill_dir: str, script: str) -> list[str]:
     return [f"{FORMS[form]}({interpreter} {spelling}:*)" for spelling in typed]
 
 
+def copilot(args: list[str]) -> int:
+    """Print an unattended lead's rule and its warnings; an attended lead gets none."""
+    lead, skill_dir, flags = (*args[:2], args[2:]) if len(args) >= 2 else ("", "", [])
+    if lead not in ("attended", "unattended") or skill_dir.startswith("-") or flags not in ([], ["--secrets"]):
+        print(__doc__, end="", file=sys.stderr)
+        return 5
+    if lead == "attended":
+        print("no rule: Copilot's own prompt handles it", file=sys.stderr)
+        return 0
+    rule = "shell(python)" if DRIVE_LETTER.match(skill_dir) else "shell(python3)"
+    print(rule)
+    print(f"WARN  {rule} lets any Python code run")
+    if flags:
+        print("WARN  the Copilot lead can read every secret in the run, not only through the pinned consumers")
+    return 0
+
+
 def main() -> int:
     args = sys.argv[1:]
+    if args[:1] == ["copilot"]:
+        return copilot(args[1:])
     if len(args) < MIN_ARGS or args[0] not in FORMS:
         print(__doc__, end="", file=sys.stderr)
         return 5

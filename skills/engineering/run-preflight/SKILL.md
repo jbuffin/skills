@@ -62,15 +62,23 @@ Bash(<a push wrapper that pins the refspec> <run>:*)
 
 Pin each `secret-run.py` rule to one service, one variable and one consumer command, and add one rule per consumer. A prefix rule on the helper alone, `Bash(python3 <skill-dir>/scripts/secret-run.py:*)`, is the one to refuse. The command runs from the tail of the helper's arguments, so it approves any command with the secret already exported (`… -- sh -c 'echo $STAGE_PASS'` would print it). The same goes for any helper that runs the command after its `--`.
 
-`secret_win.py` gets no rule and agents never run it: its `read` prints the secret, and the helpers load it themselves. `secret-store.py` gets none either, since only the engineer runs it. Copilot CLI has no per-script rule. An unattended Copilot lead gets `shell(python)`, which lets any Python code run, so say that when you propose it. On macOS and Linux, `python3` replaces `python`.
+`secret_win.py` gets no rule and agents never run it: its `read` prints the secret, and the helpers load it themselves. `secret-store.py` gets none either, since only the engineer runs it.
 
-Every other script gets its own prefix rules, never a rule for bare `python` or `python3`. Draft these with the helper, not by hand:
+For Claude Code and Codex, every other script gets its own prefix rules, never a rule for bare `python` or `python3`. Draft these with the helper, not by hand:
 
 ```bash
 python3 <skill-dir>/scripts/allow-rules.py <rule-form> <script-skill-dir> <script.py>...
 ```
 
 `<rule-form>` is `claude-bash`, `claude-powershell` (Claude Code's PowerShell tool) or `codex`; draft one for each shell tool the run's agents use. `<script-skill-dir>` is the base directory the harness reports for the skill that owns the scripts. It prints each script's rules and exits 5 on a script that gets no rule. In the Claude forms a no-space Windows path gets a pair per script, unquoted and quoted, because Claude matches only a rule's own quoting. It refuses only run-preflight's own secret scripts, so another skill's script that runs the command after its `--` (such as agent-teammates' `evidence.py`) gets no drafted prefix rule: in the Claude forms, hand-write one pinned to that command. A `codex` rule is user-level: it runs its script outside the sandbox for every Codex session (see agent-teammates' `references/harness-codex.md`, the `~/.codex/rules` lines), so write no `prefix_rule` for a script that reads or writes a path a writer can change, since a writer could run its own code through it.
+
+Copilot CLI has no per-script rule. For an unattended Copilot lead, draft its one rule with the helper, adding `--secrets` when the manifest has a Secrets row:
+
+```bash
+python3 <skill-dir>/scripts/allow-rules.py copilot unattended <script-skill-dir> [--secrets]
+```
+
+It prints the rule, `shell(python)` on Windows and `shell(python3)` on macOS and Linux, then the `WARN` lines that go into the batch with it. An attended Copilot lead gets no proposed rule, since Copilot's own prompt handles it. A read-only teammate never gets `shell(python)` or `shell(python3)`, which would let it run any code.
 
 On Windows, script rules and the commands agents type, in either shell, share one spelling: `python` and the `C:/…` path with forward slashes, so turn backslashes in the reported base directory into forward slashes before typing a script path; a command typed with backslashes matches no rule. Type a script path that has a space in double quotes, not single quotes, as the drafted rule does: `python "C:/Users/a b/skill/scripts/x.py"`. Hand-written `secret-run.py` rules follow the same spelling and pairing. Path rules (Read, Edit, Write) keep each harness's own spelling: Claude Code `//c/…`, Copilot CLI `C:\…`. A rule that doesn't match what agents type shows up as PROMPTED or DENIED in the probe; fix it in the batch.
 
@@ -80,7 +88,7 @@ Rules match the literal command, so agents make every call bare: one command, ru
 
 ## 4. One batch of decisions
 
-Ask the engineer one question (AskUserQuestion, or a single message) that covers the run's ground rules, the allow rules from section 3, the manual target changes, and every decision you can see coming, each with a recommended default. Done when every decision is answered and recorded wherever the run keeps its state, and the approved rules are in settings.
+Ask the engineer one question (AskUserQuestion, or a single message) that covers the run's ground rules, the allow rules from section 3, the manual target changes, and every decision you can see coming, each with a recommended default. A Copilot lead's `shell(python)` or `shell(python3)` rule gets its own line, followed by its warnings: any Python code can run and, on a separate line when the run has secrets, the lead can read every secret in the run, not only through the pinned consumers. Done when every decision is answered and recorded wherever the run keeps its state, and the approved rules are in settings.
 
 ## 5. Static checks, then the probe
 
