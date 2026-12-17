@@ -55,7 +55,9 @@ def turn(team, argv, cwd, files, token):
         if proc.poll() is None:
             if supervisor.WINDOWS:
                 # no process groups there, and copilot may be a child of secret-run.py
-                subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)], capture_output=True, check=False)
+                # resolved over PATH alone: Windows' own search would try the current directory first
+                taskkill = supervisor.find_program("taskkill", os.environ.get("PATH", ""), ".exe")
+                subprocess.run([taskkill, "/T", "/F", "/PID", str(proc.pid)], capture_output=True, check=False)
             else:
                 with contextlib.suppress(OSError):
                     os.killpg(proc.pid, signal.SIGKILL)
