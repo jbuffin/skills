@@ -39,7 +39,9 @@ Read the issue.
 
 
 def tracked_files():
-    out = subprocess.run(["git", "ls-files", "-s", "-z"], cwd=REPO, capture_output=True, text=True, check=True).stdout
+    out = subprocess.run(
+        ["git", "ls-files", "-s", "-z"], cwd=REPO, capture_output=True, encoding="utf-8", check=True
+    ).stdout
     for entry in filter(None, out.split("\0")):
         meta, path = entry.split("\t", 1)
         yield meta.split()[0], path
@@ -65,7 +67,7 @@ class BuiltinMissionTests(unittest.TestCase):
             env={"PATH": BASE_PATH, "HOME": tmp, "LANG": "en_US.UTF-8", "XDG_CONFIG_HOME": tmp, **host_env(tmp)},
             stdin=subprocess.DEVNULL,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             check=False,
             cwd=tmp,
         )
@@ -77,6 +79,7 @@ class BuiltinMissionTests(unittest.TestCase):
             self.assertEqual((mission["builder"], mission["checker"]), BUILTIN[mission["name"]])
 
 
+@unittest.skipIf(sys.platform == "win32", "validate.sh is a POSIX shell script")
 class ValidateTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.mkdtemp(prefix="validate-copy-")
@@ -92,7 +95,7 @@ class ValidateTests(unittest.TestCase):
             cwd=self.copy,
             stdin=subprocess.DEVNULL,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             check=False,
         )
 

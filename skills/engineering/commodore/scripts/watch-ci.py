@@ -16,7 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(os.path.realpath(__file__)).parent.parent.parent / "agent-teammates" / "scripts"))
 
-from host_os import which
+from host_os import utf8_stdio, which
 from team_env import read_env_file
 
 USAGE = 5
@@ -46,7 +46,8 @@ def find_run(repo, branch, workflow, sha):
             [gh, "run", "list", "--branch", branch, "--workflow", workflow, "--json", "databaseId,headSha"],
             cwd=repo,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
+            errors="replace",
             check=False,
         )
         if listed.returncode == 0:
@@ -72,7 +73,8 @@ def summary(repo, run_id):
         [which("gh") or "gh", "run", "view", run_id, "--json", "conclusion,jobs"],
         cwd=repo,
         capture_output=True,
-        text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
     try:
@@ -120,7 +122,11 @@ def run(argv):
     workflow = (argv[2] if len(argv) >= WORKFLOW_ARG else "") or setting("CI_WORKFLOW")
     repo = setting("REPO") or setting("WORKTREE")
     done = subprocess.run(
-        ["git", "-C", repo, "rev-parse", "--verify", "-q", branch], capture_output=True, text=True, check=False
+        ["git", "-C", repo, "rev-parse", "--verify", "-q", branch],
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
     )
     sha = done.stdout.strip()
     if done.returncode != 0 or not sha:
@@ -150,4 +156,5 @@ def run(argv):
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     sys.exit(run(sys.argv[1:]))

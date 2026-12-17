@@ -12,6 +12,8 @@ import re
 import sys
 from pathlib import Path
 
+from host_os import utf8_stdio
+
 USAGE = 5
 CAP = 2
 MIN_ARGS = 2
@@ -67,4 +69,5 @@ def run(argv):
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     sys.exit(run(sys.argv[1:]))

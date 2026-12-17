@@ -23,7 +23,7 @@ class StateSetFeedbackKeys(unittest.TestCase):
             [sys.executable, str(SCRIPTS / "team-init.py"), "seed", str(root / "repo")],
             env=self.env,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             check=True,
         )
         self.run_dir = root / "teams" / "seed"
@@ -33,7 +33,7 @@ class StateSetFeedbackKeys(unittest.TestCase):
             [sys.executable, str(SCRIPTS / "state-set.py"), str(self.run_dir), "mode", "--set", *pairs],
             env=self.env,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             check=False,
         )
         self.assertEqual((done.returncode, done.stderr), (0, ""), pairs)
@@ -53,7 +53,7 @@ class PushBranchCase(unittest.TestCase):
     WORK = "work"
 
     def git(self, *args, cwd):
-        return subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, check=True).stdout.strip()
+        return subprocess.run(["git", *args], cwd=cwd, capture_output=True, encoding="utf-8", check=True).stdout.strip()
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -77,7 +77,7 @@ class PushBranchCase(unittest.TestCase):
         return subprocess.run(
             [sys.executable, str(SCRIPTS / "push-branch.py"), str(self.run), "b", *extra],
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             check=False,
         ).returncode
 

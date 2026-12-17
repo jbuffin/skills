@@ -38,7 +38,7 @@ class UnitWorktreeCase(unittest.TestCase):
         env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com"}
         env.update(GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.com")
         return subprocess.run(
-            ["git", *args], cwd=cwd, env=env, capture_output=True, text=True, check=True
+            ["git", *args], cwd=cwd, env=env, capture_output=True, encoding="utf-8", check=True
         ).stdout.strip()
 
     def setUp(self):
@@ -73,7 +73,7 @@ class UnitWorktreeCase(unittest.TestCase):
             env=env,
             cwd=cwd,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             timeout=60,
             check=False,
         )
@@ -84,7 +84,7 @@ class NewMode(UnitWorktreeCase):
         done = self.unit_worktree("new", "u1", "feat")
         self.assertEqual(done.returncode, 0, done.stderr)
         path = self.wts / "run-u1"
-        self.assertEqual((self.run_dir / "worktrees.tsv").read_text(), f"u1 feat {path}\n")
+        self.assertEqual((self.run_dir / "worktrees.tsv").read_text(encoding="utf-8"), f"u1 feat {path}\n")
         self.assertEqual(self.git("rev-parse", "HEAD", cwd=path), self.base)
         self.assertEqual(self.git("branch", "--show-current", cwd=path), "feat")
 
@@ -107,9 +107,9 @@ class StackMode(UnitWorktreeCase):
         first, second = self.wts / "run-u1", self.wts / "run-u2"
         self.assertEqual(self.git("branch", "--show-current", cwd=first), "a")
         self.assertEqual(self.git("branch", "--show-current", cwd=second), "b")
-        self.assertEqual((self.run_dir / "stack.txt").read_text(), "u1\nu2\n")
-        self.assertEqual((self.run_dir / "worktrees.tsv").read_text(), f"u1 a {first}\nu2 b {second}\n")
-        logged = json.loads(self.gh_log.read_text())
+        self.assertEqual((self.run_dir / "stack.txt").read_text(encoding="utf-8"), "u1\nu2\n")
+        self.assertEqual((self.run_dir / "worktrees.tsv").read_text(encoding="utf-8"), f"u1 a {first}\nu2 b {second}\n")
+        logged = json.loads(self.gh_log.read_text(encoding="utf-8"))
         self.assertEqual(
             (os.path.realpath(logged[0]), logged[1:]),
             (os.path.realpath(first), ["stack", "init", "--base", "main", "a", "b"]),
@@ -136,7 +136,7 @@ class PrMode(UnitWorktreeCase):
         done = self.unit_worktree("pr", "u1", "7")
         self.assertEqual(done.returncode, 0, done.stderr)
         path = self.wts / "run-u1"
-        self.assertEqual((self.run_dir / "worktrees.tsv").read_text(), f"u1 feat {path}\n")
+        self.assertEqual((self.run_dir / "worktrees.tsv").read_text(encoding="utf-8"), f"u1 feat {path}\n")
         self.assertEqual(self.git("rev-parse", "HEAD", cwd=path), sha)
 
     def test_pr_fast_forwards_a_local_branch_that_is_behind_origin(self):
@@ -191,7 +191,7 @@ class Usage(UnitWorktreeCase):
         done = self.unit_worktree("new", "u1")
         self.assertEqual(done.returncode, 5)
         self.assertFalse(self.wts.exists())
-        self.assertEqual((self.run_dir / "worktrees.tsv").read_text(), "")
+        self.assertEqual((self.run_dir / "worktrees.tsv").read_text(encoding="utf-8"), "")
 
 
 if __name__ == "__main__":

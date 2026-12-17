@@ -66,7 +66,7 @@ class MissionCase(unittest.TestCase):
                 env=env,
                 stdin=subprocess.DEVNULL,
                 capture_output=True,
-                text=True,
+                encoding="utf-8",
                 check=False,
                 cwd=self.tmp,
             )
@@ -403,6 +403,7 @@ class UnreadableFileTests(MissionCase):
 
 
 class UnusualPathTests(MissionCase):
+    @unittest.skipIf(sys.platform == "win32", "Windows has no os.mkfifo")
     def test_a_fifo_is_unreadable_and_does_not_hang(self):
         fifo = self.dir / "build.md"
         os.mkfifo(fifo)
@@ -412,7 +413,7 @@ class UnusualPathTests(MissionCase):
                 env={"PATH": BASE_PATH, **host_env(self.tmp)},
                 stdin=subprocess.DEVNULL,
                 capture_output=True,
-                text=True,
+                encoding="utf-8",
                 check=False,
                 timeout=20,
             )
@@ -422,6 +423,7 @@ class UnusualPathTests(MissionCase):
         errors = json.loads(proc.stdout)["errors"]
         self.assertEqual([(e["file"], e["code"]) for e in errors], [("build.md", "unreadable")])
 
+    @unittest.skipIf(sys.platform == "win32", "Windows file names are UTF-16, not bytes")
     def test_a_path_that_is_not_utf8_gives_json_not_a_traceback(self):
         bad = bytes(self.dir / "caf") + b"\xe9.md"
         proc = subprocess.run(

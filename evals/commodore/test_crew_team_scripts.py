@@ -121,11 +121,11 @@ class TestTeamInitAdmiralVars(WorldCase):
                 if ship is not None:
                     extra["ADMIRAL_SHIP"] = ship
                 _, team_env = self.init(name=f"plain-{ship!r}".replace("'", ""), **extra)
-                self.assertNotIn("ADMIRAL_", team_env.read_text())
+                self.assertNotIn("ADMIRAL_", team_env.read_text(encoding="utf-8"))
 
     def test_a_value_with_a_quote_or_newline_is_not_written_and_the_script_names_the_variable(self):
         done, team_env = self.init(**self.ship_env(ADMIRAL_CREW_DIR="/it's/fleet", ADMIRAL_RUN_CREW="/run\ncrew"))
-        text = team_env.read_text()
+        text = team_env.read_text(encoding="utf-8")
         self.assertNotIn("ADMIRAL_CREW_DIR", text)
         self.assertNotIn("ADMIRAL_RUN_CREW", text)
         self.assertIn("ADMIRAL_CREW_DIR", done.stdout + done.stderr)
@@ -134,9 +134,9 @@ class TestTeamInitAdmiralVars(WorldCase):
 
     def test_a_rerun_keeps_the_existing_team_env(self):
         _, team_env = self.init(**self.ship_env())
-        first = team_env.read_text()
+        first = team_env.read_text(encoding="utf-8")
         self.init(**self.ship_env(ADMIRAL_CREW_DIR="/somewhere/else"))
-        self.assertEqual(team_env.read_text(), first)
+        self.assertEqual(team_env.read_text(encoding="utf-8"), first)
 
     def test_a_resumed_run_casts_from_the_same_layers_without_the_environment(self):
         _, team_env = self.init(**self.ship_env())

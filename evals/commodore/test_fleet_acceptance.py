@@ -38,13 +38,13 @@ from pathlib import Path
 
 here = Path(__file__).resolve().parents[1]
 args = sys.argv[1:]
-fleet = (here / "fleet").read_text()
+fleet = (here / "fleet").read_text(encoding="utf-8")
 if args[:1] == ["ships"]:
-    sys.stdout.write((here / "ships.txt").read_text())
+    sys.stdout.write((here / "ships.txt").read_text(encoding="utf-8"))
 elif args[:1] == ["risks"] and "--json" in args and ("--fleet=" + fleet in args or ["--fleet", fleet] in
         [args[i:i + 2] for i in range(len(args))]):
-    sys.stdout.write((here / "risks.out").read_text())
-    sys.exit(int((here / "risks.code").read_text()))
+    sys.stdout.write((here / "risks.out").read_text(encoding="utf-8"))
+    sys.exit(int((here / "risks.code").read_text(encoding="utf-8")))
 else:
     sys.stderr.write("fake admiral: unexpected " + " ".join(args) + "\\n")
     sys.exit(1)
@@ -110,26 +110,6 @@ class FleetAcceptanceTests(unittest.TestCase):
         (self.bin / "risks.out").write_text(out)
         (self.bin / "risks.code").write_text(str(code))
 
-    def platform(self, name):
-        if name != "win32":
-            return fake_platform(self.root, name)
-        rig = self.root / "platform-win32"
-        rig.mkdir()
-        # A POSIX Python that believes it is win32 reaches for _winapi in subprocess and shutil.which.
-        (rig / "sitecustomize.py").write_text(
-            "import shutil\nimport subprocess\nimport sys\n\n"
-            "_real, _which = sys.platform, shutil.which\n\n\n"
-            "def which(*args, **kwargs):\n"
-            "    sys.platform = _real\n"
-            "    try:\n"
-            "        return _which(*args, **kwargs)\n"
-            "    finally:\n"
-            "        sys.platform = 'win32'\n\n\n"
-            "shutil.which = which\n"
-            "sys.platform = 'win32'\n"
-        )
-        return {"PYTHONPATH": str(rig)}
-
     def run_helper(self, harness, platform="darwin", **ship):
         env = {
             "PATH": f"{self.bin}{os.pathsep}{BASE_PATH}",
@@ -137,7 +117,7 @@ class FleetAcceptanceTests(unittest.TestCase):
             **host_env(self.root),
             "ADMIRAL_SHIP": "kelpie",
             "ADMIRAL_CREW_DIR": str(self.crew),
-            **self.platform(platform),
+            **fake_platform(self.root, platform),
             **ship,
         }
         return subprocess.run(
@@ -146,7 +126,7 @@ class FleetAcceptanceTests(unittest.TestCase):
             cwd=self.root,
             stdin=subprocess.DEVNULL,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             check=False,
             timeout=60,
         )

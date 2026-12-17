@@ -104,7 +104,19 @@ def fake_platform(root, platform):
     """The environment that makes every child Python see `platform` as sys.platform."""
     rig = Path(root) / f"platform-{platform}"
     rig.mkdir(exist_ok=True)
-    (rig / "sitecustomize.py").write_text(f"import sys\n\nsys.platform = {platform!r}\n")
+    # subprocess and shutil.which keep the real platform: under a faked one they reach for modules this Python lacks
+    (rig / "sitecustomize.py").write_text(
+        "import shutil\nimport subprocess\nimport sys\n\n"
+        "_real, _which = sys.platform, shutil.which\n\n\n"
+        "def which(*args, **kwargs):\n"
+        "    sys.platform = _real\n"
+        "    try:\n"
+        "        return _which(*args, **kwargs)\n"
+        "    finally:\n"
+        f"        sys.platform = {platform!r}\n\n\n"
+        "shutil.which = which\n"
+        f"sys.platform = {platform!r}\n"
+    )
     return {"PYTHONPATH": str(rig)}
 
 
@@ -222,7 +234,7 @@ class World:
             cwd=cwd,
             stdin=subprocess.DEVNULL,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             check=False,
             timeout=120,
         )
@@ -231,7 +243,7 @@ class World:
         return self.sh([sys.executable, self.crew_py, "cast", "--run", run or self.run, *args], env=env)
 
     def read_json(self, name="cast.json"):
-        return json.loads((self.run / name).read_text())
+        return json.loads((self.run / name).read_text(encoding="utf-8"))
 
 
 class WorldCase(unittest.TestCase):
@@ -273,6 +285,8 @@ import sys
 
 if sys.argv[1:2] == ["agents"]:
     print("[]")
+if sys.argv[1:] == ["--version"]:
+    print("2.1.300 (Claude Code)")
 if sys.argv[1:2] == ["auth"]:
     print('{"loggedIn": true}')
 """
@@ -352,7 +366,7 @@ class PreflightCase(unittest.TestCase):
             env=env,
             stdin=subprocess.DEVNULL,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             check=False,
             timeout=120,
         )
@@ -361,7 +375,7 @@ class PreflightCase(unittest.TestCase):
         """(run-dir, model) for every probe the stub logged, sorted."""
         if not self.log.exists():
             return []
-        return sorted(tuple(line.rsplit(" ", 1)) for line in self.log.read_text().splitlines())
+        return sorted(tuple(line.rsplit(" ", 1)) for line in self.log.read_text(encoding="utf-8").splitlines())
 
     def lines(self, done, prefix):
         return [line for line in done.stdout.splitlines() if line.startswith(prefix)]

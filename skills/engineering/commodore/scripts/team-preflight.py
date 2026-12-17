@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(os.path.realpath(__file__)).parent.parent.parent / "
 
 import drv
 from advisor_family import advisor_same_family
-from host_os import which
+from host_os import utf8_stdio, which
 from team_env import Team
 
 SKILLS = Path(os.path.realpath(__file__)).parent.parent.parent
@@ -71,7 +71,13 @@ def captured(argv, env=None):
     """(exit code, stdout and stderr together) of argv; 127 when it can't start."""
     try:
         done = subprocess.run(
-            argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", env=env, check=False
+            argv,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            encoding="utf-8",
+            errors="replace",
+            env=env,
+            check=False,
         )
     except OSError as err:
         return 127, f"{err}\n"
@@ -105,7 +111,11 @@ def check_harness(team, run_arg, out):
         return harness, None
     driver = TEAMMATES / "drivers" / harness
     done = subprocess.run(
-        [sys.executable, str(TEAMMATES / "detect-harness.py")], capture_output=True, text=True, check=False
+        [sys.executable, str(TEAMMATES / "detect-harness.py")],
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
     )
     detected = [line for line in done.stdout.splitlines() if line]
     if not (driver / "driver.env").is_file():
@@ -195,7 +205,13 @@ def check_mode(team, repo, out):
             f"gh-stack {'.'.join(map(str, version))} keeps stack tracking per worktree; "
             "one worktree per unit needs >= 0.2.0 (gh extension upgrade gh-stack)"
         )
-    done = subprocess.run(["git", "-C", repo, "config", "rerere.enabled"], capture_output=True, text=True, check=False)
+    done = subprocess.run(
+        ["git", "-C", repo, "config", "rerere.enabled"],
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
     if done.stdout.strip() == "true":
         out.ok("rerere enabled")
     else:
@@ -312,7 +328,8 @@ def top_level_ignored(repo):
     done = subprocess.run(
         ["git", "-C", repo, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory"],
         capture_output=True,
-        text=True,
+        encoding="utf-8",
+        errors="replace",
         check=False,
     )
     names = []
@@ -374,7 +391,7 @@ def check_cast(run_arg, out):
         [sys.executable, str(Path(__file__).resolve().parent / "crew.py"), "cast", "--run", run_arg],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
-        text=True,
+        encoding="utf-8",
         errors="replace",
         check=False,
     )
@@ -422,4 +439,5 @@ def run(argv):
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     sys.exit(run(sys.argv[1:]))

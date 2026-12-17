@@ -13,7 +13,7 @@ import sys
 import unicodedata
 from pathlib import Path
 
-from host_os import BINARY, NOFOLLOW, NONBLOCK, replace
+from host_os import BINARY, NOFOLLOW, NONBLOCK, replace, utf8_stdio
 
 LAYERS = ["built-in", "fleet", "user-global", "repo", "run", "ad-hoc", "memory"]
 ROLES = [
@@ -488,7 +488,7 @@ def names_this_run(path, layer_real, run_id):
             raw = handle.read(MAX_BYTES + 1)
     except OSError:
         return False
-    wanted = {f'ad-hoc-run: "{run_id}"', f"ad-hoc-run: {run_id}"}
+    wanted = {f"ad-hoc-run: {quoted(run_id)}", f'ad-hoc-run: "{run_id}"', f"ad-hoc-run: {run_id}"}
     return any(line.rstrip("\r") in wanted for line in raw.decode("utf-8", errors="replace").split("\n"))
 
 
@@ -632,7 +632,8 @@ def origin_repo(repo_dir):
             ["git", "-C", repo_dir, "remote", "get-url", "origin"],
             stdin=subprocess.DEVNULL,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
+            errors="replace",
             check=False,
             env=env,
             timeout=GIT_TIMEOUT,
@@ -853,7 +854,11 @@ def run_settings(run_dir):
 def run_id_of(run_dir):
     """The run's id: the real path of its directory, never read from team.env or the environment."""
     run_id = os.path.realpath(run_dir)
-    if any(ord(c) < MIN_PRINTABLE or ord(c) == DEL for c in run_id) or '"' in run_id or "\\" in run_id:
+    if (
+        any(ord(c) < MIN_PRINTABLE or ord(c) == DEL for c in run_id)
+        or '"' in run_id
+        or ("\\" in run_id and os.sep != "\\")
+    ):
         raise Refusal(f"bad run id: {run_id!r} has a control character, a quote or a backslash")
     return run_id
 
@@ -927,12 +932,9 @@ def issue_line(kind, item):
 
 
 def driver_command(driver, op):
-    """The argv that runs operation `op` of an agent-teammates driver: <op>.py, else a legacy executable, else None."""
+    """The argv that runs operation `op` of an agent-teammates driver, or None without an <op>.py."""
     script = driver / f"{op}.py"
-    if script.is_file():
-        return [sys.executable, str(script)]
-    legacy = driver / op
-    return [str(legacy)] if legacy.is_file() and os.access(legacy, os.X_OK) else None
+    return [sys.executable, str(script)] if script.is_file() else None
 
 
 class Harness:
@@ -1171,7 +1173,8 @@ def check_available(entries, run_dir, say_line):
                     [sys.executable, str(script), run_dir, name],
                     stdin=subprocess.DEVNULL,
                     capture_output=True,
-                    text=True,
+                    encoding="utf-8",
+                    errors="replace",
                     check=False,
                 )
                 code, lines = (
@@ -2040,4 +2043,5 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     sys.exit(main(sys.argv[1:]))

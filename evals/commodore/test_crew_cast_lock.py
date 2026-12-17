@@ -37,10 +37,10 @@ class LockCase(WorldCase):
         return self.w.write_member("repo", name, role, extra=extra, model=model, **kw)
 
     def checked(self):
-        return self.avail_log.read_text().split() if self.avail_log.exists() else []
+        return self.avail_log.read_text(encoding="utf-8").split() if self.avail_log.exists() else []
 
     def team_env(self):
-        return (self.w.run / "team.env").read_text()
+        return (self.w.run / "team.env").read_text(encoding="utf-8")
 
     def assert_line(self, done, prefix, *names):
         """One stderr line starts with `prefix` and names every one of `names`."""

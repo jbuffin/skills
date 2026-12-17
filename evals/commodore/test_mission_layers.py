@@ -57,7 +57,7 @@ class LayerCase(unittest.TestCase):
             env=environ,
             stdin=subprocess.DEVNULL,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             check=False,
             cwd=cwd or self.cwd,
         )
@@ -239,7 +239,7 @@ class FileRuleTests(LayerCase):
 
     def test_a_symlink_to_a_regular_file_inside_the_layer_is_listed(self):
         self.save(self.user_dir / "sub", "ship")
-        (self.user_dir / "ship.md").symlink_to("sub/ship.md")
+        (self.user_dir / "ship.md").symlink_to(Path("sub") / "ship.md")
         out = self.listed()
         self.assertEqual(self.by_name(out)["ship"]["layer"], "user-global")
 

@@ -21,7 +21,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from host_os import which
+from host_os import utf8_stdio, which
 
 HERE = Path(os.path.realpath(__file__)).parent
 REFS = HERE.parent / "references"
@@ -45,7 +45,12 @@ def valid_answer(text):
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as out:
             out.write(text)
-        return schema_check("admiral-advise-answer.schema.json", tmp, capture_output=True, text=True) == 0
+        return (
+            schema_check(
+                "admiral-advise-answer.schema.json", tmp, capture_output=True, encoding="utf-8", errors="replace"
+            )
+            == 0
+        )
     finally:
         os.unlink(tmp)
 
@@ -179,4 +184,5 @@ def run(argv):
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     sys.exit(run(sys.argv[1:]))

@@ -13,7 +13,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from host_os import which
+from host_os import utf8_stdio, which
 
 USAGE = 5
 ARGS = 2
@@ -101,7 +101,8 @@ def view(pr):
         done = subprocess.run(
             [which("gh") or "gh", "pr", "view", pr, "--json", "isDraft,state"],
             stdout=subprocess.PIPE,
-            text=True,
+            encoding="utf-8",
+            errors="replace",
             check=False,
         )
         return json.loads(done.stdout) if done.returncode == 0 else None
@@ -131,4 +132,5 @@ def main():
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     sys.exit(main())

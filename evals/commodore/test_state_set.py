@@ -73,7 +73,7 @@ class Result:
 
 def call(script, run, *args):
     proc = subprocess.run(
-        [sys.executable, str(script), str(run), *args], env=ENV, capture_output=True, text=True, check=False
+        [sys.executable, str(script), str(run), *args], env=ENV, capture_output=True, encoding="utf-8", check=False
     )
     return Result(proc)
 
@@ -100,7 +100,7 @@ def setUpModule():
         [sys.executable, str(TEAM_INIT), "seed", str(root / "repo")],
         env={**ENV, "AGENT_TEAMS_DIR": str(root / "teams")},
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=True,
     )
     seed = root / "teams" / "seed"
@@ -229,7 +229,7 @@ class RefusalTest(StateSetCase):
         for table, heading, args in OLD_FORMAT:
             with self.subTest(table):
                 run = self.fresh()
-                (run / "state.md").write_text(as_prose(self.state(run), heading))
+                (run / "state.md").write_text(as_prose(self.state(run), heading), encoding="utf-8")
                 err = self.refused(run, REFUSED, *args)
                 self.assertEqual(err.count("\n"), 1, err)
                 self.assertIn(table, err.lower())
@@ -279,8 +279,18 @@ class SingleFormTest(StateSetCase):
     def test_a_missing_section_is_refused(self):
         run = self.fresh()
         text = self.state(run)
-        (run / "state.md").write_text("\n".join(ln for ln in text.splitlines() if not ln.startswith(UNITS)) + "\n")
+        (run / "state.md").write_text(
+            "\n".join(ln for ln in text.splitlines() if not ln.startswith(UNITS)) + "\n", encoding="utf-8"
+        )
         self.refused(run, REFUSED, "units", "u1", "status", "building")
+
+    def test_a_crlf_state_md_is_edited_and_stays_crlf(self):
+        run = self.fresh()
+        lf = self.state(run).replace("\r\n", "\n")
+        (run / "state.md").write_bytes(lf.replace("\n", "\r\n").encode("utf-8"))
+        after = self.ok(run, "units", "--set", "u1", "status=building")
+        self.assertEqual(table_rows(after, UNITS)[0], row("u1", "feat", "", "main", "", "", "", "building", ""))
+        self.assertEqual(after.count("\n"), after.count("\r\n"))
 
     def test_a_run_dir_that_is_not_there_is_bad_usage(self):
         self.assertEqual(call(SCRIPT, self.root / "no-such-run", "mode", "k", "v").code, USAGE)
@@ -347,7 +357,7 @@ class TeamInitRunName(unittest.TestCase):
                 [sys.executable, str(TEAM_INIT), *args],
                 env={**ENV, "AGENT_TEAMS_DIR": str(Path(tmp) / "teams")},
                 capture_output=True,
-                text=True,
+                encoding="utf-8",
                 check=False,
             )
             return proc.returncode, (Path(tmp) / "teams").exists()

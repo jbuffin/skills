@@ -11,6 +11,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from host_os import utf8_stdio
+
 USAGE = 5
 BRANCH = re.compile(r"[A-Za-z0-9._/-]+")
 SHA = re.compile(r"[0-9a-f]{7,40}")
@@ -45,7 +47,11 @@ def run(argv):
         print(f"{branch} isn't one of this run's branches (worktrees.tsv); refusing to push it")
         return USAGE
     current = subprocess.run(
-        ["git", "-C", wt, "symbolic-ref", "-q", "--short", "HEAD"], capture_output=True, text=True, check=False
+        ["git", "-C", wt, "symbolic-ref", "-q", "--short", "HEAD"],
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
     ).stdout.strip()
     if current != branch:
         print(f"{wt} has {current or 'a detached HEAD'} checked out, not {branch}; fix the worktree before pushing")
@@ -61,4 +67,5 @@ def run(argv):
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     sys.exit(run(sys.argv[1:]))

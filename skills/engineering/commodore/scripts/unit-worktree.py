@@ -20,7 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(os.path.realpath(__file__)).parent.parent.parent / "agent-teammates" / "scripts"))
 
-from host_os import replace, which
+from host_os import replace, utf8_stdio, which
 from team_env import read_env_file
 
 USAGE = 5
@@ -51,7 +51,9 @@ def run(argv, **kw):
 
 
 def text_of(argv, quiet=False):
-    done = run(argv, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL if quiet else None, text=True)
+    done = run(
+        argv, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL if quiet else None, encoding="utf-8", errors="replace"
+    )
     return done.stdout.strip() if done.returncode == 0 else ""
 
 
@@ -209,7 +211,8 @@ class Worktrees:
         done = run(
             [which("gh") or "gh", "pr", "view", number, "-R", origin, "--json", "headRefName"],
             stdout=subprocess.PIPE,
-            text=True,
+            encoding="utf-8",
+            errors="replace",
         )
         try:
             branch = json.loads(done.stdout)["headRefName"] if done.returncode == 0 else ""
@@ -319,4 +322,5 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     sys.exit(main(sys.argv[1:]))

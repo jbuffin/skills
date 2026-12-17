@@ -4,6 +4,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import unittest
 
 from crew_world import WorldCase, is_root
@@ -123,10 +124,13 @@ class NotesSubcommand(NotesCase):
         broken = self.w.layer_dirs["repo"]
         broken.mkdir(parents=True)
         (broken / "broken.md").write_text("not a member file\n")
-        odd = self.w.root / 'odd"run'  # a quote in the real path is no run id
-        odd.mkdir()
-        shutil.copy2(self.w.run / "team.env", odd / "team.env")
-        for label, run in (("a member file errors", self.w.run), ("a bad run id", odd)):
+        cases = [("a member file errors", self.w.run)]
+        if sys.platform != "win32":  # Windows allows no quote in a file name
+            odd = self.w.root / 'odd"run'  # a quote in the real path is no run id
+            odd.mkdir()
+            shutil.copy2(self.w.run / "team.env", odd / "team.env")
+            cases.append(("a bad run id", odd))
+        for label, run in cases:
             with self.subTest(label):
                 done = self.notes_cmd("--run", run, "--member", "implementer")
                 self.assertEqual((done.returncode, done.stdout), (ERRORS, ""), done.stderr)

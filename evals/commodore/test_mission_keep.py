@@ -59,7 +59,7 @@ class KeepCase(unittest.TestCase):
             env=self.env(env, xdg),
             stdin=subprocess.DEVNULL,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             check=False,
             cwd=self.cwd,
         )
@@ -172,6 +172,7 @@ class TestKeepRefusals(KeepCase):
         link.symlink_to(real)
         self.assertNothingWritten(self.keep(link, "user-global"))
 
+    @unittest.skipIf(sys.platform == "win32", "Windows has no os.mkfifo")
     def test_a_file_that_is_not_regular_is_refused(self):
         fifo = self.missions / "docs-audit.md"
         os.mkfifo(fifo)

@@ -27,6 +27,13 @@ def which(name):
     return None
 
 
+def utf8_stdio():
+    """Windows gives a pipe the ANSI code page, which cannot encode a member file's text."""
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        if stream is not None and not stream.closed:
+            stream.reconfigure(encoding="utf-8", errors=stream.errors)
+
+
 def replace(source, target):
     """os.replace, retried on Windows, where it fails while another process has `target` open."""
     for attempt in range(1, REPLACE_TRIES + 1):

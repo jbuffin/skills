@@ -14,6 +14,8 @@ import sys
 import tempfile
 from datetime import datetime, timezone
 
+from host_os import utf8_stdio
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCHEMA = os.path.join(HERE, "..", "references", "admiral-inbox-item.schema.json")
 CHECK = os.path.join(HERE, "schema-check.py")
@@ -100,7 +102,13 @@ def write(draft, out):
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(json.dumps(draft, ensure_ascii=False) + "\n")
-        done = subprocess.run([sys.executable, "-I", CHECK, SCHEMA, tmp], capture_output=True, text=True, check=False)
+        done = subprocess.run(
+            [sys.executable, "-I", CHECK, SCHEMA, tmp],
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+        )
         if done.returncode == 1:
             errors = done.stderr.strip().split("\n")
             if any(not e.startswith("/findings/cards") for e in errors):  # the coordinator's fields, not a card
@@ -149,4 +157,5 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     sys.exit(main(sys.argv))

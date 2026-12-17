@@ -48,7 +48,7 @@ class DriverOpCase(unittest.TestCase):
         )
 
     def ran(self):
-        return self.marker.read_text().splitlines() if self.marker.exists() else []
+        return self.marker.read_text(encoding="utf-8").splitlines() if self.marker.exists() else []
 
     def run_script(self, name, *args):
         env = self.w.env(PATH=f"{self.bin}{os.pathsep}{BASE_PATH}", CLAUDECODE="1")
@@ -67,6 +67,19 @@ class TestTeamPreflightDriverOp(DriverOpCase):
         done = self.run_script("team-preflight.py", self.w.run)
         self.assertEqual(self.ran(), [f"claude {self.w.run}"], done.stdout + done.stderr)
         self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+
+
+class TestExtensionlessDriverOp(DriverOpCase):
+    def test_an_extensionless_has_skill_is_never_run(self):
+        self.w.stub_driver("claude", has_skill=False)
+        self.w.write_member("repo", "reviewer", extra="skills: [a-skill]\n")
+        op = self.driver / "has-skill"
+        op.write_text(f"#!/bin/sh\ntouch '{self.marker}'\n")
+        op.chmod(0o755)
+        done = self.run_script("crew.py", "cast", "--run", self.w.run)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertNotIn("Traceback", done.stderr)
+        self.assertFalse(self.marker.exists())
 
 
 class TestAdvisorProbeDriverOp(DriverOpCase):

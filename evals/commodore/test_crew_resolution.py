@@ -67,7 +67,7 @@ class ResolverCase(unittest.TestCase):
             env=env,
             stdin=subprocess.DEVNULL,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             check=False,
             cwd=self.tmp,
         )
@@ -141,8 +141,8 @@ def case_names():
 
 def load_case(name):
     case = CASES / name
-    meta = json.loads((case / "case.json").read_text())
-    expected = json.loads((case / "expected.json").read_text())
+    meta = json.loads((case / "case.json").read_text(encoding="utf-8"))
+    expected = json.loads((case / "expected.json").read_text(encoding="utf-8"))
     return case, meta, expected
 
 
@@ -226,7 +226,7 @@ class ExplicitMode(ResolverCase):
         real = self.layer("real", {"x.md": member_text("x", "scribe")})
         (real / "store").mkdir()
         (real / "store" / "y.md").write_text(member_text("y", "scribe"), encoding="utf-8")
-        (real / "y.md").symlink_to("store/y.md")
+        (real / "y.md").symlink_to(Path("store") / "y.md")
         link = self.tmp / "layers" / "link"
         link.symlink_to(real)
         proc, parsed = self.explicit({"repo": link})
@@ -250,6 +250,7 @@ class ExplicitMode(ResolverCase):
         self.assertEqual(member["pick-me-when"], f"Pick {evil}")
         self.assertEqual(member["model"], tick)
 
+    @unittest.skipIf(sys.platform == "win32", "Windows has no POSIX permission bits")
     def test_unreadable_file_and_unlistable_layer_are_errors_not_tracebacks(self):
         if hasattr(os, "geteuid") and os.geteuid() == 0:
             self.skipTest("root reads files whatever their mode")
@@ -309,7 +310,7 @@ class SharedSidecars(ResolverCase):
     def test_a_sidecar_symlinked_inside_the_layer_is_read(self):
         text = member_text("reviewer", "reviewer")
         d = self.layer("repo", {"reviewer.md": text, "store/real.json": sidecar_for(text)})
-        (d / "reviewer.shared.json").symlink_to("store/real.json")
+        (d / "reviewer.shared.json").symlink_to(Path("store") / "real.json")
         proc, parsed = self.explicit({"repo": d})
         self.assertEqual(proc.returncode, OK, proc.stderr)
         self.assertEqual(parsed["members"][0]["shared"], SHARED_BY_OCTOCAT)

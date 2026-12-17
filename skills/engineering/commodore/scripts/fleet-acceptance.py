@@ -8,7 +8,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from host_os import which
+from host_os import utf8_stdio, which
 
 ACCEPTED = 0
 NOT_ACCEPTED = 1
@@ -105,4 +105,5 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     sys.exit(main(sys.argv[1:]))

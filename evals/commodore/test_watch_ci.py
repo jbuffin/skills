@@ -67,7 +67,7 @@ class WatchCiCase(unittest.TestCase):
         self.sha = self.git("-C", str(self.repo), "rev-parse", "HEAD")
 
     def git(self, *args):
-        return subprocess.run(["git", *args], capture_output=True, text=True, check=True).stdout.strip()
+        return subprocess.run(["git", *args], capture_output=True, encoding="utf-8", check=True).stdout.strip()
 
     def stub(self, runs, *, watch_rc=0, view=None, log_failed=""):
         (self.tmp / "runs.json").write_text(json.dumps(runs))
@@ -88,7 +88,12 @@ class WatchCiCase(unittest.TestCase):
             **(extra or {}),
         }
         return subprocess.run(
-            [sys.executable, str(SCRIPT), *args], env=env, capture_output=True, text=True, timeout=60, check=False
+            [sys.executable, str(SCRIPT), *args],
+            env=env,
+            capture_output=True,
+            encoding="utf-8",
+            timeout=60,
+            check=False,
         )
 
     def watch_branch(self, branch=BRANCH, **extra):

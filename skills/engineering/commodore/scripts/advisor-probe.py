@@ -12,6 +12,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(os.path.realpath(__file__)).parent.parent.parent / "agent-teammates" / "scripts"))
 
 import drv
+from host_os import utf8_stdio
 from team_env import read_env_file
 
 TEAMMATES = Path(os.path.realpath(__file__)).parent.parent.parent / "agent-teammates" / "scripts"
@@ -38,4 +39,5 @@ def run(argv):
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     sys.exit(run(sys.argv[1:]))

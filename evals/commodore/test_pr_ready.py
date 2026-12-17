@@ -99,11 +99,11 @@ class PrReadyCase(unittest.TestCase):
             [sys.executable, str(SCRIPT), str(run), unit],
             env=env,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             timeout=60,
             check=False,
         )
-        calls = self.log.read_text().splitlines()
+        calls = self.log.read_text(encoding="utf-8").splitlines()
         # The script reads the PR and writes nothing, whatever the outcome.
         self.assertEqual([c for c in calls if not c.startswith("pr view ")], [])
         self.assertLessEqual(len(calls), 1)
@@ -162,7 +162,11 @@ class Preconditions(PrReadyCase):
         run = self.tmp / "empty"
         run.mkdir()
         proc = subprocess.run(
-            [sys.executable, str(SCRIPT), str(run), UNIT], capture_output=True, text=True, timeout=60, check=False
+            [sys.executable, str(SCRIPT), str(run), UNIT],
+            capture_output=True,
+            encoding="utf-8",
+            timeout=60,
+            check=False,
         )
         self.assertEqual((proc.returncode, proc.stdout), (5, ""))
         self.assertNotEqual(proc.stderr, "")

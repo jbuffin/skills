@@ -128,13 +128,13 @@ class TestSharedSource(CastCase):
 
     def test_an_edited_member_says_so(self):
         path = self.share("fleet", "reviewer")
-        path.write_text(path.read_text() + "\nLocal tweak.\n")
+        path.write_text(path.read_text(encoding="utf-8") + "\nLocal tweak.\n")
         done = self.w.cast(env=self.w.admiral_env())
         self.assertEqual(self.source(done, "reviewer"), "fleet (shared by octocat/admiral-crew@0123456, edited here)")
 
     def test_undoing_the_edit_by_hand_attaches_it_again(self):
         path = self.share("fleet", "reviewer")
-        original = path.read_text()
+        original = path.read_text(encoding="utf-8")
         path.write_text(original + "x")
         edited = self.source(self.w.cast(env=self.w.admiral_env()), "reviewer")
         self.assertEqual(edited, "fleet (shared by octocat/admiral-crew@0123456, edited here)")
@@ -279,10 +279,10 @@ class TestCustomRoles(CastCase):
         lock = "harness: codex\n"
         self.w.write_member("user", "fast-docs", "fast-docs", based_on="scribe", model="claude-haiku-5.5", extra=lock)
         self.w.write_member("user", "lock-impl", "implementer", model="gpt-5.5", extra=lock)
-        before = (self.w.run / "team.env").read_text()
+        before = (self.w.run / "team.env").read_text(encoding="utf-8")
         done = self.w.cast("--pick", "fast-docs=fast-docs", "--pick", "implementer=lock-impl", "--save")
         self.assertEqual(done.returncode, 0, done.stderr)
-        text = (self.w.run / "team.env").read_text()
+        text = (self.w.run / "team.env").read_text(encoding="utf-8")
         self.assertTrue(text.startswith(before))
         self.assertIn("HARNESS_IMPLEMENTER='codex'", text)
         self.assertNotIn("FAST_DOCS", text)
@@ -363,7 +363,7 @@ class TestModels(CastCase):
                 self.assert_line(done, "WARN  implementer:", "is not a model name")
                 _, _, rows, _ = parse_table(done.stdout)
                 self.assertEqual(rows["implementer"][5], "-")
-                env_text = (self.w.run / "team.env").read_text()
+                env_text = (self.w.run / "team.env").read_text(encoding="utf-8")
                 self.assertNotIn("MODEL_IMPLEMENTER", env_text)
                 self.assertNotIn(model, env_text)
 
@@ -399,7 +399,7 @@ class TestSave(CastCase):
         self.w.write_member("user", "impl-a", "implementer", model="claude-sonnet-5.5")
 
     def team_env_text(self):
-        return (self.w.run / "team.env").read_text()
+        return (self.w.run / "team.env").read_text(encoding="utf-8")
 
     def test_without_save_nothing_is_written(self):
         before = self.team_env_text()

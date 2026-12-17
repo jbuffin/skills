@@ -33,7 +33,7 @@ root = Path(__file__).resolve().parents[2]
 (root / "log" / "argv").write_text("".join(a + "\\n" for a in sys.argv[1:]), encoding="utf-8")
 (root / "log" / "stdin").write_bytes(sys.stdin.buffer.read())
 sys.stdout.buffer.write((root / "stub-out").read_bytes())
-sys.exit(int((root / "stub-code").read_text()))
+sys.exit(int((root / "stub-code").read_text(encoding="utf-8")))
 """
 
 
@@ -91,7 +91,7 @@ class AdviseCase(unittest.TestCase):
             env=env or self.env(),
             cwd=cwd,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
             check=False,
         )
 
@@ -115,9 +115,9 @@ class TestAnswers(AdviseCase):
         self.assertEqual(r.returncode, OK, r.stderr)
         self.assertEqual(len(r.stdout.strip().splitlines()), 1)
         self.assertEqual(json.loads(r.stdout), {"stakes": "low", "reason": "Cheap to undo.", "cost": 0.04})
-        self.assertEqual((self.log / "stdin").read_text(), draft)
-        self.assertEqual((self.log / "argv").read_text().split(), ["advise"])
-        self.assertNotIn(DRAFT["question"], (self.log / "argv").read_text())
+        self.assertEqual((self.log / "stdin").read_text(encoding="utf-8"), draft)
+        self.assertEqual((self.log / "argv").read_text(encoding="utf-8").split(), ["advise"])
+        self.assertNotIn(DRAFT["question"], (self.log / "argv").read_text(encoding="utf-8"))
 
     def test_a_high_answer_is_printed_as_high(self):
         self.stub_answers(stakes="high", reason="Hard to undo.")

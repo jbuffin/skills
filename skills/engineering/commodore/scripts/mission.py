@@ -21,7 +21,7 @@ from crew import (
     real_target,
     setting,
 )
-from host_os import BINARY, NONBLOCK
+from host_os import BINARY, NONBLOCK, utf8_stdio
 
 MAX_BYTES = 65536
 KNOWN_FIELDS = ["name", "pick-me-when", "source-of-truth", "task-force", "builder", "checker", "stop-rule", "delivery"]
@@ -407,4 +407,5 @@ def main(argv):
 
 
 if __name__ == "__main__":
+    utf8_stdio()
     sys.exit(main(sys.argv[1:]))

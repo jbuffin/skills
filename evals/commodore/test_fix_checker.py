@@ -38,7 +38,7 @@ def run(cmd, env, **kw):
         env=env,
         stdin=subprocess.DEVNULL,
         capture_output=True,
-        text=True,
+        encoding="utf-8",
         check=False,
         timeout=120,
         **kw,
@@ -47,7 +47,7 @@ def run(cmd, env, **kw):
 
 def parse_env(path):
     out = {}
-    for line in Path(path).read_text().splitlines():
+    for line in Path(path).read_text(encoding="utf-8").splitlines():
         m = re.match(r"^([A-Z][A-Z0-9_]*)=(.*)$", line)
         if m:
             out[m.group(1)] = m.group(2)

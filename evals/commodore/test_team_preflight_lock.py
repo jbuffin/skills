@@ -81,7 +81,7 @@ class LockWorld:
         return self.w.sh([sys.executable, self.w.scripts / "team-preflight.py", self.w.run], env=env)
 
     def calls(self):
-        return self.log.read_text().splitlines() if self.log.exists() else []
+        return self.log.read_text(encoding="utf-8").splitlines() if self.log.exists() else []
 
 
 class TestPassingLock(unittest.TestCase):
