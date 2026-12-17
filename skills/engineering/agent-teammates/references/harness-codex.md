@@ -88,7 +88,7 @@ Choose a team directory outside every path a writer can write: not `/tmp`, not `
 
 Launch and close as in `SKILL.md`. On success a launch prints `launched <name> as background session <thread-id> in <workdir>`, with `(read-only)` after it for a read-only role. It exits:
 
-- `1` when a read-only launch on Windows was refused for Windows sandbox level `none` ("Sandbox per role"), or when codex printed no `thread.started` within 20 seconds. The driver stopped the process and printed the start of codex's stderr. An MCP server that is slow to start can cause this.
+- `1` when a read-only launch on Windows was refused for Windows sandbox level `none` ("Sandbox per role") or a missing working directory, or when codex printed no `thread.started` within 20 seconds. The driver stopped the process and printed the start of codex's stderr. An MCP server that is slow to start can cause this.
 - `5` when the launch was refused. The message says why. Only when it reads "a live Codex session is already named …" do you close that session or pick another name. For anything else (a missing prompt file, an empty `MODEL_<ROLE>`, an invalid name), fix what the message names and launch again.
 
 `status` and the watchdog name sessions by thread id. To find a teammate's thread id, read column 2 of its row in `<team-dir>/teammates.tsv` (the last row for that name).

@@ -421,8 +421,7 @@ class TestReadOnlyRetask(SandboxCase):
         before = self.team_files()
         done = self.send()
         self.assertEqual(done.code, 1, done.text)
-        (line,) = done.out.splitlines()
-        self.assertNotIn("windows.sandbox", line)
+        self.assertEqual(self.detector_calls(), [])
         self.assertEqual(self.argvs("exec"), [])
         self.assertEqual(self.team_files(), before)
 
