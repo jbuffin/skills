@@ -3,7 +3,8 @@ name: release
 # Releasing is a choice, not a side effect of merging. Changesets pile up on main until you run this
 # workflow by hand (Actions → release → Run workflow), which opens or refreshes a "Release skills" PR
 # that bumps the version, syncs the plugin manifests and writes CHANGELOG.md. Merging that PR is the
-# release: the push to main tags v<version>. The tag step is a no-op on any other push.
+# release: the push to main tags v<version> and publishes its GitHub Release. Both steps are no-ops on
+# any other push.
 
 on:
   workflow_dispatch:
@@ -60,3 +61,22 @@ jobs:
           tag="v$(node -p 'require("./package.json").version')"
           git rev-parse --verify --quiet "refs/tags/$tag" >/dev/null || { echo "::error::tag $tag was not created"; exit 1; }
           git push origin "refs/tags/$tag"
+      # Runs in this job because a tag pushed with GITHUB_TOKEN starts no other workflow. Later pushes to
+      # main find the release already there and do nothing.
+      - name: Publish the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(node -p 'require("./package.json").version')"
+          tag="v$version"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "release $tag already exists"
+            exit 0
+          fi
+          notes="$RUNNER_TEMP/release-notes.md"
+          awk -v v="$version" '$0 == "## " v {f = 1; next} /^## / {if (f) exit} f' CHANGELOG.md > "$notes"
+          if grep -q '[^[:space:]]' "$notes"; then
+            gh release create "$tag" --verify-tag --title "$tag" --notes-file "$notes"
+          else
+            gh release create "$tag" --verify-tag --title "$tag" --generate-notes
+          fi
