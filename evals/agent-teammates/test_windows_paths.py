@@ -158,6 +158,7 @@ class TrustCase(WorldCase):
         (r"\\server\share\repo", "//server/share/repo"),
     )
     other = (r"C:\work\repo", r"C:\work\repo2")
+    native = ("/work/repo", "/work/repo")
 
 
 class TestAdmiralTrust(TrustCase):
@@ -182,6 +183,9 @@ class TestAdmiralTrust(TrustCase):
     def test_a_sibling_with_a_longer_name_does_not_cover_the_repo(self):
         self.assertEqual(len(self.trust_warns(*self.other)), 1)
 
+    def test_a_path_in_the_hosts_own_form_is_covered(self):
+        self.assertEqual(self.trust_warns(*self.native), [])
+
 
 class TestClaudeTrust(TrustCase):
     def trust_lines(self, repo, trusted):
@@ -200,6 +204,9 @@ class TestClaudeTrust(TrustCase):
     def test_a_sibling_with_a_longer_name_does_not_cover_the_repo(self):
         (line,) = self.trust_lines(*self.other)
         self.assertTrue(line.startswith("FAIL  repository not trusted"), line)
+
+    def test_a_path_in_the_hosts_own_form_is_covered(self):
+        self.assertEqual(self.trust_lines(*self.native), ["OK    repository is trusted for background sessions"])
 
 
 class TestHarnessOpOnWindows(WorldCase):
