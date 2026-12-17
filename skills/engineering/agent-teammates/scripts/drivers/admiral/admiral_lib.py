@@ -69,10 +69,7 @@ def autopilot_refusal(team):
     th = team.driver.th
     if sys.platform != "win32" or team.get("ADMIRAL_AUTOPILOT") != "1" or th not in ("codex", "copilot"):
         return None
-    return (
-        f"Admiral doesn't accept {th} crew boats under autopilot yet (jbuffin/admiral#1152): "
-        "use a claude teammate"
-    )
+    return f"Admiral doesn't accept {th} crew boats under autopilot yet (jbuffin/admiral#1152): use a claude teammate"
 
 
 def admiral_text(args):
