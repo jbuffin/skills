@@ -104,6 +104,7 @@ class World:
         self.script = root / "skill" / "scripts" / "crew.py"
         self.script.parent.mkdir(parents=True)
         shutil.copy2(CREW_PY, self.script)
+        shutil.copy2(CREW_PY.with_name("host_os.py"), self.script.parent)
         self.builtin = root / "skill" / "crew"
         self.builtin.mkdir()
         self.home = root / "home"
