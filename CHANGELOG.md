@@ -1,5 +1,16 @@
 # jasonbuffin-skills
 
+## 3.9.0
+
+### Minor Changes
+
+- [#349](https://github.com/jbuffin/skills/pull/349) [`89e00e5`](https://github.com/jbuffin/skills/commit/89e00e51665d6a8accaf58985db575cf3756f5e8) Thanks [@jbuffin](https://github.com/jbuffin)! - `run-preflight` drafts its script allow rules with a new helper, `allow-rules.py`, for Claude Code's Bash and PowerShell tools and for Codex. On Windows all three use `python` and one `C:/…` forward-slash path, and a Claude rule for a path with no space comes as an unquoted and quoted pair, so rules drafted before may need redrafting. The probe's secret read and wait loop no longer assume a Unix shell.
+
+- [#336](https://github.com/jbuffin/skills/pull/336) [`5aec7d0`](https://github.com/jbuffin/skills/commit/5aec7d0c48a1eb711ba968023b3f32f117b1e1af) Thanks [@jbuffin](https://github.com/jbuffin)! - On Windows, `agent-teammates`, `commodore`, `crew`, `retro`, `run-preflight` and `setup-commodore` run `python` in place of `python3`. When Python is missing or is the Microsoft Store stub, the agent stops, tells you to run `winget install Python.Python.3.13`, and doesn't try `py -3`. `run-preflight` now fails on a missing or stub Python, and Commodore's pre-flight checks for `python` on Windows.
+
+- [#342](https://github.com/jbuffin/skills/pull/342) [`e1d458b`](https://github.com/jbuffin/skills/commit/e1d458bb909d201ac17f8fc03d120750b95d9d5e) Thanks [@jbuffin](https://github.com/jbuffin)! - run-preflight: add the Windows secret backends `wincred` (Credential Manager) and `dpapi` (DPAPI-protected files,
+  for SSH sessions). `secret-run.py` runs commands on Windows, and `secret-store.py` accepts piped input ending in CRLF.
+
 ## 3.8.1
 
 ### Patch Changes
