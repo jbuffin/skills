@@ -6,7 +6,6 @@ import os
 import re
 import shlex
 import shutil
-import sys
 import uuid
 from pathlib import Path
 
@@ -16,8 +15,8 @@ from copilot_lib import (
     alive,
     main,
     prompt_for,
+    python_command,
     session_files,
-    shell_command,
     start,
     state_get,
     state_path,
@@ -74,7 +73,7 @@ def run(argv):
         discard(state)
         return 1
     print(f"{session_id} -")
-    watch = shell_command([sys.executable, os.path.join(SCRIPTS, "teammate-tail.py"), str(team.dir), name])
+    watch = python_command([os.path.join(SCRIPTS, "teammate-tail.py"), str(team.dir), name])
     print(f"  watch: {watch}   ·   output: {state}.out")
     return 0
 

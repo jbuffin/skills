@@ -195,12 +195,31 @@ READ_COMMANDS = ("git log", "git show", "git diff", "git status", "gh pr view", 
 SHELL_TOOL = "powershell" if sys.platform == "win32" else "bash"
 
 
-def shell_command(argv):
-    """argv as one command line for the shell of this platform: PowerShell on Windows."""
+def python_name():
+    """The bare interpreter name when PATH resolves it to the running one, else its path."""
+    name = "python" if SHELL_TOOL == "powershell" else "python3"
+    found = shutil.which(name)
+    try:
+        if found and os.path.samefile(found, sys.executable):
+            return name
+    except OSError:
+        pass
+    return sys.executable
+
+
+def python_command(argv):
+    """A command line running the script argv[0] with this Python, for PowerShell on Windows."""
+    program = python_name()
     if SHELL_TOOL != "powershell":
-        return shlex.join(argv)
+        return shlex.join([program, *argv])
+    # PowerShell runs a quoted path only after "&", and a bare word only unquoted
+    head = f"& {powershell_quote(program)}" if program == sys.executable else program
+    return " ".join([head, *map(powershell_quote, argv)])
+
+
+def powershell_quote(arg):
     # any of these quotes ends a PowerShell single-quoted string unless doubled
-    return "& " + " ".join("'" + re.sub("(['\u2018\u2019\u201a\u201b])", r"\1\1", a) + "'" for a in argv)
+    return "'" + re.sub("(['\u2018\u2019\u201a\u201b])", r"\1\1", arg) + "'"
 
 
 READ_ONLY_TOOL_FLAGS = ("--available-tools", SHELL_TOOL, "view", "glob", "grep", "--deny-tool=write", "--allow-tool")

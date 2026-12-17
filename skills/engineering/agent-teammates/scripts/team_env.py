@@ -167,6 +167,23 @@ def write_size_record(record, data):
                 os.unlink(tmp)
 
 
+def find_program(name, path, pathext):
+    """name under path's absolute entries only: Windows' own search tries the current directory first."""
+    for entry in path.split(os.pathsep):
+        folder = Path(entry.strip('"'))
+        if not folder.is_absolute():
+            continue
+        for extension in pathext.split(os.pathsep):
+            found = folder / f"{name}{extension.lower()}"
+            try:
+                if extension and found.is_file():
+                    return str(found)
+            except OSError:
+                # Windows refuses to look through some junctions; shutil.which passes over them too
+                continue
+    return None
+
+
 def child_env(over):
     """The caller's environment plus `over`, for a harness call; None when the caller's needs no change."""
     # libsecret reads SECRET_BACKEND as its own setting, and secret-tool hangs on a name it doesn't know

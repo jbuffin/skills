@@ -22,8 +22,8 @@ from copilot_lib import (
     exit_code,
     extra_dirs,
     flags,
+    python_command,
     setting,
-    shell_command,
     supervisor,
     token_state,
     with_token,
@@ -132,8 +132,7 @@ class Preflight:
             Path(tmp, "prompts", "pf.proof").write_text("clean true\n", encoding="utf-8")
             dirs = [tmp, *extra_dirs(os.path.join(self.run_dir, "team.env"))]
             argv = flags("0", str(uuid.uuid4()), model, "", dirs)
-            # not "python3": on Windows that name is the Microsoft Store stub
-            command = shell_command([sys.executable, os.path.join(SCRIPTS, "evidence.py"), tmp, "pf", "clean"])
+            command = python_command([os.path.join(SCRIPTS, "evidence.py"), tmp, "pf", "clean"])
             prompt = f"Run exactly this command and then reply with the single word DONE: {command}"
             if not self.verdict("writer", turn(self.team, [*argv, "-p", prompt], work, files, self.token), files[1]):
                 return

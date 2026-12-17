@@ -48,6 +48,7 @@ class TestShellOnWindows(WorldCase):
             "cmd git, bin bash": ("cmd", "bin/bash.exe"),
             "cmd git, usr sh": ("cmd", "usr/bin/sh.exe"),
             "mingw git": ("mingw64/bin", "bin/bash.exe"),
+            "other case": ("MinGW64/Bin", "bin/bash.exe"),
         }
         for name, (git_dir, shell) in layouts.items():
             with self.subTest(name):
@@ -65,6 +66,17 @@ class TestShellOnWindows(WorldCase):
         done = self.prove(self.other, self.git / "cmd")
         self.assertIn("gits-shell", done.out, done.text)
         self.assertNotIn("wsl-launcher", done.out)
+
+    def test_a_git_shim_never_leads_to_a_shell_planted_above_it(self):
+        data = self.w.root / "ProgramData"
+        self.program(data / "scoop" / "shims" / "git.exe", "git")
+        self.program(data / "scoop" / "bin" / "bash.exe", "planted")
+        self.program(data / "bin" / "bash.exe", "planted")
+        self.program(self.other / "bash.exe", "path-shell")
+        done = self.prove(data / "scoop" / "shims", self.other)
+        self.assertEqual(done.code, 0, done.text)
+        self.assertIn("path-shell", done.out)
+        self.assertNotIn("planted", done.out)
 
     def test_without_git_s_install_a_shell_on_path_runs_it(self):
         self.program(self.other / "bash.exe", "path-shell")

@@ -22,8 +22,7 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from supervisor import find_program
-from team_env import Refusal, Team, main, rows_of, usage, valid_name
+from team_env import Refusal, Team, find_program, main, rows_of, usage, valid_name
 
 try:
     import fcntl
@@ -37,6 +36,8 @@ NOT_FOUND = 127
 NOT_EXECUTABLE = 126
 SIGNALED = 128
 SHELLS = ("zsh", "bash", "sh")
+# the folders of git.exe under a Git for Windows install root
+GIT_DIRS = (("cmd",), ("mingw64", "bin"))
 NO_SHELL = "no shell to run the proof: install Git for Windows and keep git on PATH, or put a bash.exe on PATH"
 
 
@@ -53,12 +54,23 @@ def declared_command(proof, label):
     return ""
 
 
+def git_root(git):
+    """The install root when `git` sits in Git's own layout under it, else None."""
+    folder = Path(os.path.realpath(git)).parent
+    for layout in GIT_DIRS:
+        if tuple(part.lower() for part in folder.parts[-len(layout) :]) == layout:
+            root = folder.parents[len(layout) - 1]
+            # any user can create folders in a drive root
+            return root if root != root.parent else None
+    return None
+
+
 def windows_shell():
     """Git's own bash or sh, else one on PATH, else ""."""
     path = os.environ.get("PATH", "")
     git = find_program("git", path, ".exe")
-    # Git's installer puts only cmd\ on PATH; git.exe sits one or two folders below the install root
-    for root in list(Path(os.path.realpath(git)).parents)[1:3] if git else []:
+    # a shim's parents can be folders any user can write, so only Git's own layout names a root
+    if git and (root := git_root(git)):
         for relative in ("bin/bash.exe", "usr/bin/sh.exe"):
             if (root / relative).is_file():
                 return str(root / relative)

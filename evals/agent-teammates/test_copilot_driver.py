@@ -170,6 +170,16 @@ class CopilotCase(WorldCase):
     def release(self):
         self.knob("release")
 
+    def pin_python(self, name, running):
+        """Put `name` first on PATH: this interpreter itself, or another program that runs it."""
+        path = self.w.bin / name
+        path.unlink(missing_ok=True)
+        if running:
+            path.symlink_to(sys.executable)
+        else:
+            path.write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@"\n')
+            path.chmod(0o755)
+
     def op(self, name, *args, timeout=30, **env):
         """An operation run to its end, with its output in files so a leftover background process can't hold it."""
         script = COPILOT_DRIVER / name
@@ -316,13 +326,20 @@ class TestLaunch(CopilotCase):
         self.assertEqual(state["pgid"], state["pid"])
         self.assertRegex(state["started"], r"^\d+$")
 
-    def test_the_watch_line_runs_the_interpreter_the_driver_runs_under(self):
+    def watch_argv(self):
         done = self.op("launch.py", self.w.team, "rev", self.w.work, "", self.w.prompt("rev"), "1")
         self.assertEqual(done.code, 0, done.text)
-        watch = done.out.splitlines()[1].split("watch: ", 1)[1].split("   \u00b7", 1)[0]
-        argv = shlex.split(watch)
-        self.assertEqual(argv[0], sys.executable)
+        argv = shlex.split(done.out.splitlines()[1].split("watch: ", 1)[1].split("   \u00b7", 1)[0])
         self.assertEqual(argv[1:], [str(SCRIPTS / "teammate-tail.py"), str(self.w.team), "rev"])
+        return argv
+
+    def test_the_watch_line_says_python3_when_that_is_the_running_interpreter(self):
+        self.pin_python("python3", running=True)
+        self.assertEqual(self.watch_argv()[0], "python3")
+
+    def test_the_watch_line_names_the_running_interpreter_when_python3_is_another(self):
+        self.pin_python("python3", running=False)
+        self.assertEqual(self.watch_argv()[0], sys.executable)
 
     def test_launch_returns_while_the_turn_runs_and_the_turn_leads_its_own_group(self):
         self.knob("block")
@@ -1024,7 +1041,8 @@ class TestPreflight(CopilotCase):
         self.assertEqual(done.code, 1, done.text)
         self.assertEqual([line.split()[0] for line in lines], ["OK", "OK", "FAIL"], done.text)
 
-    def test_the_writer_turn_names_the_interpreter_preflight_runs_under(self):
+    def writer_argv(self):
+        """The writer turn's command, split, and the run dir it was given."""
         self.write_env()
         temp = self.w.root / "O'Brien tmp"
         temp.mkdir()
@@ -1032,8 +1050,17 @@ class TestPreflight(CopilotCase):
         self.assertEqual(done.code, 0, done.text)
         writer = self.calls()[1]["argv"]
         run_dir = writer[writer.index("--add-dir") + 1]
-        want = [sys.executable, str(SCRIPTS / "evidence.py"), run_dir, "pf", "clean"]
-        self.assertEqual(shlex.split(writer_command(writer)), want)
+        argv = shlex.split(writer_command(writer))
+        self.assertEqual(argv[1:], [str(SCRIPTS / "evidence.py"), run_dir, "pf", "clean"])
+        return argv
+
+    def test_the_writer_turn_says_python3_when_that_is_the_running_interpreter(self):
+        self.pin_python("python3", running=True)
+        self.assertEqual(self.writer_argv()[0], "python3")
+
+    def test_the_writer_turn_names_the_running_interpreter_when_python3_is_another(self):
+        self.pin_python("python3", running=False)
+        self.assertEqual(self.writer_argv()[0], sys.executable)
 
     def writer_fail_line(self, script):
         """The FAIL line when the writer turn does `script` in place of running the command."""

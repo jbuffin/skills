@@ -178,20 +178,38 @@ class TestCommandsForPowerShell(TokenCase):
         super().setUp()
         self.windows("console")
 
-    def test_the_writer_turn_calls_the_running_interpreter_with_quoted_arguments(self):
-        temp = self.w.root / "O'Brien tmp"
+    def writer(self, folder):
+        """The writer turn's command with its temp dirs under `folder`, and the run dir's own name."""
+        temp = self.w.root / folder
         temp.mkdir()
         self.op("preflight.py", self.w.team, TMPDIR=str(temp))
         writer = self.calls()[1]["argv"]
-        run_dir = writer[writer.index("--add-dir") + 1]
-        args = [sys.executable, str(SCRIPTS / "evidence.py"), run_dir, "pf", "clean"]
-        quoted = " ".join("'" + a.replace("'", "''") + "'" for a in args)
-        self.assertEqual(writer_command(writer), f"& {quoted}")
+        return writer_command(writer), Path(writer[writer.index("--add-dir") + 1]).name
 
-    def test_the_watch_line_is_one_too(self):
+    def test_the_writer_turn_says_python_when_that_is_the_running_interpreter(self):
+        self.pin_python("python", running=True)
+        command, leaf = self.writer("O'Brien tmp")
+        self.assertTrue(command.startswith("python '"), command)
+        self.assertIn(f" '{self.w.root}/O''Brien tmp/{leaf}' 'pf' 'clean'", command)
+
+    def test_the_writer_turn_calls_the_running_interpreter_by_path_when_python_is_another(self):
+        self.pin_python("python", running=False)
+        command, leaf = self.writer("O\u2019Brien tmp")
+        self.assertTrue(command.startswith(f"& '{sys.executable}' '"), command)
+        self.assertIn(f" '{self.w.root}/O\u2019\u2019Brien tmp/{leaf}' 'pf' 'clean'", command)
+
+    def watch_line(self):
         done = self.op("launch.py", self.w.team, "rev", self.w.work, "", self.w.prompt("rev"), "1")
         self.assertEqual(done.code, 0, done.text)
-        self.assertIn(f"watch: & '{sys.executable}' '{SCRIPTS / 'teammate-tail.py'}' ", done.out)
+        return done.out
+
+    def test_the_watch_line_says_python_too(self):
+        self.pin_python("python", running=True)
+        self.assertIn(f"watch: python '{SCRIPTS / 'teammate-tail.py'}' ", self.watch_line())
+
+    def test_the_watch_line_calls_the_path_when_python_is_another(self):
+        self.pin_python("python", running=False)
+        self.assertIn(f"watch: & '{sys.executable}' '{SCRIPTS / 'teammate-tail.py'}' ", self.watch_line())
 
 
 class TestTokenLeftAlone(TokenCase):
