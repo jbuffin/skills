@@ -80,6 +80,21 @@ class TestVersionFloor(PreflightCase):
                 self.version(printed, rc)
                 self.assert_one_fail(self.preflight(), FLOOR)
 
+    def test_a_version_below_the_floor_passes_inside_a_ship(self):
+        self.w.fake_platform("win32")
+        self.version("2.1.256 (Claude Code)")
+        done = self.w.run(PREFLIGHT, self.w.team, TEAMMATE_HARNESS="claude")
+        self.assertEqual((done.code, lines(done.out, "FAIL")), (0, []), done.text)
+        self.assertNotIn("2.1.256", done.out)
+        self.assertNotIn(FLOOR, done.out)
+
+    def test_a_version_that_cannot_be_read_passes_inside_a_ship(self):
+        self.w.fake_platform("win32")
+        self.version("Claude Code, build unknown")
+        done = self.w.run(PREFLIGHT, self.w.team, TEAMMATE_HARNESS="claude")
+        self.assertEqual((done.code, lines(done.out, "FAIL")), (0, []), done.text)
+        self.assertNotIn(FLOOR, done.out)
+
     @unittest.skipIf(sys.platform == "win32", "the native platform there is the gated one")
     def test_only_windows_has_the_floor(self):
         self.version("2.1.256 (Claude Code)")
