@@ -329,7 +329,7 @@ class TestLaunch(CopilotCase):
     def watch_argv(self):
         done = self.op("launch.py", self.w.team, "rev", self.w.work, "", self.w.prompt("rev"), "1")
         self.assertEqual(done.code, 0, done.text)
-        argv = shlex.split(done.out.splitlines()[1].split("watch: ", 1)[1].split("   \u00b7", 1)[0])
+        argv = shlex.split(done.out.splitlines()[1].split("watch: ", 1)[1].split("  |", 1)[0])
         self.assertEqual(argv[1:], [str(SCRIPTS / "teammate-tail.py"), str(self.w.team), "rev"])
         return argv
 
