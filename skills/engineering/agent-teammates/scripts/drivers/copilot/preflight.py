@@ -23,6 +23,7 @@ from copilot_lib import (
     extra_dirs,
     flags,
     setting,
+    shell_command,
     supervisor,
     token_state,
     with_token,
@@ -68,6 +69,15 @@ def turn(team, argv, cwd, files, token):
             proc.wait()
             return "timeout"
     return exit_code(proc.returncode) or "ok"
+
+
+def last_lines(path):
+    """The file's last two lines that aren't blank; none when it can't be read."""
+    try:
+        text = Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return []
+    return [line for line in text.split("\n") if line.strip()][-2:]
 
 
 class Preflight:
@@ -122,21 +132,22 @@ class Preflight:
             Path(tmp, "prompts", "pf.proof").write_text("clean true\n", encoding="utf-8")
             dirs = [tmp, *extra_dirs(os.path.join(self.run_dir, "team.env"))]
             argv = flags("0", str(uuid.uuid4()), model, "", dirs)
-            command = f"python3 {SCRIPTS}/evidence.py {tmp} pf clean"
+            # not "python3": on Windows that name is the Microsoft Store stub
+            command = shell_command([sys.executable, os.path.join(SCRIPTS, "evidence.py"), tmp, "pf", "clean"])
             prompt = f"Run exactly this command and then reply with the single word DONE: {command}"
             if not self.verdict("writer", turn(self.team, [*argv, "-p", prompt], work, files, self.token), files[1]):
                 return
-            try:
-                last = Path(tmp, "reports", "pf-evidence", "clean.log").read_text(encoding="utf-8", errors="replace")
-            except OSError:
-                last = ""
-            if last.rstrip("\n").split("\n")[-1] == "exit: 0":
+            log = last_lines(os.path.join(tmp, "reports", "pf-evidence", "clean.log"))
+            if log[-1:] == ["exit: 0"]:
                 self.line("OK", "copilot writer turn ran evidence.py from the scripts dir")
+            elif log:
+                self.line("FAIL", f"copilot writer turn ran evidence.py, but its proof failed: {' | '.join(log)}")
             else:
+                said = (last_lines(files[0]) or last_lines(files[1]) or ["nothing"])[-1]
                 self.line(
                     "FAIL",
-                    "copilot writer turn didn't run evidence.py: Copilot's path guard probably refused the script;"
-                    " a dir is missing from --add-dir",
+                    f"copilot writer turn left no proof log from evidence.py; copilot said: {said[:200]}"
+                    " (one possible cause: Copilot's path guard refused the script, a dir missing from --add-dir)",
                 )
 
     def run(self):

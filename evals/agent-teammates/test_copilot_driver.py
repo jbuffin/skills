@@ -4,6 +4,7 @@ import contextlib
 import json
 import os
 import re
+import shlex
 import shutil
 import signal
 import subprocess
@@ -110,6 +111,11 @@ WRITER_DENIES = [
     "shell(gh api:*)",
     "shell(gh issue:*)",
 ]
+
+
+def writer_command(argv):
+    """The command the writer turn's prompt asks Copilot to run."""
+    return argv[argv.index("-p") + 1].split("the single word DONE: ", 1)[1]
 
 
 def message(text):
@@ -309,6 +315,14 @@ class TestLaunch(CopilotCase):
         self.assertRegex(state["pid"], r"^\d+$")
         self.assertEqual(state["pgid"], state["pid"])
         self.assertRegex(state["started"], r"^\d+$")
+
+    def test_the_watch_line_runs_the_interpreter_the_driver_runs_under(self):
+        done = self.op("launch.py", self.w.team, "rev", self.w.work, "", self.w.prompt("rev"), "1")
+        self.assertEqual(done.code, 0, done.text)
+        watch = done.out.splitlines()[1].split("watch: ", 1)[1].split("   \u00b7", 1)[0]
+        argv = shlex.split(watch)
+        self.assertEqual(argv[0], sys.executable)
+        self.assertEqual(argv[1:], [str(SCRIPTS / "teammate-tail.py"), str(self.w.team), "rev"])
 
     def test_launch_returns_while_the_turn_runs_and_the_turn_leads_its_own_group(self):
         self.knob("block")
@@ -1009,6 +1023,43 @@ class TestPreflight(CopilotCase):
         done, lines = self.preflight()
         self.assertEqual(done.code, 1, done.text)
         self.assertEqual([line.split()[0] for line in lines], ["OK", "OK", "FAIL"], done.text)
+
+    def test_the_writer_turn_names_the_interpreter_preflight_runs_under(self):
+        self.write_env()
+        temp = self.w.root / "O'Brien tmp"
+        temp.mkdir()
+        done = self.op("preflight.py", self.w.team, TMPDIR=str(temp))
+        self.assertEqual(done.code, 0, done.text)
+        writer = self.calls()[1]["argv"]
+        run_dir = writer[writer.index("--add-dir") + 1]
+        want = [sys.executable, str(SCRIPTS / "evidence.py"), run_dir, "pf", "clean"]
+        self.assertEqual(shlex.split(writer_command(writer)), want)
+
+    def writer_fail_line(self, script):
+        """The FAIL line when the writer turn does `script` in place of running the command."""
+        self.write_env()
+        self.fake_copilot(f"#!{sys.executable}\nimport os, sys\n{script}")
+        done, lines = self.preflight()
+        self.assertEqual(done.code, 1, done.text)
+        (fail,) = [line for line in lines if line.startswith("FAIL")]
+        return fail
+
+    def test_a_writer_turn_with_no_proof_log_shows_what_copilot_said(self):
+        self.assertIn("interpreter-not-found", self.writer_fail_line("print('interpreter-not-found')"))
+
+    def test_a_writer_turn_whose_proof_failed_shows_the_log_s_last_lines(self):
+        script = """
+prompt = sys.argv[sys.argv.index("-p") + 1]
+if "DONE: " in prompt:
+    log = os.path.join(sys.argv[sys.argv.index("--add-dir") + 1], "reports", "pf-evidence")
+    os.makedirs(log)
+    with open(os.path.join(log, "clean.log"), "w") as out:
+        out.write("$ clean\\nshell-went-missing\\nexit: 9009\\n")
+print("DONE")
+"""
+        fail = self.writer_fail_line(script)
+        self.assertIn("shell-went-missing", fail)
+        self.assertIn("9009", fail)
 
     def test_without_copilot_on_path_it_fails_first(self):
         self.write_env()

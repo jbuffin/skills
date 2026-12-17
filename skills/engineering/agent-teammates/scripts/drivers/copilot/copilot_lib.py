@@ -6,6 +6,7 @@ import glob
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -192,6 +193,16 @@ def extra_dirs(team_env):
 READ_COMMANDS = ("git log", "git show", "git diff", "git status", "gh pr view", "gh pr diff", "gh issue view")
 # Copilot on Windows has no bash tool
 SHELL_TOOL = "powershell" if sys.platform == "win32" else "bash"
+
+
+def shell_command(argv):
+    """argv as one command line for the shell of this platform: PowerShell on Windows."""
+    if SHELL_TOOL != "powershell":
+        return shlex.join(argv)
+    # any of these quotes ends a PowerShell single-quoted string unless doubled
+    return "& " + " ".join("'" + re.sub("(['\u2018\u2019\u201a\u201b])", r"\1\1", a) + "'" for a in argv)
+
+
 READ_ONLY_TOOL_FLAGS = ("--available-tools", SHELL_TOOL, "view", "glob", "grep", "--deny-tool=write", "--allow-tool")
 READ_ONLY_TOOL_FLAGS += tuple(f"shell({c})" for c in READ_COMMANDS)
 

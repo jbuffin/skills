@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "run-preflight"))
 from admiral_world import FAKE_PLATFORM, SCRIPTS
 from secret_world import FAKE_WIN
-from test_copilot_driver import SESSION, CopilotCase
+from test_copilot_driver import SESSION, CopilotCase, writer_command
 
 from evals.helpers import run_script, skip_on_windows, write_fake
 
@@ -41,7 +41,9 @@ if read("hang"):
     time.sleep(600)
 prompt = args[args.index("-p") + 1] if "-p" in args else ""
 if "the single word DONE: " in prompt:
-    subprocess.run(shlex.split(prompt.split("the single word DONE: ", 1)[1]), check=False)
+    command = prompt.split("the single word DONE: ", 1)[1]
+    # "& " is PowerShell's call operator
+    subprocess.run(shlex.split(command[2:] if command.startswith("& ") else command), check=False)
 print("copilot report text")
 if read("err"):
     print(read("err"), file=sys.stderr)
@@ -98,7 +100,12 @@ class TokenCase(CopilotCase):
         site = FAKE_WINDOWS + FAKE_PLATFORM.format(platform="win32")
         if clock:
             site += "import time\n" + FAKE_CLOCK
+        # this file replaces Homebrew's sitecustomize, which is what sets sys.executable there
+        site += f"sys.executable = {sys.executable!r}\n"
         (rig / "sitecustomize.py").write_text(site)
+        bash = self.w.bin / "bash.exe"
+        bash.write_text('#!/bin/sh\nexec /bin/sh "$@"\n')
+        bash.chmod(0o755)
         self.w.rig_env.update(
             PYTHONPATH=str(rig),
             PYTHONDONTWRITEBYTECODE="1",
@@ -162,6 +169,29 @@ class TestStoredToken(TokenCase):
         self.assertEqual(done.code, 0, done.text)
         self.assert_stored_token(self.calls(), 2)
         self.assertNotIn(STORED, done.text)
+
+
+class TestCommandsForPowerShell(TokenCase):
+    """On Windows the commands Copilot and the coordinator run are PowerShell."""
+
+    def setUp(self):
+        super().setUp()
+        self.windows("console")
+
+    def test_the_writer_turn_calls_the_running_interpreter_with_quoted_arguments(self):
+        temp = self.w.root / "O'Brien tmp"
+        temp.mkdir()
+        self.op("preflight.py", self.w.team, TMPDIR=str(temp))
+        writer = self.calls()[1]["argv"]
+        run_dir = writer[writer.index("--add-dir") + 1]
+        args = [sys.executable, str(SCRIPTS / "evidence.py"), run_dir, "pf", "clean"]
+        quoted = " ".join("'" + a.replace("'", "''") + "'" for a in args)
+        self.assertEqual(writer_command(writer), f"& {quoted}")
+
+    def test_the_watch_line_is_one_too(self):
+        done = self.op("launch.py", self.w.team, "rev", self.w.work, "", self.w.prompt("rev"), "1")
+        self.assertEqual(done.code, 0, done.text)
+        self.assertIn(f"watch: & '{sys.executable}' '{SCRIPTS / 'teammate-tail.py'}' ", done.out)
 
 
 class TestTokenLeftAlone(TokenCase):
