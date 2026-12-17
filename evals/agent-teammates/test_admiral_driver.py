@@ -20,10 +20,6 @@ from admiral_world import (
     split_launch,
 )
 
-from evals.helpers import skip_on_windows
-
-skip_on_windows("agent-teammates isn't ported to Windows yet: #299")
-
 LAUNCH = SCRIPTS / "launch-teammate.py"
 RETASK = SCRIPTS / "retask.py"
 WATCH = SCRIPTS / "watch-teammates.py"
@@ -47,6 +43,14 @@ def with_stub_harness(world):
     (driver / "preflight.py").write_text('print("OK    stubh found")\n')
     (driver / "stop.py").write_text("raise SystemExit(42)\n")
     return scripts / "drivers" / "admiral"
+
+
+def edit_rules(workdir):
+    """The deny rules for edits under `workdir`; Claude Code matches `C:\\x` as `//c/x`."""
+    path = str(workdir)
+    if path[1:2] == ":":
+        path = "/" + path[0].lower() + path[2:].replace("\\", "/")
+    return [f"Edit(/{path}/**)", f"NotebookEdit(/{path}/**)"]
 
 
 class LaunchCase(WorldCase):
@@ -114,7 +118,7 @@ class TestLaunchArguments(LaunchCase):
 
     def test_read_only_denies_edits_in_the_workdir_and_is_not_the_last_arg(self):
         _, _, _, args = self.launched("--read-only", "--role", "reviewer")
-        denied = [f"Edit(/{self.w.work}/**)", f"NotebookEdit(/{self.w.work}/**)"]
+        denied = edit_rules(self.w.work)
         at = args.index("--disallowedTools")
         self.assertEqual(args[at + 1 : at + 3], denied)
         # Admiral puts the last --arg right before the prompt, so a flag has to follow the tool rules.
@@ -614,7 +618,7 @@ class TestPreflight(WorldCase):
         self.assertRegex(done.out, r"(?m)^FAIL ")
 
     def test_admiral_missing_from_path_fails(self):
-        (self.w.bin / "admiral").unlink()
+        self.w.uninstall("admiral")
         done = self.preflight()
         self.assertEqual(done.code, FAILED, done.text)
         self.assertRegex(done.out, r"(?m)^FAIL .*admiral")

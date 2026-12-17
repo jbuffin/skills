@@ -9,14 +9,14 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from admiral_world import CLAUDE_DRIVER, SCRIPTS, WorldCase
 
-from evals.helpers import skip_on_windows
-
-skip_on_windows("agent-teammates isn't ported to Windows yet: #299")
-
 LAUNCH = SCRIPTS / "launch-teammate.py"
 ITEM = "agent-team/claude/oauth-token"
 OK = 0
 FAILED = 1
+
+needs_fake_keychain = unittest.skipIf(
+    sys.platform == "win32", "secret-backend.py starts `security` by bare name, so the fake can't run on Windows"
+)
 
 
 def fails(out):
@@ -73,6 +73,7 @@ class TestLogin(PreflightCase):
         self.assertIn("ANTHROPIC_API_KEY", line)
         self.assertIn("/config", line)
 
+    @needs_fake_keychain
     def test_the_stored_token_passes_when_no_daemon_runs(self):
         self.log_out()
         self.store_token()
@@ -81,6 +82,7 @@ class TestLogin(PreflightCase):
         self.assertEqual(fails(done.out), [])
         self.assertTrue(any(c["token"] for c in self.ran("auth", "status")))
 
+    @needs_fake_keychain
     def test_the_stored_token_with_a_running_daemon_fails_with_the_stop_command_and_stops_nothing(self):
         self.log_out()
         self.store_token()
@@ -158,6 +160,7 @@ class TestLaunchCredential(PreflightCase):
         [bg] = [c for c in self.w.calls("claude") if "--bg" in c["argv"]]
         return bg
 
+    @needs_fake_keychain
     def test_with_the_stored_token_the_launch_carries_it(self):
         self.log_out()
         self.store_token()
