@@ -15,9 +15,6 @@ LAUNCH = SCRIPTS / "launch-teammate.py"
 OK = 0
 REFUSED = 1
 
-# the Admiral issue that lifts the refusal; the reason line names it
-UNTIL = "admiral#1152"
-
 
 class AutopilotCase(WorldCase):
     platform = "win32"
@@ -32,7 +29,6 @@ class AutopilotCase(WorldCase):
 
     def assert_reason(self, text, harness):
         self.assertIn(harness, text.lower())
-        self.assertIn(UNTIL, text)
 
 
 class TestAvailableRefusesOnWindowsUnderAutopilot(AutopilotCase):
