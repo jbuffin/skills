@@ -128,7 +128,7 @@ Every platform needs `git`, `gh` (logged in with `gh auth login`), Python 3.9+ a
 | Linux desktop | `secret-tool` | `libsecret-tools`, plus bubblewrap for Codex | x86_64 or arm64. CI runs on `ubuntu-latest`. |
 | Linux headless | `keyctl`, then `systemd-creds` | `keyutils`, or systemd 256 or later for `systemd-creds`, plus bubblewrap for Codex | See Claude Code's [first-run gates](skills/engineering/agent-teammates/references/harness-claude.md#before-the-first-launch). |
 | WSL2 | As Linux | As Linux | Behaves as Linux. Keep the repo on the Linux filesystem, not under `/mnt/c`. |
-| Windows 11 | — | — | In progress: WSL2 works today (see the WSL2 row). A Copilot lead over key-auth SSH sets `COPILOT_GITHUB_TOKEN` before starting Copilot. Set `GH_TOKEN` only in a shell that runs `gh`, not the one that starts Copilot, which would sign in with it. |
+| Windows 11 | — | — | In progress: WSL2 works today (see the WSL2 row). A Copilot lead over key-auth SSH sets `COPILOT_GITHUB_TOKEN` before starting Copilot, and may also set `GH_TOKEN` there so its own `gh` calls work. Every Copilot teammate then inherits `GH_TOKEN` and its repo rights, so use a token scoped to the repos the run needs. |
 
 On Linux, the secret backend is detected in this order: `secret-tool` (libsecret, plus a running Secret
 Service such as GNOME Keyring or KWallet, with its collection unlocked), then `keyctl` (keyutils; its keys are
