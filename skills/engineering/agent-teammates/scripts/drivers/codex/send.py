@@ -3,7 +3,6 @@
 
 import os
 import shutil
-import sys
 
 from codex_lib import (
     Session,
@@ -51,8 +50,7 @@ def run(argv):
     team = Team(argv[0])
     session = Session.load(team, argv[1])
     why = refused(team, session, argv)
-    if not why and session.ro and sys.platform == "win32":
-        why = read_only_refusal(team)
+    why = why or read_only_refusal(team, session.ro, session.workdir)
     if why:
         print(why)
         return 1

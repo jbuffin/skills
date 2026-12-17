@@ -88,15 +88,18 @@ def secret_args(team):
     return ["-c", f"shell_environment_policy.set.AGENT_TEAM_SECRET_BACKEND={toml_str(backend)}"] if backend else []
 
 
-def detected_level(env):
+def detected_level(env, workdir=None):
     """The Windows sandbox level inside `codex sandbox` read-only; "none" when it can't be told."""
     user = sandbox_level.user_name() if os.name == "nt" else getpass.getuser()
     # sys.executable, because `py -3` finds no Python inside MXC
     argv = ["codex", "sandbox", "-c", f"sandbox_mode={toml_str('read-only')}", "--"]
-    argv += [sys.executable, str(DRIVER_DIR / "sandbox_level.py"), user or ""]
+    # -I, so PYTHONPATH and the user site can't answer for the detector
+    argv += [sys.executable, "-I", str(DRIVER_DIR / "sandbox_level.py"), user or ""]
     try:
+        # Codex layers a project's config by cwd (`-C` would need a permission profile)
         done = subprocess.run(
-            supervisor.command(argv),
+            supervisor.command(argv, workdir),
+            cwd=workdir,
             env=env,
             stdin=subprocess.DEVNULL,
             capture_output=True,
@@ -110,9 +113,13 @@ def detected_level(env):
     return level if done.returncode == 0 and level in LEVELS else "none"
 
 
-def read_only_refusal(team):
+def read_only_refusal(team, ro, workdir):
     """Why a read-only turn can't start on Windows, or None; warns when the sandbox is only a restricted token."""
-    level = detected_level(codex_env(team))
+    if not ro or sys.platform != "win32":
+        return None
+    if not os.path.isdir(workdir):
+        return f"codex: the working directory {workdir} is gone"
+    level = detected_level(codex_env(team), workdir)
     if level == "none":
         return f"codex: the Windows sandbox level is none, so a read-only turn isn't isolated; {LEVEL_FIX}"
     if level == "unelevated":

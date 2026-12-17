@@ -56,7 +56,7 @@ The sandbox doesn't cover MCP servers. On codex-cli 0.162.0 the servers in `~/.c
 
 `--read-only` also matters for how a teammate reports (next section), so launch every read-only role with it.
 
-On Windows, outside an Admiral ship, the driver detects the Windows sandbox level (`windows.sandbox`) inside `codex sandbox` read-only before it launches or re-tasks a read-only teammate. The sandbox flags are the same at every level. Writers aren't checked.
+On Windows, outside an Admiral ship, the driver detects the Windows sandbox level (`windows.sandbox`) inside `codex sandbox` read-only, in the teammate's working directory, before it launches or re-tasks a read-only teammate. The sandbox flags are the same at every level. Writers aren't checked.
 
 | Windows sandbox level | Preflight | Read-only launch or re-task |
 | --- | --- | --- |

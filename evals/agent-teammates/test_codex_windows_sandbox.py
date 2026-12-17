@@ -35,7 +35,7 @@ RULES = (
 ANCHOR = '    command = args[args.index("--") + 1 :]\n'
 DETECTOR_ANSWER = (
     ANCHOR
-    + f"""    if 'sandbox_mode="read-only"' in args and os.path.basename((command + [""])[1]) == "{DETECTOR.name}":
+    + f"""    if 'sandbox_mode="read-only"' in args and "{DETECTOR.name}" in map(os.path.basename, command):
         print(read("codex.sandbox.level"))
         sys.exit(int(read("codex.sandbox.level.rc", "0")))
 """
@@ -92,6 +92,8 @@ class TestClassification(unittest.TestCase):
             "app container": {"app_container": None, "restricted": True, "user": "CodexSandboxUser"},
             "restricted": {"restricted": None},
             "own user": {"user": None, "restricted": True},
+            "own user empty": {"user": ""},
+            "caller's user empty": {"caller": ""},
         }
         for case, facts in cases.items():
             with self.subTest(case):
@@ -134,10 +136,15 @@ class SandboxCase(WorldCase):
     def detector_calls(self):
         return [argv for argv in self.argvs("sandbox") if is_detector_call(argv)]
 
+    def assert_detector_runs_in(self, folder):
+        (cwd,) = [c["cwd"] for c in self.w.calls("codex") if is_detector_call(c["argv"])]
+        self.assertTrue(os.path.samefile(cwd, folder), cwd)
+
     def assert_detector_argv(self, argv):
         self.assertEqual(argv[:4], ["sandbox", "-c", READ_ONLY, "--"], argv)
-        self.assertEqual(len(argv), 7, argv)
-        python, script, caller = argv[4:]
+        self.assertEqual(len(argv), 8, argv)
+        python, isolated, script, caller = argv[4:]
+        self.assertEqual(isolated, "-I", argv)
         self.assertTrue(os.path.samefile(python, sys.executable), argv)
         self.assertEqual(os.path.realpath(script), os.path.realpath(DETECTOR))
         self.assertTrue(caller, argv)
@@ -279,6 +286,7 @@ class TestReadOnlyLaunch(LaunchCase):
         calls = self.detector_calls()
         self.assertEqual(len(calls), 1, calls)
         self.assert_detector_argv(calls[0])
+        self.assert_detector_runs_in(self.w.work)
 
     def test_a_failed_detector_run_is_refused_as_no_sandbox(self):
         self.level("mxc", rc=1)
@@ -394,6 +402,29 @@ class TestReadOnlyRetask(SandboxCase):
         calls = self.detector_calls()
         self.assertEqual(len(calls), 1, calls)
         self.assert_detector_argv(calls[0])
+        self.assert_detector_runs_in(self.w.work)
+
+    def test_a_writer_is_resumed_without_reading_a_level(self):
+        self.level("none")
+        session = json.loads(self.state.read_text())
+        self.state.write_text(json.dumps({**session, "ro": False}) + "\n")
+        done = self.send()
+        self.assertEqual((done.code, done.out), (0, ""), done.text)
+        self.assertTrue(self.wait_turn_over())
+        self.assertEqual(self.detector_calls(), [])
+        (argv,) = self.argvs("exec")
+        self.assertEqual(argv[1], "resume", argv)
+
+    def test_a_removed_workdir_is_not_reported_as_no_sandbox(self):
+        self.level("mxc")
+        self.w.work.rename(self.w.root / "moved")
+        before = self.team_files()
+        done = self.send()
+        self.assertEqual(done.code, 1, done.text)
+        (line,) = done.out.splitlines()
+        self.assertNotIn("windows.sandbox", line)
+        self.assertEqual(self.argvs("exec"), [])
+        self.assertEqual(self.team_files(), before)
 
     def test_unelevated_resumes_the_turn_and_warns_on_stderr(self):
         self.level("unelevated")

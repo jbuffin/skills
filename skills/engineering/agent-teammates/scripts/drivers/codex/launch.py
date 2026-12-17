@@ -6,7 +6,6 @@ import json
 import os
 import re
 import signal
-import sys
 import time
 
 from codex_lib import (
@@ -72,13 +71,13 @@ def failed(session, proc):
     return 1
 
 
-def refused(team, name, ro):
+def refused(team, name, ro, workdir):
     """(exit code, why) when the launch can't go ahead, or None."""
     if not codex_on_path():
         return 1, "codex is not on PATH"
     if live_named(team, name):
         return 5, f"a live Codex session is already named {name}; close it first or pick another name"
-    why = read_only_refusal(team) if ro and sys.platform == "win32" else None
+    why = read_only_refusal(team, ro, workdir)
     return (1, why) if why else None
 
 
@@ -88,7 +87,7 @@ def run(argv):
     team = Team(argv[0])
     name, workdir, model, prompt = argv[1:5]
     ro = argv[5] == "1"
-    refusal = refused(team, name, ro)
+    refusal = refused(team, name, ro, workdir)
     if refusal:
         code, why = refusal
         print(why)
