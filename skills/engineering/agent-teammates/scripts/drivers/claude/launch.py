@@ -18,6 +18,8 @@ from claude_lib import (
     live_named,
     main,
     run_claude,
+    session_flags,
+    state_path,
     strip_ansi,
     usage,
 )
@@ -88,23 +90,16 @@ class Launch:
             return 5
         return None
 
-    def argv(self):
-        w, team = self.workdir, self.team
-        # --disallowedTools takes several values, so it goes before another flag, never right before the prompt.
-        root = edit_deny_root(w) if self.read_only else None
-        if self.read_only and root is None:
-            raise ValueError(f"no rule denies edits in {w}")
-        deny = ["--disallowedTools", f"Edit({root}/**)", f"NotebookEdit({root}/**)"] if self.read_only else []
-        advisor = team.get("ADVISOR")
+    def advisor(self):
+        """The advisor model to pass, or "" when none."""
+        advisor = self.team.get("ADVISOR")
         # a refused advisor pairing is dropped silently, with no error
-        adv = ["--advisor", advisor] if advisor != "none" and not advisor_same_family(self.chosen, advisor) else []
-        model = ["--model", self.chosen] if self.chosen else []
-        # a --bg session takes the daemon's environment, so the secret backend goes in as settings
-        backend = team.secret_backend()
-        settings = ["--settings", json.dumps({"env": {"AGENT_TEAM_SECRET_BACKEND": backend}})] if backend else []
+        return advisor if advisor != "none" and not advisor_same_family(self.chosen, advisor) else ""
+
+    def argv(self):
+        flags = session_flags(self.team, self.workdir, self.chosen, self.advisor(), self.read_only)
         prompt = f"You are teammate {self.name}. Read {self.prompt} and do exactly what it says."
-        mode = ["--permission-mode", team.get("PERMISSION_MODE")]
-        return ["--bg", "-n", self.name, *deny, *settings, *adv, *model, *mode, prompt]
+        return ["--bg", "-n", self.name, *flags, prompt]
 
     def no_bg(self, clean):
         """The launch failed: show why and name the in-process fallback."""
@@ -139,6 +134,10 @@ class Launch:
                 f"claude --bg succeeded but printed no session id; find {self.name} in claude agents before relaunching"
             )
             return 1
+        # what `resume` needs to start the session again with the same flags
+        state = {"model": self.chosen, "advisor": self.advisor(), "read_only": self.read_only}
+        with open(state_path(self.team, session_id), "w", encoding="utf-8") as out:
+            json.dump(state, out)
         ref = viewer(self.team, session_id)
         print(f"{session_id} {ref or '-'}")
         print(f"  watch: claude agents  |  attach: claude attach {session_id}  |  output: claude logs {session_id}")

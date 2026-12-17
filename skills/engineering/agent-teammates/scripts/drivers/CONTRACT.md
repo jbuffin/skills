@@ -46,7 +46,7 @@ Prints one line per known session: `<session-id> <status> <state> <last-activity
 - `blocked`: its turn ended, or it waits on a prompt; two polls in a row fire `BLOCKED`.
 - `done`: its turn ended normally; counts like `blocked` (no `.done` marker yet).
 - anything else: resets the `BLOCKED` count and fires nothing but `STALE`.
-- `stopped`, `failed`, `missing`: the session is gone; `GONE` fires. A harness whose process exits when a turn ends must report that as `blocked` or `done`, never `stopped` or `failed`.
+- `stopped`, `failed`, `missing`, `retired`: the session is gone; `GONE` fires, even after a fresh `.done` marker (the marker still hides `BLOCKED`, `STALL` and `STALE`). `retired` means the harness stopped an idle session to free memory and can start it again with `resume`. A harness whose process exits when a turn ends must report that as `blocked` or `done`, never `stopped` or `failed`.
 
 ### tail
 
@@ -65,6 +65,12 @@ Stops the session without removing anything it created. Exits 0 if it was runnin
 `send <team-dir> <session-id> <message-file>`
 
 Reserved for drivers that declare `SEND=script` (read by `retask.py`). Gives the session `<message-file>` as its next job, resuming it if its process has exited. Returns once the job has started, without waiting for the turn to end, and exits non-zero if it couldn't start the job. Drivers with `SEND=tool` have no `send` operation; the coordinator sends through the harness's own tool.
+
+### resume
+
+`resume <team-dir> <session-id> <workdir> <message-file>` (optional)
+
+For a `SEND=tool` driver whose `status` can report `retired`. Starts the retired session again in `<workdir>` with the flags its launch used, told to read `<message-file>`, and returns once it has started. `retask.py` calls it only when `status` reports the session `retired`, then records the re-task; a non-zero exit records nothing and is `retask.py`'s own. A driver without `resume` leaves `retask.py` at exit 4.
 
 ### advisor-probe
 
@@ -98,6 +104,6 @@ The harness's own runtime checks: prints `OK` / `WARN` / `FAIL` lines, exits 1 i
 
 ## Per-session state
 
-A driver may keep its own files per session under `<team-dir>` (name them after the driver, e.g. `<team-dir>/<harness>-<session-id>`). `launch` must record there whatever the driver's re-tasking (`send`) needs that `teammates.tsv` doesn't hold: the read-only flag, the model and the workdir.
+A driver may keep its own files per session under `<team-dir>` (name them after the driver, e.g. `<team-dir>/<harness>-<session-id>`). `launch` must record there whatever the driver's re-tasking (`send` or `resume`) needs that `teammates.tsv` doesn't hold: the read-only flag, the model and the workdir.
 
 The admiral driver keeps `<team-dir>/admiral-<name>` for a read-only Codex or Copilot boat: its harness and when it got its current job; `send` moves that time forward. `status` saves the newest closing message written after the session received that job as `reports/<name>.md` and creates `reports/<name>.done`, replacing both when a later one appears. Such a report lands only while something polls `status`, such as `watch-teammates.py`.

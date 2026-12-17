@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from admiral_dock import dock_env
 from advisor_family import advisor_same_family
-from platform_paths import exe
+from platform_paths import edit_deny_root, exe
 from team_env import Team, child_env, column, git_toplevel, main, quiet, read_env_file, rows_of, usage, utf8_stdio
 
 __all__ = [
@@ -177,6 +177,25 @@ def list_agents(team, *extra):
     except OSError:
         return None
     return done.stdout if done.returncode == 0 else None
+
+
+def session_flags(team, workdir, model, advisor, read_only):
+    """The flags a launch and a resume share, in launch order: denies, settings, advisor, model, permission mode."""
+    # --disallowedTools takes several values, so it goes before another flag, never right before the prompt.
+    root = edit_deny_root(workdir) if read_only else None
+    if read_only and root is None:
+        raise ValueError(f"no rule denies edits in {workdir}")
+    deny = ["--disallowedTools", f"Edit({root}/**)", f"NotebookEdit({root}/**)"] if read_only else []
+    # a --bg session takes the daemon's environment, so the secret backend goes in as settings
+    backend = team.secret_backend()
+    settings = ["--settings", json.dumps({"env": {"AGENT_TEAM_SECRET_BACKEND": backend}})] if backend else []
+    adv = ["--advisor", advisor] if advisor else []
+    mod = ["--model", model] if model else []
+    return [*deny, *settings, *adv, *mod, "--permission-mode", team.get("PERMISSION_MODE")]
+
+
+def state_path(team, session_id):
+    return os.path.join(str(team.dir), f"claude-{session_id}.json")
 
 
 def load_json(path):

@@ -97,8 +97,8 @@ sys.exit(64)
 # ctl/claude-logged-out: only a CLAUDE_CODE_OAUTH_TOKEN equal to ctl/claude-token logs in; the log says if it did.
 # ctl/claude-daemon: what `claude daemon status` prints; ctl/claude-login-dir: the one CLAUDE_CONFIG_DIR logged in.
 
-# ctl/claude-agents.json, ctl/claude-agents-all.json: what `agents --json` and `agents --json --all` print (default []).
-# ctl/claude-bg.rc: a `--bg` call's exit code; non-zero prints only an error.
+# ctl/claude-agents[-all].json and .rc: what `agents --json` (with `--all`) prints and exits with; claude-bg.rc: a
+# `--bg` call's exit code (non-zero prints only an error).
 FAKE_CLAUDE = """#!{python}
 import json, os, sys
 ctl = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "ctl")
@@ -129,7 +129,7 @@ if args[:2] == ["daemon", "status"]:
     sys.exit(0)
 if args[:2] == ["agents", "--json"] or args[:1] == ["agents"]:
     try:
-        rc = int(open(os.path.join(ctl, "claude-agents.rc")).read() or 0)
+        rc = int(open(os.path.join(ctl, "claude-agents-all.rc" if "--all" in args else "claude-agents.rc")).read() or 0)
     except OSError:
         rc = 0
     if rc == 0:

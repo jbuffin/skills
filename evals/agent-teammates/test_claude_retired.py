@@ -61,6 +61,16 @@ class TestStatus(RetiredCase):
         )
         self.assertEqual({row[0]: row[2] for row in self.status()}, {"s-live": "done", "s-gone": "retired"})
 
+    def test_a_listing_that_cannot_be_read_leaves_retired_unknown(self):
+        self.w.register("alpha", session_id=SESSION)
+        self.retire()
+        for rc_file in ("claude-agents.rc", "claude-agents-all.rc"):
+            with self.subTest(failing=rc_file):
+                self.w.ctl_write(rc_file, "1")
+                done = self.w.run(STATUS, self.w.team, ship=None)
+                self.assertEqual((done.code, done.out), (3, ""), done.text)
+                self.w.ctl_write(rc_file, "0")
+
 
 class TestWatchdog(RetiredCase):
     def setUp(self):
@@ -135,11 +145,11 @@ class TestRetask(RetiredCase):
 
     @staticmethod
     def values(argv, flag):
-        """The tokens after `flag` up to the next flag, or None when argv doesn't pass it."""
+        """The tokens after `flag` up to the next flag (the prompt, last, excluded), or None when argv lacks it."""
         if flag not in argv:
             return None
         out = []
-        for token in argv[argv.index(flag) + 1 :]:
+        for token in argv[argv.index(flag) + 1 : -1]:
             if token.startswith("--"):
                 break
             out.append(token)

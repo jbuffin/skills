@@ -1,17 +1,40 @@
 #!/usr/bin/env python3
 """usage: retask.py <team-dir> <name> <message-file>
 Sends a registered teammate its next job through its driver's `send` and resets its watchdog clock (SEND=script
-harnesses).
-Exit 0: sent; 4: the harness declares SEND=tool (use its own tool, then retasked.py); 5: refused; else send's own code.
+harnesses). For a SEND=tool teammate whose session status is `retired`, it resumes the session through the driver's
+`resume` instead.
+Exit 0: sent or resumed; 4: the harness declares SEND=tool (use its own tool, then retasked.py); 5: refused; else
+send's or resume's own code.
 """
 
 import os
 
 import drv
-from team_env import Refusal, Team, driver_value, main, usage
+from team_env import Refusal, Team, column, driver_value, main, usage
 
 ARGS = 3
 SEND_IS_A_TOOL = 4
+
+
+def retired(team, mate):
+    """Does the driver's `status` call this teammate's session retired? Never for one it can't list."""
+    rc, out = team.drv(mate.driver, "status", team.dir, capture=True)
+    if rc != 0:
+        return False
+    return any(column(f, 1) == mate.id and column(f, 3) == "retired" for f in (ln.split() for ln in out.splitlines()))
+
+
+def resume(team, mate, message):
+    """Resumes a retired teammate: its exit code, or None when the driver can't resume."""
+    team.secret_backend()
+    rc, _ = team.drv(mate.driver, "resume", team.dir, mate.id, mate.workdir, message)
+    if rc == drv.MISSING:
+        return None
+    if rc:
+        print(f"resume of {mate.name} (session {mate.id}) failed with exit {rc}; nothing recorded")
+        return rc
+    team.retasked(mate)
+    return 0
 
 
 def run(argv):
@@ -28,6 +51,9 @@ def run(argv):
         raise Refusal(f"{denv} not found; cannot tell whether harness {driver.th} sends by script or by tool")
     send = driver_value(driver.path, "SEND")
     if send == "tool":
+        done = resume(team, mate, message) if retired(team, mate) else None
+        if done is not None:
+            return done
         print(
             f"harness {driver.th} declares SEND=tool: send {name} its work through the harness's own tool"
             f" (see references/harness-{driver.th}.md), then run retasked.py {team.dir} {name}"

@@ -9,7 +9,8 @@ Polls every 60 s, from the driver's session status and the team's .done markers.
   BLOCKED <name> <id>      its turn ended (or it's waiting on a prompt) with no new .done; twice running
   STALL <name> <id> <min>  working, but its transcript hasn't changed for <min> (>= STALL_MIN) minutes
   STALE <name> <id> <min>  still working 45, 90, ... minutes after being (re-)tasked, with no new .done
-  GONE <name> <id> <state> its session stopped, failed or vanished without being closed
+  GONE <name> <id> <state> its session stopped, failed, was retired by the daemon or vanished without being closed,
+                           even after a fresh .done
 BLOCKED, STALL and GONE each repeat at most every 10 minutes per teammate. STALL_MIN comes from team.env (default 10).
 A bounded call polls once a minute and exits 0 right after the poll that printed an event, or after <max-min> polls
 (30 without the flag) with none, printing `WATCH timeout <max-min>`. Run it again to keep waiting.
@@ -28,7 +29,7 @@ from team_env import Refusal, Team, column, main, usage
 POLL = 60
 REPEAT = 600
 STALE_EVERY = 2700
-GONE_STATES = ("stopped", "failed", "missing")
+GONE_STATES = ("stopped", "failed", "missing", "retired")
 BLOCKED_POLLS = 2
 BOUND_ARGS = 2
 DEFAULT_BOUND = 30
@@ -139,11 +140,14 @@ class Watch:
         if chosen[name] not in states:
             return
         marker = self.reports / f"{name}.done"
-        if marker.is_file() and int(mtime(marker)) >= started:
-            self.blocked[name] = 0
-            return
         row = next((r for r in states[chosen[name]] if r and r[0] == session_id), [])
         state = column(row, 3) or "missing"
+        if marker.is_file() and int(mtime(marker)) >= started:
+            self.blocked[name] = 0
+            # a report doesn't bring a gone session back; only BLOCKED, STALL and STALE end with it
+            if state in GONE_STATES:
+                self.alert(name, f"GONE {name} {session_id} {state}", now)
+            return
         self.blocked[name] = self.blocked.get(name, 0) + 1 if state in ("blocked", "done") else 0
         last_activity = column(row, 4)
         quiet = 0
