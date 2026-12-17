@@ -11,7 +11,8 @@ from pathlib import Path
 
 from team_env import Refusal, main, usage
 
-WINDOWS = sys.platform == "win32"
+# os.name, not sys.platform: tests fake sys.platform to check Copilot's Windows tool list on POSIX
+WINDOWS = os.name == "nt"
 NAME = re.compile(r"agent-teammates-[A-Za-z0-9._-]+")
 # the script an npm .cmd shim hands to node, relative to the shim's folder
 SHIM_SCRIPT = re.compile(r'"%(?:~dp0|dp0%)\\?([^"%]+\.[cm]?js)"', re.IGNORECASE)

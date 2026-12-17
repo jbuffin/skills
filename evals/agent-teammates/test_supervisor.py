@@ -49,6 +49,12 @@ except PermissionError as refused:
 sys.exit(1)
 """
 
+# where this process's own Job Object refuses breakaway, as a CI runner's does, a live turn can only say NO_BG
+needs_breakaway = unittest.skipUnless(
+    ON_WINDOWS and subprocess.run([sys.executable, "-c", BREAKAWAY_PROBE], check=False).returncode != 0,
+    "needs Windows and a Job Object that lets a child break away",
+)
+
 
 def driver_module(harness, name):
     """A driver's module imported in this process; both drivers have a stop.py, so it gets its own name."""
@@ -323,7 +329,7 @@ class Turns:
         self.assertIn(windows_jobs.active_processes(name), (None, 0))
 
 
-@unittest.skipUnless(ON_WINDOWS, "needs Windows")
+@needs_breakaway
 class TestJobObjectTurns(Turns, TempCase):
     def setUp(self):
         super().setUp()
@@ -369,6 +375,7 @@ PWSH_TURN = (
 
 # lexists: stat fails on an app execution alias
 @unittest.skipUnless(ON_WINDOWS and os.path.lexists(STORE_PWSH), f"needs Windows with the Store pwsh.exe: {STORE_PWSH}")
+@needs_breakaway
 class TestEscapedDescendants(Turns, TempCase):
     def test_stop_ends_a_store_pwsh_and_its_child_that_run_outside_the_job(self):
         pids = self.root / "pwsh.pids"
@@ -395,7 +402,7 @@ def running():
     return " ".join(done.stdout.split("\n"))
 
 
-@unittest.skipUnless(ON_WINDOWS, "needs Windows")
+@needs_breakaway
 class TestCodexLiveTurn(Turns, DriverCase):
     def test_status_and_stop_act_on_the_job_object_the_session_names(self):
         name = f"agent-teammates-impl.{os.getpid()}"
@@ -409,7 +416,7 @@ class TestCodexLiveTurn(Turns, DriverCase):
         self.assertEqual(self.states()[THREAD], "stopped")
 
 
-@unittest.skipUnless(ON_WINDOWS, "needs Windows")
+@needs_breakaway
 class TestCopilotLiveTurn(Turns, DriverCase):
     harness = "copilot"
 
