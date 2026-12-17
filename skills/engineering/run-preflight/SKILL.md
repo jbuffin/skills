@@ -45,7 +45,7 @@ Name the services per project and environment, like `agent-team/<project>/stage-
 
 If a target needs a secret typed in rather than passed, write a helper of the same shape: secret store straight to the consumer, value never printed. Or make that sign-in a step the engineer does before leaving. If the engineer already uses a password manager CLI, set `AGENT_SECRET_BACKEND=op`, `pass` or `bw` so the helpers read from it. The rule doesn't change. The value goes from the store to its consumer and never passes through a model.
 
-The first Keychain read from a new process on macOS can pop up an "allow access" dialog. Have the probe trigger it while the engineer is there to click Always Allow.
+On macOS, the first Keychain read from a new process can pop up an "allow access" dialog. Have the probe trigger it while the engineer is there to click Always Allow.
 
 If the engineer pastes a secret into chat anyway, keep it out of every file, brief, log and message you write. Tell them to store it the way shown above, and to think about rotating it, since it's now in the transcript. Treat a plaintext credentials file left over from an earlier run the same way. Move it to the secret store, delete the file, and remove any allow rule that pointed at it.
 
@@ -62,11 +62,21 @@ Bash(<a push wrapper that pins the refspec> <run>:*)
 
 Pin each `secret-run.py` rule to one service, one variable and one consumer command, and add one rule per consumer. A prefix rule on the helper alone, `Bash(python3 <skill-dir>/scripts/secret-run.py:*)`, is the one to refuse. The command runs from the tail of the helper's arguments, so it approves any command with the secret already exported (`… -- sh -c 'echo $STAGE_PASS'` would print it). The same goes for any helper that runs the command after its `--`.
 
-`secret_win.py` gets no rule and agents never run it: its `read` prints the secret, and the helpers load it themselves. A skill's other scripts get one prefix rule each, `Bash(python3 <skill-dir>/scripts/<name>.py:*)`, never a rule for bare `python` or `python3`. Copilot CLI has no per-script rule. An unattended Copilot lead gets `shell(python)`, which lets any Python code run, so say that when you propose it. On macOS and Linux, `python3` replaces `python`.
+`secret_win.py` gets no rule and agents never run it: its `read` prints the secret, and the helpers load it themselves. `secret-store.py` gets none either, since only the engineer runs it. Copilot CLI has no per-script rule. An unattended Copilot lead gets `shell(python)`, which lets any Python code run, so say that when you propose it. On macOS and Linux, `python3` replaces `python`.
+
+Every other script gets its own prefix rules, never a rule for bare `python` or `python3`. Draft these with the helper, not by hand:
+
+```bash
+python3 <skill-dir>/scripts/allow-rules.py <rule-form> <script-skill-dir> <script.py>...
+```
+
+`<rule-form>` is `claude-bash`, `claude-powershell` (Claude Code's PowerShell tool) or `codex`; draft one for each shell tool the run's agents use. `<script-skill-dir>` is the base directory the harness reports for the skill that owns the scripts. It prints each script's rules and exits 5 on a script that gets no rule. In the Claude forms a no-space Windows path gets a pair per script, unquoted and quoted, because Claude matches only a rule's own quoting. It refuses only run-preflight's own secret scripts, so another skill's script that runs the command after its `--` (such as agent-teammates' `evidence.py`) gets no drafted prefix rule: in the Claude forms, hand-write one pinned to that command. A `codex` rule is user-level: it runs its script outside the sandbox for every Codex session (see agent-teammates' `references/harness-codex.md`, the `~/.codex/rules` lines), so write no `prefix_rule` for a script that reads or writes a path a writer can change, since a writer could run its own code through it.
+
+On Windows, script rules and the commands agents type, in either shell, share one spelling: `python` and the `C:/…` path with forward slashes, so turn backslashes in the reported base directory into forward slashes before typing a script path; a command typed with backslashes matches no rule. Type a script path that has a space in double quotes, not single quotes, as the drafted rule does: `python "C:/Users/a b/skill/scripts/x.py"`. Hand-written `secret-run.py` rules follow the same spelling and pairing. Path rules (Read, Edit, Write) keep each harness's own spelling: Claude Code `//c/…`, Copilot CLI `C:\…`. A rule that doesn't match what agents type shows up as PROMPTED or DENIED in the probe; fix it in the batch.
 
 Force-pushes go through a wrapper that pins the refspec to the run's own branches, such as commodore's `push-branch.py`. A prefix rule on `git push --force-with-lease origin <branch-prefix>*` also matches `origin <branch-prefix>x:main`, which force-pushes main.
 
-Rules match the literal command, so agents make every call bare: one command, run directly by its literal absolute path, with no `;`, `&&`, pipes, `source` or shell variables. For a skill's script that is `python3` followed by the path, exactly as the allow rule writes it. Write the paths exactly the way the agents will type them, because a symlinked skills folder resolves to a different path. Where a permission classifier judges actions by their description, add the plain phrasing the environment accepts, such as "pass the stage test user's password to the UI tests via the secret helper". Rules in this form are Claude Code's. For Codex and Copilot CLI, see agent-teammates' `references/harness-codex.md` (the `~/.codex/rules` lines) and `references/harness-copilot.md` (Permissions per role). Done when every gated action in the manifest has a rule. The engineer approves them in the section 4 batch, and then you write them to settings.
+Rules match the literal command, so agents make every call bare: one command, run directly by its literal absolute path, with no `;`, `&&`, pipes, `source` or shell variables. For a skill's script that is the interpreter and the path exactly as the drafted rule writes them. Write the paths exactly the way the agents will type them, because a symlinked skills folder resolves to a different path. Where a permission classifier judges actions by their description, add the plain phrasing the environment accepts, such as "pass the stage test user's password to the UI tests via the secret helper". The `Bash(...)` examples above are Claude Code's. For Codex and Copilot CLI permissions, see agent-teammates' `references/harness-codex.md` and `references/harness-copilot.md` (Permissions per role). Done when every gated action in the manifest has a rule. The engineer approves them in the section 4 batch, and then you write them to settings.
 
 ## 4. One batch of decisions
 
@@ -78,7 +88,7 @@ Ask the engineer one question (AskUserQuestion, or a single message) that covers
 
 Then comes the probe. It's an agent with the same runtime, model and permission mode as the run's real agents (in a team run, launched with the agent-teammates skill). It performs each gated action once, harmlessly, and reports each one as OK, DENIED or PROMPTED along with the exact message. Your own permissions as coordinator prove nothing here, because other sessions get judged separately. The probe does all of these:
 
-- reads each secret item with `python3 <skill-dir>/scripts/secret-run.py <service> PROBE -- true`, never onto the screen
+- reads each secret item with `python3 <skill-dir>/scripts/secret-run.py <service> PROBE -- python3 -c pass` (`-- python -c pass` on Windows), on every secret backend, never onto the screen
 - confirms the build under test points at the intended environment (the served bundle's or the config's API host), since a build that silently falls back to another environment makes valid credentials fail
 - installs or deploys a throwaway build to the target, clears any install dialog, and removes the build
 - drives the target once the way the run will, like a tap and a screenshot, a page load and a console read, or one API call
@@ -86,7 +96,7 @@ Then comes the probe. It's an agent with the same runtime, model and permission 
 - runs `gh pr view` on an open PR, and opens a throwaway draft PR only if the engineer agrees
 - force-pushes one of the run's own branches through the same push command the run will use, while the push can't lose anything (a branch with no commits yet, or one already up to date)
 - does a read with each external CLI, plus a write on a sandbox item if one exists
-- waits inside a Bash loop for 2 minutes and confirms its turn didn't end
+- runs a 2-minute wait loop in the agents' own shell tool and confirms its turn didn't end
 - writes its report, then its done marker
 
 The probe records a denial and carries on with the next action, so one pass surfaces every gate. Fix every DENIED or PROMPTED line in one batch with the engineer, then probe again, until the report comes back clean.
