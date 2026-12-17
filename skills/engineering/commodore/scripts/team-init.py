@@ -350,7 +350,7 @@ def run(argv):
     for sub in ("prompts", "reports"):
         (run_dir / sub).mkdir(parents=True, exist_ok=True)
     if not team_env.is_file():
-        team_env.write_text(
+        team_env.write_bytes(
             TEAM_ENV.format(
                 skill=skill,
                 skills=skills,
@@ -361,8 +361,7 @@ def run(argv):
                 python="python" if sys.platform == "win32" else "python3",
                 backend_tool=backend_tool(skills),
                 admiral=admiral_lines(),
-            ),
-            encoding="utf-8",
+            ).encode("utf-8")
         )
     state = run_dir / "state.md"
     if not state.is_file():

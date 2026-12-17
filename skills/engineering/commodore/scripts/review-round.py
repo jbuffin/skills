@@ -51,7 +51,7 @@ def run(argv):
         )
         return 1
     n += 1
-    with open(rounds, "a", encoding="utf-8") as out:
+    with open(rounds, "a", encoding="utf-8", newline="\n") as out:
         out.write(f"{unit} {n}\n")
     if n == 1:
         print(

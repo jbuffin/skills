@@ -139,7 +139,7 @@ class Worktrees:
         ]
         kept.append(f"{unit} {branch} {path}")
         tmp = self.reg.with_name(self.reg.name + ".tmp")
-        tmp.write_text("".join(line + "\n" for line in kept), encoding="utf-8")
+        tmp.write_bytes("".join(line + "\n" for line in kept).encode("utf-8"))
         replace(tmp, self.reg)
         print(f"unit {unit}: branch {branch} at {path}")
 
@@ -264,7 +264,7 @@ class Worktrees:
             self.record(unit, branch, target)
             branches.append(branch)
             prev = branch
-            with open(stack_file, "a", encoding="utf-8") as out:
+            with open(stack_file, "a", encoding="utf-8", newline="\n") as out:
                 out.write(unit + "\n")
         first = self.path_of(pairs[0].split("=")[0]) if pairs else ""
         if run([which("gh") or "gh", "stack", "init", "--base", base, *branches], cwd=first or None).returncode != 0:
@@ -290,7 +290,7 @@ class Worktrees:
         if run([which("gh") or "gh", "stack", "add", branch], cwd=top_path).returncode != 0:
             raise Stop(1)
         self.record(unit, branch, target)
-        with open(stack_file, "a", encoding="utf-8") as out:
+        with open(stack_file, "a", encoding="utf-8", newline="\n") as out:
             out.write(unit + "\n")
 
 

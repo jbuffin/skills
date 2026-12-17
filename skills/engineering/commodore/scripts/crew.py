@@ -1272,7 +1272,7 @@ def without_models_block(text):
 
 def write_atomic(path, text):
     tmp = f"{path}.tmp.{os.getpid()}"
-    Path(tmp).write_text(text, encoding="utf-8")
+    Path(tmp).write_bytes(text.encode("utf-8"))
     replace(tmp, path)
 
 
