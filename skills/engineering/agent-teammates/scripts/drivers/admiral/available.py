@@ -5,7 +5,7 @@ import json
 import os
 import subprocess
 
-from admiral_lib import Team, main, on_path, usage
+from admiral_lib import Team, autopilot_refusal, exe, main, on_path, usage
 
 FLEET_COLUMNS = 3
 
@@ -13,7 +13,7 @@ FLEET_COLUMNS = 3
 def codex_dock(ship):
     """A line when the ship's fleet has no codex dock, None when it has one; a WARN line when that can't be told."""
     try:
-        ships = subprocess.run(["admiral", "ships"], capture_output=True, text=True, check=True).stdout
+        ships = subprocess.run([exe("admiral"), "ships"], capture_output=True, text=True, check=True).stdout
         # tab-separated NAME SESSION FLEET ...; the ship is matched by its name or its session name
         fleet = next(
             (
@@ -39,6 +39,10 @@ def run(argv):
     if len(argv) != 1 or not os.path.isdir(argv[0]):
         return usage(__doc__)
     team = Team(argv[0])
+    refusal = autopilot_refusal(team)
+    if refusal:
+        print(refusal)
+        return 1
     if not on_path():
         print("admiral is not on PATH")
         return 1

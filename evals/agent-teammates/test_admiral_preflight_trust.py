@@ -8,11 +8,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from admiral_world import ADMIRAL_DRIVER, SHIP, WorldCase
-
-from evals.helpers import skip_on_windows
-
-skip_on_windows("agent-teammates isn't ported to Windows yet: #299")
+from admiral_world import ADMIRAL_DRIVER, SHIP, WorldCase, stub_harness_preflight
 
 OK = 0
 
@@ -36,7 +32,7 @@ def hook_warns(out):
 
 
 def config_toml(*trusted, hooks=True, level="trusted"):
-    text = "".join(f'[projects."{p}"]\ntrust_level = "{level}"\n\n' for p in trusted)
+    text = "".join(f'[projects.{json.dumps(str(p))}]\ntrust_level = "{level}"\n\n' for p in trusted)
     return text + (HOOK_STATE if hooks else "")
 
 
@@ -46,9 +42,14 @@ class PreflightCase(WorldCase):
     def setUp(self):
         super().setUp()
         self.w.write_team_env(harness=self.harness)
+        driver = ADMIRAL_DRIVER
+        # the harness's own preflight starts its CLI by bare name, which Windows resolves only to an .exe
+        if sys.platform == "win32":
+            driver = stub_harness_preflight(self.w, self.harness)
+        self.script = driver / "preflight.py"
 
     def preflight(self, **kw):
-        return self.w.run(ADMIRAL_DRIVER / "preflight.py", self.w.team, **kw)
+        return self.w.run(self.script, self.w.team, **kw)
 
     def assertWarnsThenSettles(self, settle, **kw):
         """Nothing settled warns once about folder trust; after `settle()` it doesn't."""
@@ -211,10 +212,11 @@ class TestCodexTrustWarns(PreflightCase):
         self.assertEqual(len(trust_warns(done.out)), 1, done.out)
 
     # when codex is not installed
+    @unittest.skipIf(sys.platform == "win32", "the FAIL line comes from the Codex preflight, unported: #303")
     def test_no_codex_means_no_trust_warns(self):
         before = self.preflight()
         self.assertEqual(len(trust_warns(before.out)), 1, before.out)
-        (self.w.bin / "codex").unlink()
+        self.w.uninstall("codex")
         done = self.preflight()
         self.assertEqual(trust_warns(done.out), [])
         self.assertEqual(hook_warns(done.out), [])

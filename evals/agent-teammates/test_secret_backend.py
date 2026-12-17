@@ -11,7 +11,7 @@ from admiral_world import SCRIPTS, SHIP, WorldCase, boat, rfc3339, split_launch
 
 from evals.helpers import skip_on_windows
 
-skip_on_windows("agent-teammates isn't ported to Windows yet: #299, #303, #304, #305")
+skip_on_windows("agent-teammates isn't ported to Windows yet: #303, #304, #305")
 
 LAUNCH = SCRIPTS / "launch-teammate.py"
 RETASK = SCRIPTS / "retask.py"

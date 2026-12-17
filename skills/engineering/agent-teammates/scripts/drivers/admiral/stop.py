@@ -3,7 +3,7 @@
 
 import subprocess
 
-from admiral_lib import Team, boats_named, crew_list, main, ship_arg, usage
+from admiral_lib import Team, boats_named, crew_list, exe, main, ship_arg, usage
 
 ARGS = 2
 
@@ -27,7 +27,7 @@ def run(argv):
     if not state:
         return 1
     closed = subprocess.run(
-        ["admiral", "crew", "close", ident, *ship_arg(team)],
+        [exe("admiral"), "crew", "close", ident, *ship_arg(team)],
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,

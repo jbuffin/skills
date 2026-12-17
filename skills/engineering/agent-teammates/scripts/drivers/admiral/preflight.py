@@ -12,16 +12,13 @@ import subprocess
 import sys
 
 from admiral_lib import OLD_ADMIRAL, Team, crew_list, crew_takes, dock_env, hop, main, on_path
+from platform_paths import covers, real
 
 BG_LINES = re.compile(r"(OK|FAIL) +(claude (agents|background sessions)|a claude daemon)")
 
 
 def say(status, text):
     print(f"{status:<6}{text}")
-
-
-def real(path):
-    return os.path.realpath(path)
 
 
 def repo_root(team):
@@ -40,11 +37,6 @@ def repo_root(team):
         if common:
             repo = os.path.dirname(common.rstrip("/"))
     return real(repo) if repo else repo
-
-
-def covers(repo, entry):
-    entry = real(entry)
-    return repo == entry or repo.startswith(entry.rstrip("/") + "/")
 
 
 def codex_home(ship):
@@ -86,7 +78,7 @@ def check_codex(repo, ship):
         text = ""
     if not repo:
         warn("codex", "folder-trust check skipped: REPO is unset and the current directory is in no git repository")
-    elif not any(covers(repo, t) for t in trusted_projects(text)):
+    elif not any(covers(real(t), repo) for t in trusted_projects(text)):
         warn(
             "codex",
             f"{repo} isn't trusted in {path} ({source}): run codex in it with that CODEX_HOME and trust the "
@@ -121,7 +113,7 @@ def check_copilot(repo):
         if problem:
             # still true without a repo root
             warn("copilot", f"{path} isn't readable as trustedFolders: {problem}")
-    elif problem or not any(isinstance(f, str) and covers(repo, f) for f in folders):
+    elif problem or not any(isinstance(f, str) and covers(real(f), repo) for f in folders):
         detail = f" ({problem})" if problem else ""
         warn(
             "copilot",

@@ -17,6 +17,7 @@ from claude_lib import (
     bg_id,
     claude_env,
     column,
+    exe,
     git_toplevel,
     list_agents,
     live_named,
@@ -76,7 +77,7 @@ class Probe:
 
     def stop_session(self):
         if self.session:
-            quiet(["claude", "stop", self.session], env=claude_env(self.team))
+            quiet([exe("claude"), "stop", self.session], env=claude_env(self.team))
         self.session = ""
 
     def cleanup(self):

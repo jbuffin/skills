@@ -20,7 +20,7 @@ from admiral_world import (
 
 from evals.helpers import skip_on_windows
 
-skip_on_windows("agent-teammates isn't ported to Windows yet: #299, #303")
+skip_on_windows("agent-teammates isn't ported to Windows yet: #303")
 
 LAUNCH = SCRIPTS / "launch-teammate.py"
 TAIL = SCRIPTS / "teammate-tail.py"
@@ -320,10 +320,6 @@ class TestCopilotBoatShellToolOnWindows(LaunchCase):
 
     def test_a_writer_boat_gets_powershell(self):
         tools = self.tools("--role", "test-writer")
-        self.assertEqual(tools, [["powershell", "view", "edit", "create", "glob", "grep"]])
-
-    def test_under_autopilot_a_writer_boat_still_asks_for_powershell(self):
-        tools = self.tools("--role", "test-writer", ADMIRAL_AUTOPILOT="1")
         self.assertEqual(tools, [["powershell", "view", "edit", "create", "glob", "grep"]])
 
 

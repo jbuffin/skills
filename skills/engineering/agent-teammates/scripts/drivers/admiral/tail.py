@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """usage: tail.py <team-dir> <label> <session-id> <n>   (see ../CONTRACT.md)"""
 
+import ntpath
 import os
 import re
 import sys
 import tempfile
 
 from admiral_lib import Team, boats_named, crew_list, hop, main, usage
+from platform_paths import is_windows_path
 
 ARGS = 4
 NOT_FOUND = 3
@@ -85,11 +87,12 @@ def run(argv):  # noqa: PLR0911
         print(f"no transcript recorded for {label} ({ident}) yet: Admiral records it at the boat's first hook")
         return NOT_FOUND
     # team.env's CLAUDE_CONFIG_DIR would override an environment variable, so the claude tail gets a scratch team dir
-    config = os.path.dirname(os.path.dirname(os.path.dirname(transcript)))
+    paths = ntpath if is_windows_path(transcript) else os.path
+    config = paths.dirname(paths.dirname(paths.dirname(transcript)))
     with tempfile.TemporaryDirectory() as scratch:
         with open(os.path.join(scratch, "team.env"), "w", encoding="utf-8") as env:
             env.write(f"CLAUDE_CONFIG_DIR={config}\n")
-        session = os.path.basename(transcript)
+        session = paths.basename(transcript)
         session = session[: -len(".jsonl")] if session.endswith(".jsonl") else session
         code, _ = hop(team.driver.own, "tail", [scratch, label, session, count])
     return code
