@@ -29,6 +29,7 @@ __all__ = [
     "codex_home",
     "codex_on_path",
     "detected_level",
+    "detector_failure_note",
     "home_dir",
     "kill_group",
     "live_named",
@@ -90,7 +91,7 @@ def secret_args(team):
 
 
 def detected_level(env, workdir=None):
-    """The Windows sandbox level inside `codex sandbox` read-only; "none" when it can't be told."""
+    """(level, None) from a read-only `codex sandbox` run, or (None, stderr) when the run fails."""
     user = sandbox_level.user_name() if os.name == "nt" else getpass.getuser()
     # sys.executable, because `py -3` finds no Python inside MXC
     argv = ["codex", "sandbox", "-c", f"sandbox_mode={toml_str('read-only')}", "--"]
@@ -108,10 +109,19 @@ def detected_level(env, workdir=None):
             errors="replace",
             check=False,
         )
-    except OSError:
-        return "none"
+    except OSError as err:
+        return None, str(err)
     level = done.stdout.strip()
-    return level if done.returncode == 0 and level in LEVELS else "none"
+    if done.returncode == 0 and level in LEVELS:
+        return level, None
+    return None, done.stderr
+
+
+def detector_failure_note(stderr):
+    """The detector failure's last nonblank stderr line, ready to quote; empty when it printed none."""
+    # the line reaches a terminal and an agent, so no control sequences
+    lines = ("".join(c for c in line if c.isprintable()).strip() for line in stderr.splitlines())
+    return next((line for line in reversed(list(lines)) if line), "")[:300]
 
 
 def read_only_refusal(team, ro, workdir):
@@ -120,7 +130,13 @@ def read_only_refusal(team, ro, workdir):
         return None
     if not os.path.isdir(workdir):
         return f"codex: the working directory {workdir} is gone"
-    level = detected_level(codex_env(team), workdir)
+    level, failure = detected_level(codex_env(team), workdir)
+    if level is None:
+        # a read-only turn never starts on an unknown level
+        return (
+            f"codex: the sandbox level detector run failed ({detector_failure_note(failure) or 'no output'}), "
+            "so a read-only turn can't be isolated; the level can't be read over SSH, run from a console session"
+        )
     if level == "none":
         return f"codex: the Windows sandbox level is none, so a read-only turn isn't isolated; {LEVEL_FIX}"
     if level == "unelevated":

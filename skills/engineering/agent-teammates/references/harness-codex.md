@@ -60,11 +60,14 @@ On Windows, outside an Admiral ship, the driver detects the Windows sandbox leve
 
 | Windows sandbox level | Preflight | Read-only launch or re-task |
 | --- | --- | --- |
-| `none` (no isolation; also when the level can't be read) | `FAIL` | refused: exit 1, one line naming the fix, no turn started |
+| `none` (no isolation) | `FAIL` | refused: exit 1, one line naming the fix, no turn started |
+| can't be read (the detector run failed) | `FAIL`, no `windows.sandbox` fix | refused: exit 1, one line quoting the failure, no turn started |
 | `unelevated` (restricted token, no job or AppContainer) | `WARN` | goes on, with a `WARN` on stderr |
 | `mxc`, `elevated` | `OK` | goes on |
 
-To fix a refusal, set `windows.sandbox` in Codex's `config.toml` to `mxc`, `unelevated`, or `elevated` after its one-time setup, then run the same command again.
+Over key-auth SSH, Codex's Windows sandbox may not start (seen on Codex CLI 0.175.0): the detector run fails and the level reads as unknown at every `windows.sandbox` setting. Run Codex leads and teammates from a console session.
+
+To fix a refusal for level `none`, set `windows.sandbox` in Codex's `config.toml` to `mxc`, `unelevated`, or `elevated` after its one-time setup, then run the same command again. A refusal that says the detector run failed has no such fix: don't retry, and tell the engineer to run the lead from a console session.
 
 Before you launch or re-task a read-only teammate, record the worktree's `git -C <worktree> rev-parse HEAD` and `git -C <worktree> status --short`. Run read-only turns only while no writer in that worktree is `working`. After the turn, both must match what you recorded. A change means the isolation failed: stop and ask the engineer.
 
@@ -88,7 +91,7 @@ Choose a team directory outside every path a writer can write: not `/tmp`, not `
 
 Launch and close as in `SKILL.md`. On success a launch prints `launched <name> as background session <thread-id> in <workdir>`, with `(read-only)` after it for a read-only role. It exits:
 
-- `1` when a read-only launch on Windows was refused for Windows sandbox level `none` ("Sandbox per role") or a missing working directory, or when codex printed no `thread.started` within 20 seconds. The driver stopped the process and printed the start of codex's stderr. An MCP server that is slow to start can cause this.
+- `1` when a read-only launch on Windows was refused for Windows sandbox level `none` or a failed level detector run ("Sandbox per role") or a missing working directory, or when codex printed no `thread.started` within 20 seconds. The driver stopped the process and printed the start of codex's stderr. An MCP server that is slow to start can cause this.
 - `5` when the launch was refused. The message says why. Only when it reads "a live Codex session is already named …" do you close that session or pick another name. For anything else (a missing prompt file, an empty `MODEL_<ROLE>`, an invalid name), fix what the message names and launch again.
 
 `status` and the watchdog name sessions by thread id. To find a teammate's thread id, read column 2 of its row in `<team-dir>/teammates.tsv` (the last row for that name).
@@ -96,10 +99,10 @@ Launch and close as in `SKILL.md`. On success a launch prints `launched <name> a
 To give a teammate its next job:
 
 1. Write the job to a file, with the file-writing tool.
-2. Run `python3 <teammates>/drivers/codex/status.py <team-dir>` and check that the teammate's session reads `done`. A writer touches its marker before codex exits, so `DONE` can arrive while `status` still says `working`. `send` refuses a running turn, and `retask.py` then fails with "send to … failed with exit 1; nothing recorded". When you see that, wait and run it again, unless the line above it names Windows sandbox level `none`: then don't retry ("Fallback when a launch fails").
+2. Run `python3 <teammates>/drivers/codex/status.py <team-dir>` and check that the teammate's session reads `done`. A writer touches its marker before codex exits, so `DONE` can arrive while `status` still says `working`. `send` refuses a running turn, and `retask.py` then fails with "send to … failed with exit 1; nothing recorded". When you see that, wait and run it again, unless the line above it names Windows sandbox level `none` or a failed level detector run: then don't retry ("Fallback when a launch fails").
 3. Run `python3 <teammates>/retask.py <team-dir> <name> <message-file>`.
 
-`retask.py` resumes the session with the file as its prompt, in the same sandbox, and resets the watchdog clock. It returns once the resumed turn is started in the background, without checking that the turn got going. On Windows, a read-only re-task at Windows sandbox level `none` is refused the same way as a launch ("Sandbox per role"). A resume into a removed worktree fails at once: `retask.py` exits 1 and records nothing. A resume that starts and then dies (a flag a newer codex rejects) shows up as `BLOCKED` a couple of polls later; read the teammate's `.err` file then. Don't run `retasked.py` after it. It refuses a closed teammate. A read-only teammate re-tasked this way gets a fresh report and marker from its new turn.
+`retask.py` resumes the session with the file as its prompt, in the same sandbox, and resets the watchdog clock. It returns once the resumed turn is started in the background, without checking that the turn got going. On Windows, a read-only re-task at Windows sandbox level `none`, or when the level detector run fails, is refused the same way as a launch ("Sandbox per role"). A resume into a removed worktree fails at once: `retask.py` exits 1 and records nothing. A resume that starts and then dies (a flag a newer codex rejects) shows up as `BLOCKED` a couple of polls later; read the teammate's `.err` file then. Don't run `retasked.py` after it. It refuses a closed teammate. A read-only teammate re-tasked this way gets a fresh report and marker from its new turn.
 
 A teammate that is stuck mid-turn can't be nudged; see the `STALL` row in [`SKILL.md`](../SKILL.md#watch). When you paste the teammate contract into a brief, follow [the contract's note](../SKILL.md#the-teammate-contract) for `LIVE_MESSAGING=0`.
 
@@ -131,7 +134,7 @@ There are no `gh` rules and none for `git push`. Pushes go through `push-branch.
 - A `WARN` when a broader `allow` rule covers `git add` or `git commit`. The needed rule counts as present. Mention it to the engineer.
 - A `FAIL` when the resolved `core.hooksPath` is relative, or inside a writer-writable root: `WORKTREES_DIR`, a path in the run's `worktrees.tsv` (not `git worktree list`), or `<run>/reports` (`~/…` counts as absolute). It doesn't cover the repo's own main checkout, and it doesn't check `/tmp` or `$TMPDIR`. It gives a `WARN` when it can't check. Set `core.hooksPath` to an absolute path outside every writer-writable root, or unset it, before launching a writer. A path inside any other writer's working directory is unsafe too, including one the preflight can't see (a writer in another repo, `/tmp`, `$TMPDIR`).
 - An `OK` line about writers when the rules are in place.
-- On Windows, the sandbox lines report the Windows sandbox level ("Sandbox per role") and a real workspace-write run: `FAIL` for `none` or a failed run, `WARN` for `unelevated` (preflight still passes), else `OK` naming the level. An `unelevated` level with a failed run prints both `WARN` and `FAIL`. The next two lines are for other systems.
+- On Windows, the sandbox lines report the Windows sandbox level ("Sandbox per role") and a real workspace-write run: `FAIL` for `none`, for a failed detector run (no `windows.sandbox` fix: run preflight from a console session) or for a failed writer run, `WARN` for `unelevated` (preflight still passes), else `OK` naming the level. An `unelevated` level with a failed run prints both `WARN` and `FAIL`. The next two lines are for other systems.
 - An `OK` line for the sandbox when two real `codex sandbox` runs behave: a read-only run is refused its write, and a workspace-write run exits 0.
 - One `FAIL` for the sandbox when either run doesn't. It names the failed run and ends with one fix: install bubblewrap (no `bwrap` on PATH and user namespaces off), add the AppArmor profile for bwrap (AppArmor restricts user namespaces; with no `bwrap` on PATH, install bubblewrap first), or else the first line of Codex's error and the [sandboxing docs](https://developers.openai.com/codex/sandboxing). Apply that fix and rerun the preflight. Leave the AppArmor restriction on.
 - An `OK` line when `codex login status` succeeds, else a `FAIL` with both headless logins. Have the engineer run one of them; the preflight never logs in.
@@ -203,5 +206,5 @@ Close teammates with `close-teammate.py`. It stops the turn's process group and 
 
 - Exit `2` (`NO_BG`, Windows only: your shell's sandbox won't let the teammate outlive it) comes from `launch-teammate.py`, or from `retask.py` when it sends new work. Run the same command again outside the sandbox, through your harness's own approval. Don't run the teammate as an in-process subagent.
 - Exit `5` means the launch was refused. Handle it as "Launch, re-task, close" says.
-- Exit `1` naming Windows sandbox level `none` means a read-only launch or re-task was refused: don't retry or drop `--read-only`; ask the engineer to set `windows.sandbox`, then run it again.
+- Exit `1` naming Windows sandbox level `none` means a read-only launch or re-task was refused: don't retry or drop `--read-only`; ask the engineer to set `windows.sandbox`, then run it again. Exit `1` saying the level detector run failed means the same refusal with no setting to change: don't retry or drop `--read-only`; tell the engineer to run the lead from a console session.
 - Exit `1` with "codex is not on PATH" means the CLI is missing: stop and ask the engineer to install it. Any other exit `1` means codex printed no `thread.started`. Retry the launch once. If it fails again, stop that unit and ask the engineer, attaching `<team-dir>/codex-<name>.<n>.err` (the launch output names it). Don't do the teammate's role yourself: that breaks the independence the roles exist for.

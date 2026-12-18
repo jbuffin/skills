@@ -18,6 +18,7 @@ from codex_lib import (
     codex_env,
     codex_on_path,
     detected_level,
+    detector_failure_note,
     home_dir,
     read_env_file,
     toml_str,
@@ -280,9 +281,20 @@ def error_line(stderr):
 
 def check_windows_sandbox(env):
     """The detected level and a real writer run; returns 1 when there's no sandbox or writers can't start."""
-    level = detected_level(env)
+    level, failure = detected_level(env)
     rw_code, _, rw_err = codex_sandbox(env, "workspace-write", sys.executable, "-c", "pass")
     broken = []
+    if level is None:
+        # the failure is the detector's, so no `windows.sandbox` fix even when the writer run fails too
+        quote = detector_failure_note(failure) or "no output"
+        broken.append(f"the sandbox level detector run failed ({quote}), so read-only roles can't be checked")
+        if rw_code != 0:
+            broken.append(f"a workspace-write run exited {rw_code}, so writers can't start: {error_line(rw_err)}")
+        print(
+            f"FAIL  codex sandbox: {'; '.join(broken)}. Fix: the level can't be read over SSH; "
+            "run preflight from a console session"
+        )
+        return 1
     if level == "none":
         broken.append("the Windows sandbox level is none, so read-only roles aren't isolated")
     elif level == "unelevated":
