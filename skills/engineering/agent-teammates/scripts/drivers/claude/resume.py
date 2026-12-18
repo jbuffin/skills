@@ -69,29 +69,45 @@ def stop_stray(team, out, token, original):
     print(f"stopped {stray}")
 
 
+def full_session(team, short_id):
+    """(full sessionId, name) of the one `--all` row for `short_id`; prints why and returns None otherwise."""
+    matches = rows_with_id(team, short_id, "--all")
+    if matches is None:
+        print(f"couldn't list sessions (claude agents --json --all failed); retry before resuming {short_id}")
+        return None
+    if len(matches) != 1 or not matches[0].get("sessionId"):
+        print(f"claude agents --json --all lists {len(matches)} usable rows for {short_id}; not resuming")
+        return None
+    return str(matches[0]["sessionId"]), matches[0].get("name")
+
+
+def launch_state(team, session_id):
+    """The launch's recorded state when a resume can proceed; prints why and returns None otherwise."""
+    state = load_json(state_path(team, session_id))
+    if not isinstance(state, dict):
+        print(f"{session_id} was launched without resume state ({state_path(team, session_id)}); close it and relaunch")
+        return None
+    # fail closed: only an explicit false lets the resumed session edit
+    if state.get("read_only") is not False and state.get("read_only") is not True:
+        print(f"the resume state of {session_id} doesn't say whether it is read-only; close it and relaunch")
+        return None
+    if not shutil.which("claude"):
+        print("claude is not on PATH")
+        return None
+    return state
+
+
 def run(argv):
     if len(argv) != ARGS:
         return usage(__doc__)
     team, session_id, workdir, message = Team(argv[0]), argv[1], argv[2], os.path.abspath(argv[3])
-    state = load_json(state_path(team, session_id))
-    if not isinstance(state, dict):
-        print(f"{session_id} was launched without resume state ({state_path(team, session_id)}); close it and relaunch")
+    state = launch_state(team, session_id)
+    if state is None:
         return 1
-    # fail closed: only an explicit false lets the resumed session edit
-    if state.get("read_only") is not False and state.get("read_only") is not True:
-        print(f"the resume state of {session_id} doesn't say whether it is read-only; close it and relaunch")
+    found = full_session(team, session_id)
+    if found is None:
         return 1
-    if not shutil.which("claude"):
-        print("claude is not on PATH")
-        return 1
-    matches = rows_with_id(team, session_id, "--all")
-    if matches is None:
-        print(f"couldn't list sessions (claude agents --json --all failed); retry before resuming {session_id}")
-        return 1
-    if len(matches) != 1 or not matches[0].get("sessionId"):
-        print(f"claude agents --json --all lists {len(matches)} usable rows for {session_id}; not resuming")
-        return 1
-    full_id, name = str(matches[0]["sessionId"]), matches[0].get("name")
+    full_id, name = found
     flags = session_flags(team, workdir, state.get("model") or "", state.get("advisor") or "", state["read_only"])
     prompt = f"Read {message} and do exactly what it says."
     token = credential(team) == TOKEN
