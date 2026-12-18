@@ -3,6 +3,7 @@
 import os
 import re
 import shlex
+import shutil
 import socket
 import subprocess
 import sys
@@ -10,12 +11,13 @@ import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from secret_world import POSIX_FAKES, SCRIPTS, VALUE, SecretCase, write_executable
+from secret_world import SCRIPTS, USER, VALUE, SecretCase, write_executable
 
-from evals.helpers import skip_on_windows, write_fake
+from evals.helpers import write_fake
 
 SERVICE = "agent-team/fake-test/token"
 PREFIX = "agent-team/fake-test/"
+BACKEND = "dpapi" if sys.platform == "win32" else "keychain"
 
 
 class PreflightCase(SecretCase):
@@ -24,8 +26,8 @@ class PreflightCase(SecretCase):
         self.dir = self.root / "run"
         self.dir.mkdir()
         if sys.platform == "win32":
-            # the keychain fake is an sh script, which a bare-name launch can't start on Windows
-            self.fake_windows(backend="dpapi")
+            # a bare-name launch can't start the sh keychain fake, so Windows runs against the DPAPI fake
+            self.fake_windows(backend=BACKEND)
 
     def settings(self, *lines, name="team.env"):
         path = self.dir / name
@@ -33,7 +35,14 @@ class PreflightCase(SecretCase):
         return path
 
     def preflight(self, *args):
-        return self.run_script("preflight.py", *(args or [str(self.dir)]))
+        self.done = self.run_script("preflight.py", *(args or [str(self.dir)]))
+        return self.done
+
+    def put(self, service, value, account=USER):
+        if sys.platform == "win32":
+            self.seed_windows(BACKEND, service, value)
+        else:
+            super().put(service, value, account)
 
     def lines(self, done, status):
         return [line for line in done.stdout.splitlines() if line.startswith(status.ljust(6))]
@@ -48,7 +57,11 @@ class PreflightCase(SecretCase):
         self.assertEqual(self.lines(done, "FAIL"), [], done.stdout)
 
     def looked_up(self):
-        return [c["argv"][c["argv"].index("-s") + 1] for c in self.calls("find-generic-password")]
+        """The services the last run looked up: the keychain fake's log, or on Windows the run's own lines."""
+        if sys.platform != "win32":
+            return [c["argv"][c["argv"].index("-s") + 1] for c in self.calls("find-generic-password")]
+        found = (re.match(rf"(?:OK|FAIL)\s+{BACKEND} item (\S+)", line) for line in self.done.stdout.splitlines())
+        return [m.group(1) for m in found if m]
 
 
 class TestUsage(PreflightCase):
@@ -63,27 +76,26 @@ class TestUsage(PreflightCase):
 
 class TestSecrets(PreflightCase):
     def test_missing_item_fails_with_the_store_command(self):
-        skip_on_windows(POSIX_FAKES)
         service = PREFIX + "missing"
         self.settings(f"SECRETS={service}")
         done = self.preflight()
         self.assert_exit(done, 1)
         line = self.line(done, "FAIL", service)
-        command = re.search(rf"python3 (\S+) {re.escape(service)}$", line)
+        command = re.search(rf"python3? '?([^']+)'? {re.escape(service)}$", line)
         self.assertIsNotNone(command, line)
         script = command.group(1)
         self.assertTrue(os.path.isabs(script), script)
         self.assertTrue(os.path.samefile(script, SCRIPTS / "secret-store.py"), script)
 
     def test_present_item_is_ok_and_its_value_is_never_read(self):
-        skip_on_windows(POSIX_FAKES)
         self.put(SERVICE, VALUE, account="someone-else")
         self.settings(f"SECRETS={SERVICE}")
         done = self.preflight()
         self.assert_passes(done)
         self.line(done, "OK", SERVICE)
         self.assertEqual(self.looked_up(), [SERVICE])
-        self.assertNotIn("-w", self.calls()[0]["argv"])
+        if sys.platform != "win32":
+            self.assertNotIn("-w", self.calls()[0]["argv"])
         self.assert_hidden(done)
 
     def test_secrets_with_no_backend_give_one_fail(self):
@@ -108,7 +120,6 @@ class TestSecrets(PreflightCase):
 
 class TestSettingsFile(PreflightCase):
     def test_file_is_never_executed_or_expanded(self):
-        skip_on_windows(POSIX_FAKES)
         markers = [self.root / name for name in ("substitution", "backtick", "bare")]
         self.settings(
             f'SECRETS="$(touch {markers[0]}) $HOME"',
@@ -122,7 +133,6 @@ class TestSettingsFile(PreflightCase):
         self.assertEqual([m for m in markers if m.exists()], [])
 
     def test_export_quotes_and_comments(self):
-        skip_on_windows(POSIX_FAKES)
         a, b = PREFIX + "a", PREFIX + "b"
         cases = {
             f'export SECRETS="{a} {b}"': [a, b],
@@ -150,7 +160,6 @@ class TestSettingsFile(PreflightCase):
         self.assertNotIn("base origin/", done.stdout)
 
     def test_unset_key_comes_from_the_callers_environment(self):
-        skip_on_windows(POSIX_FAKES)
         self.env["SECRETS"] = SERVICE
         self.settings("REQUIRED_TOOLS=git")
         done = self.preflight()
@@ -179,25 +188,22 @@ class TestSettingsFile(PreflightCase):
         self.line(done, "FAIL", f"repository {repo} missing")
 
     def test_team_env_is_read_before_preflight_env(self):
-        skip_on_windows(POSIX_FAKES)
         self.settings(f"SECRETS={PREFIX}team")
         self.settings(f"SECRETS={PREFIX}preflight", name="preflight.env")
         done = self.preflight()
         self.assertEqual(self.looked_up(), [PREFIX + "team"], done.stdout + done.stderr)
 
     def test_preflight_env_is_read_when_there_is_no_team_env(self):
-        skip_on_windows(POSIX_FAKES)
         self.settings(f"SECRETS={SERVICE}", name="preflight.env")
         done = self.preflight()
         self.assertEqual(self.looked_up(), [SERVICE], done.stdout + done.stderr)
 
     def test_directory_with_no_settings_file_uses_the_defaults(self):
-        skip_on_windows(POSIX_FAKES)
         done = self.preflight()
         self.assert_passes(done)
         self.assertEqual(len(self.lines(done, "OK")), 2, done.stdout)
         self.line(done, "OK", "git found")
-        self.line(done, "OK", "secret backend", "keychain")
+        self.line(done, "OK", "secret backend", BACKEND)
         self.assertEqual(list(self.dir.iterdir()), [])
 
 
@@ -215,7 +221,6 @@ class TestScan(PreflightCase):
         self.assertNotIn("dummyliteral123", done.stdout + done.stderr)
 
     def test_file_argument_scans_its_directory_and_skips_itself(self):
-        skip_on_windows(POSIX_FAKES)
         path = self.settings(f"SECRETS={SERVICE}", name="custom.env")
         self.settings("KEY=value", name="other.env")
         self.put(SERVICE, VALUE)
@@ -277,12 +282,21 @@ class TestTools(PreflightCase):
         self.line(done, "OK", "git found")
         self.line(done, "FAIL", "no-such-tool-for-this-test not on PATH")
 
+    def fake_gh(self, code):
+        if sys.platform != "win32":
+            write_fake(self.bin, "gh", f"raise SystemExit({code})\n")
+            return
+        # a bare-name launch only starts a .exe; a copied python.exe runs the script named by its first argument,
+        # which for `gh auth status` is the file `auth` in the working directory
+        shutil.copy(sys.executable, self.bin / "gh.exe")
+        (self.bin / "pyvenv.cfg").write_text(f"home = {os.path.dirname(sys.executable)}\n", encoding="utf-8")
+        (self.root / "auth").write_text(f"raise SystemExit({code})\n", encoding="utf-8")
+
     def test_required_gh_must_be_authenticated(self):
-        skip_on_windows("a bare-name launch can't start the .cmd fake gh; the real gh.exe it stands for is fine")
         self.settings("REQUIRED_TOOLS=gh")
         for code, status, text in ((0, "OK", "gh authenticated"), (1, "FAIL", "gh not authenticated")):
             with self.subTest(code=code):
-                write_fake(self.bin, "gh", f"raise SystemExit({code})\n")
+                self.fake_gh(code)
                 done = self.preflight()
                 self.assert_exit(done, code)
                 self.line(done, status, text)
@@ -359,13 +373,12 @@ class TestPython(PreflightCase):
                 self.assertRegex(self.line(done, "OK", name), rf"\b{name}\b")
 
     def test_helpers_never_run_under_a_python_found_on_path(self):
-        skip_on_windows(POSIX_FAKES)
         ran = [self.recorder(name) for name in ("python", "python3")]
         self.put(SERVICE, VALUE)
         self.settings(f"SECRETS={SERVICE}")
         done = self.preflight()
         self.assert_passes(done)
-        self.line(done, "OK", "secret backend", "keychain")
+        self.line(done, "OK", "secret backend", BACKEND)
         self.line(done, "OK", SERVICE)
         self.assertEqual([path.name for path in ran if path.exists()], [])
 

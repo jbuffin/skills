@@ -706,9 +706,11 @@ class Running:
         if self.proc.returncode is None or self.reader.is_alive():
             with contextlib.suppress(OSError):
                 if sys.platform == "win32":
-                    subprocess.run(
-                        ["taskkill", "/F", "/T", "/PID", str(self.proc.pid)], capture_output=True, check=False
-                    )
+                    # only while the run is unreaped, so a pid Windows has since reused is never killed
+                    if self.proc.returncode is None:
+                        subprocess.run(
+                            ["taskkill", "/F", "/T", "/PID", str(self.proc.pid)], capture_output=True, check=False
+                        )
                 else:
                     os.killpg(self.proc.pid, signal.SIGTERM)
         self.proc.wait(timeout=15)

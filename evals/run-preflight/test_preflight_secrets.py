@@ -7,16 +7,19 @@ import sys
 import unittest
 
 from secret_world import POSIX_FAKES, SCRIPTS, TOOL, VALUE, write_executable
-from test_preflight import PREFIX, PreflightCase
+from test_preflight import BACKEND, PREFIX, PreflightCase
+
+from evals.helpers import skip_on_windows
 
 BACKENDS = tuple(TOOL)
 SERVICE = PREFIX + "token"
 
 
-@unittest.skipIf(sys.platform == "win32", POSIX_FAKES)
 class BackendCase(PreflightCase):
     def world(self, *tools):
         """PATH holds only a git that passes and these CLIs, with no backend named."""
+        if sys.platform == "win32":
+            return
         for leftover in (*self.bin.iterdir(), *self.stores.iterdir(), *self.creds_dir().glob("*")):
             leftover.unlink()
         self.store_file.write_text("[]")
@@ -25,6 +28,8 @@ class BackendCase(PreflightCase):
         write_executable(self.bin / "git", "#!/bin/sh\nexit 0\n")
 
     def pick_world(self, backend):
+        if sys.platform == "win32":
+            return
         self.world(TOOL[backend])
         self.env["AGENT_SECRET_BACKEND"] = backend
 
@@ -35,6 +40,7 @@ class BackendCase(PreflightCase):
         return self.text(name).splitlines()
 
 
+@unittest.skipIf(sys.platform == "win32", POSIX_FAKES)
 class TestBackendCheck(BackendCase):
     def test_every_preflight_checks_the_backend_even_with_no_secrets(self):
         for backend in BACKENDS:
@@ -124,6 +130,7 @@ class TestBackendCheck(BackendCase):
         self.assertEqual(self.calls(), [])
 
 
+@unittest.skipIf(sys.platform == "win32", POSIX_FAKES)
 class TestPresentChecks(BackendCase):
     def test_a_present_item_is_ok_for_every_backend(self):
         for backend in BACKENDS:
@@ -191,6 +198,7 @@ class TestPresentChecks(BackendCase):
         self.assert_no_plaintext_file()
 
 
+@unittest.skipIf(sys.platform == "win32", POSIX_FAKES)
 class TestKeyctlWarning(BackendCase):
     def test_keyctl_warns_that_secrets_are_lost_on_reboot(self):
         for secrets in ("", SERVICE):
@@ -215,45 +223,48 @@ class TestKeyctlWarning(BackendCase):
 
 class TestRecording(BackendCase):
     def test_the_name_is_appended_and_no_other_line_changes(self):
-        self.pick_world("keychain")
+        self.pick_world(BACKEND)
         self.settings("# note", "REQUIRED_TOOLS=git", 'REPO=""')
         done = self.preflight()
         self.assert_exit(done, 0)
-        self.assertEqual(self.settings_lines(), ["# note", "REQUIRED_TOOLS=git", 'REPO=""', "SECRET_BACKEND=keychain"])
+        self.assertEqual(
+            self.settings_lines(), ["# note", "REQUIRED_TOOLS=git", 'REPO=""', f"SECRET_BACKEND={BACKEND}"]
+        )
 
     def test_a_file_with_no_final_newline_still_gets_its_own_line(self):
-        self.pick_world("keychain")
+        self.pick_world(BACKEND)
         (self.dir / "team.env").write_text("REQUIRED_TOOLS=git")
         self.preflight()
-        self.assertEqual(self.settings_lines(), ["REQUIRED_TOOLS=git", "SECRET_BACKEND=keychain"])
+        self.assertEqual(self.settings_lines(), ["REQUIRED_TOOLS=git", f"SECRET_BACKEND={BACKEND}"])
 
     def test_an_existing_line_is_replaced_in_place(self):
-        self.pick_world("keychain")
+        self.pick_world(BACKEND)
         self.settings("A=1", "SECRET_BACKEND=keyctl", "B=2")
         self.preflight()
-        self.assertEqual(self.settings_lines(), ["A=1", "SECRET_BACKEND=keychain", "B=2"])
+        self.assertEqual(self.settings_lines(), ["A=1", f"SECRET_BACKEND={BACKEND}", "B=2"])
 
     def test_every_matching_line_collapses_into_one_where_the_first_was(self):
-        self.pick_world("keychain")
+        self.pick_world(BACKEND)
         self.settings("A=1", "export SECRET_BACKEND=pass", "B=2", "  SECRET_BACKEND=op", "C=3")
         self.preflight()
-        self.assertEqual(self.settings_lines(), ["A=1", "SECRET_BACKEND=keychain", "B=2", "C=3"])
+        self.assertEqual(self.settings_lines(), ["A=1", f"SECRET_BACKEND={BACKEND}", "B=2", "C=3"])
 
     def test_a_commented_line_is_not_replaced(self):
-        self.pick_world("keychain")
+        self.pick_world(BACKEND)
         self.settings("# SECRET_BACKEND=pass", "A=1")
         self.preflight()
-        self.assertEqual(self.settings_lines(), ["# SECRET_BACKEND=pass", "A=1", "SECRET_BACKEND=keychain"])
+        self.assertEqual(self.settings_lines(), ["# SECRET_BACKEND=pass", "A=1", f"SECRET_BACKEND={BACKEND}"])
 
     def test_what_is_recorded_is_the_name_the_helper_printed(self):
+        skip_on_windows("keyctl is a Linux backend, so no Windows host names it")
         self.world("keyctl")
         self.env["AGENT_SECRET_BACKEND"] = "keyctl"
-        self.settings("SECRET_BACKEND=keychain", "REQUIRED_TOOLS=git")
+        self.settings(f"SECRET_BACKEND={BACKEND}", "REQUIRED_TOOLS=git")
         self.preflight()
         self.assertEqual(self.settings_lines(), ["SECRET_BACKEND=keyctl", "REQUIRED_TOOLS=git"])
 
     def test_a_second_run_changes_nothing(self):
-        self.pick_world("keychain")
+        self.pick_world(BACKEND)
         self.settings("REQUIRED_TOOLS=git")
         self.preflight()
         first = self.text()
@@ -261,7 +272,8 @@ class TestRecording(BackendCase):
         self.assertEqual(self.text(), first)
 
     def test_the_file_keeps_its_mode_and_leaves_no_temp_file(self):
-        self.pick_world("keychain")
+        skip_on_windows("Windows has no POSIX file modes to keep")
+        self.pick_world(BACKEND)
         for mode in (0o600, 0o640):
             with self.subTest(mode=oct(mode)):
                 path = self.settings("REQUIRED_TOOLS=git")
@@ -271,7 +283,8 @@ class TestRecording(BackendCase):
                 self.assertEqual(sorted(p.name for p in self.dir.iterdir()), ["team.env"])
 
     def test_a_symlink_at_the_temp_name_is_not_followed(self):
-        self.pick_world("keychain")
+        skip_on_windows("Windows has no execv that keeps the pid, and creating a symlink needs a privilege")
+        self.pick_world(BACKEND)
         self.settings("REQUIRED_TOOLS=git")
         victim = self.root / "victim"
         victim.write_text("untouched\n")
@@ -292,13 +305,14 @@ class TestRecording(BackendCase):
         self.assert_exit(done, 0)
         self.assertEqual(victim.read_text(), "untouched\n")
         self.assertFalse((self.dir / "team.env").is_symlink())
-        self.assertIn("SECRET_BACKEND=keychain", self.settings_lines())
+        self.assertIn(f"SECRET_BACKEND={BACKEND}", self.settings_lines())
 
     @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root writes to a read-only directory")
     def test_a_file_that_cannot_be_written_warns_and_the_other_checks_still_run(self):
-        self.pick_world("keychain")
+        skip_on_windows("a Windows directory mode does not stop a write")
+        self.pick_world(BACKEND)
         path = self.settings(f"SECRETS={SERVICE}")
-        self.seed("keychain", SERVICE)
+        self.put(SERVICE, VALUE)
         (self.dir / "app.env").write_text("KEY=value\n")
         before = self.text()
         self.dir.chmod(0o555)
@@ -306,39 +320,40 @@ class TestRecording(BackendCase):
         done = self.preflight()
         self.assert_exit(done, 1)
         self.line(done, "WARN", "SECRET_BACKEND", str(path))
-        self.line(done, "OK", "keychain", SERVICE)
+        self.line(done, "OK", BACKEND, SERVICE)
         self.line(done, "FAIL", "plaintext env file app.env")
         self.assertEqual(self.text(), before)
 
     def test_preflight_env_is_recorded_when_there_is_no_team_env(self):
-        self.pick_world("keychain")
+        self.pick_world(BACKEND)
         self.settings("REQUIRED_TOOLS=git", name="preflight.env")
         self.preflight()
-        self.assertEqual(self.settings_lines("preflight.env"), ["REQUIRED_TOOLS=git", "SECRET_BACKEND=keychain"])
+        self.assertEqual(self.settings_lines("preflight.env"), ["REQUIRED_TOOLS=git", f"SECRET_BACKEND={BACKEND}"])
 
     def test_team_env_is_the_one_recorded_when_both_exist(self):
-        self.pick_world("keychain")
+        self.pick_world(BACKEND)
         self.settings("A=1")
         self.settings("B=2", name="preflight.env")
         self.preflight()
-        self.assertIn("SECRET_BACKEND=keychain", self.settings_lines())
+        self.assertIn(f"SECRET_BACKEND={BACKEND}", self.settings_lines())
         self.assertEqual(self.settings_lines("preflight.env"), ["B=2"])
 
     def test_the_file_given_is_the_one_recorded(self):
-        self.pick_world("keychain")
+        self.pick_world(BACKEND)
         path = self.settings("REQUIRED_TOOLS=git", name="custom.env")
         done = self.preflight(str(path))
-        self.assertEqual(self.settings_lines("custom.env"), ["REQUIRED_TOOLS=git", "SECRET_BACKEND=keychain"])
+        self.assertEqual(self.settings_lines("custom.env"), ["REQUIRED_TOOLS=git", f"SECRET_BACKEND={BACKEND}"])
         self.assertNotIn("team.env", [p.name for p in self.dir.iterdir()], done.stdout)
 
     def test_with_no_settings_file_nothing_is_written_and_the_line_says_so(self):
-        self.pick_world("keychain")
+        self.pick_world(BACKEND)
         done = self.preflight()
         self.assert_exit(done, 0)
-        self.line(done, "OK", "secret backend", "keychain")
+        self.line(done, "OK", "secret backend", BACKEND)
         self.assertEqual(list(self.dir.iterdir()), [])
 
     def test_a_failed_backend_check_records_nothing(self):
+        skip_on_windows("a Windows host always has a backend, so its check cannot fail for lack of one")
         self.world()
         self.settings("REQUIRED_TOOLS=git")
         before = self.text()
@@ -346,9 +361,9 @@ class TestRecording(BackendCase):
         self.assertEqual(self.text(), before)
 
     def test_a_secret_value_never_reaches_the_settings_file(self):
-        self.pick_world("keyctl")
+        self.pick_world(BACKEND)
         self.settings(f"SECRETS={SERVICE}")
-        self.seed("keyctl", SERVICE)
+        self.put(SERVICE, VALUE)
         done = self.preflight()
         self.assert_exit(done, 0)
         self.assert_hidden(done)

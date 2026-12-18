@@ -231,8 +231,11 @@ class TestLogin(PreflightCase):
         done = self.preflight()
         self.assertEqual(done.code, FAILED, done.text)
         self.assert_only_login_status()
-        # on Windows the fake codex also fails the sandbox level check
-        [line] = [line for line in starting("FAIL", done.out) if "login" in line]
+        fails = starting("FAIL", done.out)
+        if sys.platform == "win32":
+            # preflight also fails the sandbox level check there, which this test doesn't set up
+            fails = [line for line in fails if "login" in line]
+        [line] = fails
         self.assertIn("codex login --device-auth", line)
         self.assertIn("printenv OPENAI_API_KEY | codex login --with-api-key", line)
 
