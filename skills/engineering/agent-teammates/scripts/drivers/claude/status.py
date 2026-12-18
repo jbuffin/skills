@@ -35,7 +35,10 @@ def run(argv):
             continue
         transcript = transcript_of(team, session_id) if session_id in registered else ""
         activity = str(int(os.path.getmtime(transcript))) if transcript else "-"
-        state = row.get("state") or "-" if session_id in running else "retired"
+        state = row.get("state") or "-"
+        # the plain listing holds only active sessions; one finished (`done`) and gone from it was retired
+        if session_id not in running and state == "done":
+            state = "retired"
         print(session_id, row.get("status") or "-", state, activity)
     return 0
 

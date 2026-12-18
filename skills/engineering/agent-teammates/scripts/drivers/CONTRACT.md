@@ -46,7 +46,7 @@ Prints one line per known session: `<session-id> <status> <state> <last-activity
 - `blocked`: its turn ended, or it waits on a prompt; two polls in a row fire `BLOCKED`.
 - `done`: its turn ended normally; counts like `blocked` (no `.done` marker yet).
 - anything else: resets the `BLOCKED` count and fires nothing but `STALE`.
-- `stopped`, `failed`, `missing`, `retired`: the session is gone; `GONE` fires, even after a fresh `.done` marker (the marker still hides `BLOCKED`, `STALL` and `STALE`). `retired` means the harness stopped an idle session to free memory and can start it again with `resume`. A harness whose process exits when a turn ends must report that as `blocked` or `done`, never `stopped` or `failed`.
+- `stopped`, `failed`, `missing`, `retired`: the session is gone; `GONE` fires, even after a fresh `.done` marker (the marker still hides `BLOCKED`, `STALL` and `STALE`). `retired` means the harness stopped an idle session to free memory, leaving it finished (`done`) and no longer active, and can start it again with `resume`. A harness whose process exits when a turn ends must report that as `blocked` or `done`, never `stopped` or `failed`.
 
 ### tail
 

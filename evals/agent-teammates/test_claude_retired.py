@@ -47,6 +47,13 @@ class TestStatus(RetiredCase):
         self.retire()
         self.assertEqual([row[:3] for row in self.status()], [[SESSION, "idle", "retired"]])
 
+    def test_a_session_only_the_all_listing_has_keeps_a_state_other_than_done(self):
+        self.w.register("alpha", session_id=SESSION)
+        for state in ("stopped", "failed"):
+            with self.subTest(state=state):
+                self.listings(every=[session(state)])
+                self.assertEqual([row[:3] for row in self.status()], [[SESSION, "idle", state]])
+
     def test_a_session_in_both_listings_keeps_its_state(self):
         self.w.register("alpha", session_id=SESSION)
         self.listings(live=[session("working")])
@@ -101,7 +108,7 @@ class TestWatchdog(RetiredCase):
                 elif state == "missing":
                     self.listings()
                 else:
-                    self.listings(live=[session(state)])
+                    self.listings(every=[session(state)])
                 self.assertEqual(self.watch(), [f"GONE alpha {SESSION} {state}"])
 
     def test_a_live_idle_session_is_blocked_after_two_polls_and_never_gone(self):
@@ -185,8 +192,8 @@ class TestRetask(RetiredCase):
         self.launch("--role", "reviewer")
         for label, listing in (
             ("live", {"live": [session("working")]}),
-            ("stopped", {"live": [session("stopped")]}),
-            ("failed", {"live": [session("failed")]}),
+            ("stopped", {"every": [session("stopped")]}),
+            ("failed", {"every": [session("failed")]}),
             ("missing", {}),
         ):
             with self.subTest(state=label):
@@ -244,6 +251,33 @@ class TestRetask(RetiredCase):
         self.assertEqual(len(denies or []), 2, launched)
         self.retire()
         self.assertEqual(self.values(self.resumed()["argv"], "--disallowedTools"), denies)
+
+    def test_a_resume_state_that_does_not_say_read_only_refuses_the_resume(self):
+        self.launch("--read-only", "--role", "reviewer")
+        self.retire()
+        state = self.w.team / f"claude-{SESSION}.json"
+        before = self.w.registry()
+        for label, content in (("no key", {"model": "haiku"}), ("not a bool", {"read_only": "no"})):
+            with self.subTest(state=label):
+                state.write_text(json.dumps(content), encoding="utf-8")
+                done = self.retask()
+                self.assertEqual((done.code, self.resumes()), (1, []), done.text)
+                self.assertEqual(self.w.registry(), before)
+
+    def test_a_teammate_launched_without_resume_state_is_not_resumed(self):
+        self.launch("--role", "reviewer")
+        self.retire()
+        (self.w.team / f"claude-{SESSION}.json").unlink()
+        done = self.retask()
+        self.assertEqual((done.code, self.resumes()), (1, []), done.text)
+
+    def test_a_failed_resume_never_exits_with_a_code_retask_gives_a_meaning(self):
+        self.launch("--role", "reviewer")
+        self.retire()
+        for code in ("4", "9"):
+            with self.subTest(claude_exit=code):
+                self.w.ctl_write("claude-bg.rc", code)
+                self.assertEqual(self.retask().code, 1)
 
     def test_the_resume_of_a_writing_teammate_denies_nothing(self):
         launched = self.launch("--role", "reviewer")
