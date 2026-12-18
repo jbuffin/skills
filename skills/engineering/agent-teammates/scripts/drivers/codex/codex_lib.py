@@ -22,9 +22,12 @@ import supervisor
 from team_env import Team, child_env, main, read_env_file, transcript_activity, usage, utf8_stdio
 
 __all__ = [
+    "DETECTOR_FIX",
     "LEVEL_FIX",
+    "MAX_STDERR",
     "Session",
     "Team",
+    "clean_lines",
     "codex_env",
     "codex_home",
     "codex_on_path",
@@ -53,10 +56,13 @@ DRIVER_DIR = Path(__file__).resolve().parent
 SESSION_ID = re.compile(r"[A-Za-z0-9._-]+")
 TERM_WAIT = 50
 TERM_POLL = 0.1
+MAX_STDERR = 300
 LEVELS = ("none", "unelevated", "mxc", "elevated")
 LEVEL_FIX = (
     'set `windows.sandbox` in Codex\'s config.toml to "mxc", "unelevated", or "elevated" after its one-time setup'
 )
+
+DETECTOR_FIX = "the level can't be read over SSH; run preflight from a console session"
 
 
 def home_dir():
@@ -90,7 +96,7 @@ def secret_args(team):
 
 
 def detected_level(env, workdir=None):
-    """The Windows sandbox level inside `codex sandbox` read-only; "none" when it can't be told."""
+    """(level, None) from a read-only `codex sandbox` run, or (None, the failure to quote) when the run fails."""
     user = sandbox_level.user_name() if os.name == "nt" else getpass.getuser()
     # sys.executable, because `py -3` finds no Python inside MXC
     argv = ["codex", "sandbox", "-c", f"sandbox_mode={toml_str('read-only')}", "--"]
@@ -108,10 +114,26 @@ def detected_level(env, workdir=None):
             errors="replace",
             check=False,
         )
-    except OSError:
-        return "none"
+    except OSError as err:
+        return None, detector_failure_note(str(err))
     level = done.stdout.strip()
-    return level if done.returncode == 0 and level in LEVELS else "none"
+    if done.returncode == 0 and level in LEVELS:
+        return level, None
+    return None, detector_failure_note(done.stderr, done.stdout)
+
+
+def clean_lines(text):
+    """The text's lines without control sequences, since a line reaches a terminal and an agent."""
+    return ("".join(c for c in line if c.isprintable()).strip() for line in text.splitlines())
+
+
+def detector_failure_note(stderr, stdout=""):
+    """The failed detector run's last nonblank stderr line, else stdout line, to quote."""
+    for text in (stderr, stdout):
+        last = next((line for line in reversed(list(clean_lines(text))) if line), "")
+        if last:
+            return last[:MAX_STDERR]
+    return "no output"
 
 
 def read_only_refusal(team, ro, workdir):
@@ -120,7 +142,13 @@ def read_only_refusal(team, ro, workdir):
         return None
     if not os.path.isdir(workdir):
         return f"codex: the working directory {workdir} is gone"
-    level = detected_level(codex_env(team), workdir)
+    level, failure = detected_level(codex_env(team), workdir)
+    if level is None:
+        # a read-only turn never starts on an unknown level
+        return (
+            f"codex: the sandbox level detector run failed ({failure}), so a read-only turn can't be isolated; "
+            f"{DETECTOR_FIX}"
+        )
     if level == "none":
         return f"codex: the Windows sandbox level is none, so a read-only turn isn't isolated; {LEVEL_FIX}"
     if level == "unelevated":

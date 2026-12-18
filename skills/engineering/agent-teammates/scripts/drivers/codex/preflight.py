@@ -13,8 +13,11 @@ import sys
 import tempfile
 
 from codex_lib import (
+    DETECTOR_FIX,
     LEVEL_FIX,
+    MAX_STDERR,
     Team,
+    clean_lines,
     codex_env,
     codex_on_path,
     detected_level,
@@ -35,7 +38,6 @@ FORBIDDEN = 2
 PROMPT = 1
 DOCS = "https://developers.openai.com/codex/sandboxing"
 PANIC_HEADER = re.compile(r"thread '.*panicked at ")
-MAX_STDERR = 300
 INSTALL_BWRAP = "`apt install bubblewrap` or `dnf install bubblewrap`"
 
 
@@ -273,17 +275,18 @@ def sandbox_fix(stderr):
 
 
 def error_line(stderr):
-    # the line reaches a terminal and an agent, so no control sequences
-    lines = ("".join(c for c in line if c.isprintable()).strip() for line in stderr.splitlines())
-    return next((line for line in lines if line and not PANIC_HEADER.match(line)), "")[:MAX_STDERR]
+    return next((line for line in clean_lines(stderr) if line and not PANIC_HEADER.match(line)), "")[:MAX_STDERR]
 
 
 def check_windows_sandbox(env):
     """The detected level and a real writer run; returns 1 when there's no sandbox or writers can't start."""
-    level = detected_level(env)
+    level, failure = detected_level(env)
     rw_code, _, rw_err = codex_sandbox(env, "workspace-write", sys.executable, "-c", "pass")
     broken = []
-    if level == "none":
+    if level is None:
+        # the failure is the detector's, so no `windows.sandbox` fix even when the writer run fails too
+        broken.append(f"the sandbox level detector run failed ({failure}), so read-only roles can't be checked")
+    elif level == "none":
         broken.append("the Windows sandbox level is none, so read-only roles aren't isolated")
     elif level == "unelevated":
         print(
@@ -293,7 +296,7 @@ def check_windows_sandbox(env):
     if rw_code != 0:
         broken.append(f"a workspace-write run exited {rw_code}, so writers can't start: {error_line(rw_err)}")
     if broken:
-        fix = LEVEL_FIX if level == "none" else f"see {DOCS}"
+        fix = DETECTOR_FIX if level is None else LEVEL_FIX if level == "none" else f"see {DOCS}"
         print(f"FAIL  codex sandbox: {'; '.join(broken)}. Fix: {fix}")
         return 1
     if level != "unelevated":
