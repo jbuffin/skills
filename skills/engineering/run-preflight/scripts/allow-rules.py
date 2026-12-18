@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """usage: allow-rules.py <rule-form> <skill-dir> <script>...
-       allow-rules.py copilot <attended|unattended> <skill-dir> [--secrets]
+       allow-rules.py copilot unattended <skill-dir>... --run-dir <run-dir> [--secrets]
+       allow-rules.py copilot attended <skill-dir>
 <rule-form> is claude-bash, claude-powershell or codex.
 """
 
@@ -12,8 +13,10 @@ import sys
 
 FORMS = {"claude-bash": "Bash", "claude-powershell": "PowerShell", "codex": "prefix_rule"}
 MIN_ARGS = 3
-COPILOT_MIN_ARGS = 2
 DRIVE_LETTER = re.compile(r"[A-Za-z]:[\\/]")
+DRIVE_ROOT = re.compile(r"[A-Za-z]:[\\/]+")
+# A printed --add-dir line gets pasted into a shell: no line splitting, quoting or expansion characters.
+UNSAFE = re.compile(r'[\x00-\x1f\x7f"$`]')
 # A rule on any of these would let an agent read or replace a secret.
 NO_RULE = {
     "secret-run.py": "pin its rule by hand to one service, variable and consumer",
@@ -48,19 +51,57 @@ def rules(form: str, skill_dir: str, script: str) -> list[str]:
     return [f"{FORMS[form]}({interpreter} {spelling}:*)" for spelling in typed]
 
 
+def copilot_args(args: list[str]) -> tuple[list[str], str, bool] | None:
+    """Split an unattended command line into skill directories, run directory and secrets flag."""
+    skill_dirs: list[str] = []
+    run_dir = ""
+    secrets = False
+    rest = iter(args)
+    for arg in rest:
+        if arg == "--secrets":
+            secrets = True
+        elif arg == "--run-dir":
+            run_dir = next(rest, "")
+            if not run_dir or run_dir.startswith("-") or UNSAFE.search(run_dir):
+                return None
+        elif arg.startswith("-") or UNSAFE.search(arg):
+            return None
+        else:
+            skill_dirs.append(arg)
+    if not skill_dirs or not run_dir:
+        return None
+    return skill_dirs, run_dir, secrets
+
+
 def copilot(args: list[str]) -> int:
-    """Print an unattended lead's rule and its warnings; an attended lead gets none."""
-    lead, skill_dir, *flags = args if len(args) >= COPILOT_MIN_ARGS else ("", "")
-    if lead not in ("attended", "unattended") or skill_dir.startswith("-") or flags not in ([], ["--secrets"]):
-        print(__doc__, end="", file=sys.stderr)
-        return 5
-    if lead == "attended":
+    """Print an unattended lead's rule, its --add-dir lines and warnings; an attended lead gets none."""
+    lead, *rest = args or [""]
+    if lead == "attended" and rest[1:] in ([], ["--secrets"]) and rest and not rest[0].startswith("-"):
         print("no rule: Copilot's own prompt handles it", file=sys.stderr)
         return 0
-    rule = "shell(python)" if DRIVE_LETTER.match(skill_dir) else "shell(python3)"
+    parsed = copilot_args(rest) if lead == "unattended" else None
+    if parsed is None:
+        print(__doc__, end="", file=sys.stderr)
+        return 5
+    skill_dirs, run_dir, secrets = parsed
+    directories: list[str] = []
+    for directory in (*skill_dirs, run_dir):
+        trimmed = directory.rstrip("/\\")
+        if not trimmed or DRIVE_ROOT.fullmatch(directory):
+            trimmed = directory
+        if trimmed not in directories:
+            directories.append(trimmed)
+    # A Windows pipe defaults to a code page that can't hold every user folder name.
+    sys.stdout.reconfigure(encoding="utf-8")
+    rule = "shell(python)" if DRIVE_LETTER.match(skill_dirs[0]) else "shell(python3)"
     print(rule)
+    spelled = [f'"{d}"' if " " in d else d for d in directories]
+    for spelling in spelled:
+        print(f"--add-dir {spelling}")
     print(f"WARN  {rule} lets any Python code run")
-    if flags:
+    for spelling in spelled:
+        print(f"WARN  --add-dir {spelling} lets the Copilot lead read and write everything in it")
+    if secrets:
         print("WARN  the Copilot lead can read every secret in the run, not only through the pinned consumers")
     return 0
 
