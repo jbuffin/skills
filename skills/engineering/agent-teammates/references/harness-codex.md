@@ -65,7 +65,7 @@ On Windows, outside an Admiral ship, the driver detects the Windows sandbox leve
 | `unelevated` (restricted token, no job or AppContainer) | `WARN` | goes on, with a `WARN` on stderr |
 | `mxc`, `elevated` | `OK` | goes on |
 
-Over key-auth SSH, Codex's Windows sandbox may not start (seen on Codex CLI 0.175.0): the detector run fails and the level reads as unknown at every `windows.sandbox` setting. Run Codex leads and teammates from a console session.
+Over key-auth SSH, Codex's Windows sandbox may not start (seen on Codex CLI 0.175.0): the detector run fails and the level reads as unknown at each sandbox setting (`mxc`, `unelevated`, `elevated`). Run Codex leads and teammates from a console session.
 
 To fix a refusal for level `none`, set `windows.sandbox` in Codex's `config.toml` to `mxc`, `unelevated`, or `elevated` after its one-time setup, then run the same command again. A refusal that says the detector run failed has no such fix: don't retry, and tell the engineer to run the lead from a console session.
 

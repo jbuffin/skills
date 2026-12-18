@@ -142,10 +142,11 @@ class SandboxCase(WorldCase):
         self.w.ctl_write("codex.sandbox.level.rc", str(rc))
         self.w.ctl_write("codex.sandbox.level.stderr", stderr)
 
-    def assert_detector_failure(self, line, stderr):
-        """A line that says the detector run failed, quotes its last stderr line and sets no `windows.sandbox`."""
+    def assert_detector_failure(self, line, stderr, stdout=""):
+        """A line that says the detector run failed, quotes its last stderr (else stdout) line and sets no setting."""
+        quoted = next((text.splitlines()[-1] for text in (stderr, stdout) if text.strip()), "no output")
         self.assertIn("detector", line)
-        self.assertIn(stderr.splitlines()[-1], line)
+        self.assertIn(quoted, line)
         self.assertNotIn("windows.sandbox", line)
 
     def argvs(self, command):
@@ -225,8 +226,9 @@ class TestWindowsPreflight(PreflightCase):
 
     def test_a_run_that_reads_no_level_fails_as_a_detector_failure(self):
         cases = {
-            "garbage": ("Access is denied.", 0, ""),
-            "nothing": ("", 0, "the detector printed nothing"),
+            "garbage with no stderr": ("Access is denied.", 0, ""),
+            "garbage with stderr": ("Access is denied.", 0, "the detector printed garbage"),
+            "no output at all": ("", 0, ""),
             "a level from a failed run": ("mxc", 1, "the run was cut short"),
             **{case: ("", 1, err) for case, err in FAILED_RUNS.items()},
         }
@@ -234,9 +236,7 @@ class TestWindowsPreflight(PreflightCase):
             with self.subTest(case):
                 self.level(printed, rc, err)
                 line = self.assert_sandbox_line(self.preflight(), "FAIL", 1)
-                self.assertIn("detector", line)
-                self.assertNotIn("windows.sandbox", line)
-                self.assertIn(err.splitlines()[-1] if err else "detector", line)
+                self.assert_detector_failure(line, err, printed)
                 self.assertIn("console", line)
 
     def test_a_detector_failure_with_failing_writers_still_names_no_setting(self):
