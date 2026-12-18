@@ -70,7 +70,7 @@ Reserved for drivers that declare `SEND=script` (read by `retask.py`). Gives the
 
 `resume <team-dir> <session-id> <workdir> <message-file>` (optional)
 
-For a `SEND=tool` driver whose `status` can report `retired`. Starts the retired session again in `<workdir>` with the flags its launch used, told to read `<message-file>`, and returns once it has started. `retask.py` calls it only when `status` reports the session `retired`, then records the re-task; a non-zero exit records nothing and is `retask.py`'s own. A driver without `resume` leaves `retask.py` at exit 4.
+For a `SEND=tool` driver whose `status` can report `retired`. Starts the retired session again in `<workdir>` with the flags its launch used, told to read `<message-file>`, and exits 0 only once the original session is live again, not merely once the harness started something. `retask.py` calls it only when `status` reports the session `retired`, then records the re-task; a non-zero exit records nothing and is `retask.py`'s own. A driver without `resume` leaves `retask.py` at exit 4.
 
 ### advisor-probe
 
