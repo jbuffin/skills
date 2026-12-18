@@ -191,7 +191,7 @@ class TestCloseRetaskTail(LockCase):
 
     def test_tail_of_a_locked_codex_boat_in_a_claude_ship_takes_the_raw_transcript_path(self):
         transcript = self.w.root / "boat.jsonl"
-        transcript.write_text("line one\nline two\nline three\n")
+        transcript.write_bytes(b"line one\nline two\nline three\n")
         self.six_column_row("impl", "codex")
         self.w.boats(boat("impl", "underway", transcript=str(transcript)))
         done = self.w.run(TAIL, self.w.team, "impl", "2", ship=SHIP)

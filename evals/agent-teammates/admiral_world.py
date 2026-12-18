@@ -446,14 +446,28 @@ class World:
         self.write_team_env()
 
     def install(self, name, template, **fmt):
-        write_fake(self.bin, name, template.format(python=sys.executable, **fmt))
+        source = template.format(python=sys.executable, **fmt)
+        write_fake(self.bin, name, source)
+        if sys.platform == "win32" and name in ("codex", "copilot"):
+            self.npm_shim(name, source)
+
+    def npm_shim(self, name, source):
+        """Make `name.cmd` an npm shim over a `node.exe` that is really Python: the only .cmd the supervisor runs."""
+        script = self.bin / "fake-src" / f"{name}.js"
+        script.write_text(source, encoding="utf-8")
+        (self.bin / f"{name}.cmd").write_bytes(f'@ECHO off\r\nnode "%~dp0\\fake-src\\{name}.js" %*\r\n'.encode())
+        node = self.bin / "node.exe"
+        if not node.exists():
+            shutil.copy(sys.executable, node)
+            # a copied python.exe finds its standard library through the pyvenv.cfg beside it
+            (self.bin / "pyvenv.cfg").write_text(f"home = {Path(sys.executable).parent}\n", encoding="utf-8")
 
     def uninstall(self, name):
         for launcher in (name, f"{name}.cmd"):
             (self.bin / launcher).unlink()
 
     def ctl_write(self, name, text):
-        (self.ctl / name).write_text(text)
+        (self.ctl / name).write_text(text, encoding="utf-8")
 
     def claude_config(self, data, config_dir=None):
         """Write Claude Code's .claude.json: in `config_dir` when given, else in HOME."""
@@ -514,6 +528,8 @@ class World:
             stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             check=False,
             timeout=timeout,
             cwd=cwd,
@@ -542,12 +558,12 @@ class World:
 
     def prompt(self, name, text="do the job\n"):
         path = self.team / "prompts" / f"{name}.md"
-        path.write_text(text)
+        path.write_text(text, encoding="utf-8")
         return path
 
     def message(self, text="next job\n"):
         path = self.root / "message.md"
-        path.write_text(text)
+        path.write_text(text, encoding="utf-8")
         return path
 
     def register(self, name, session_id=None, epoch=None, viewer="-"):
@@ -639,6 +655,8 @@ class Running:
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
+            encoding="utf-8",
+            errors="replace",
             start_new_session=True,
         )
         self.lines = []
@@ -668,7 +686,12 @@ class Running:
         # the whole group, as a child left behind holds the pipe open; a reaped run with a closed pipe has none left
         if self.proc.returncode is None or self.reader.is_alive():
             with contextlib.suppress(OSError):
-                os.killpg(self.proc.pid, signal.SIGTERM)
+                if sys.platform == "win32":
+                    subprocess.run(
+                        ["taskkill", "/F", "/T", "/PID", str(self.proc.pid)], capture_output=True, check=False
+                    )
+                else:
+                    os.killpg(self.proc.pid, signal.SIGTERM)
         self.proc.wait(timeout=15)
         self.reader.join(timeout=15)
         self.proc.stdout.close()

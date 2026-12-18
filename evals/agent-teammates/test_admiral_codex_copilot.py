@@ -18,6 +18,8 @@ from admiral_world import (
     split_launch,
 )
 
+from evals.helpers import skip_on_windows
+
 LAUNCH = SCRIPTS / "launch-teammate.py"
 TAIL = SCRIPTS / "teammate-tail.py"
 RETASK = SCRIPTS / "retask.py"
@@ -28,7 +30,10 @@ FAILED = 1
 USAGE = 5
 NOT_LISTED = 3
 
-COPILOT_TOOLS = ["bash", "view", "edit", "create", "glob", "grep"]
+AUTOPILOT = "Admiral takes no Codex or Copilot crew boats under autopilot on Windows"
+# Copilot has no bash tool on Windows
+SHELL = "powershell" if sys.platform == "win32" else "bash"
+COPILOT_TOOLS = [SHELL, "view", "edit", "create", "glob", "grep"]
 COPILOT_DENIES = [
     "shell(git push:*)",
     "shell(gh pr merge:*)",
@@ -39,7 +44,7 @@ COPILOT_DENIES = [
 # what drivers/copilot gives a read-only teammate outside a ship
 COPILOT_READ_ONLY = [
     "--available-tools",
-    "bash",
+    SHELL,
     "view",
     "glob",
     "grep",
@@ -148,11 +153,13 @@ class TestCodexWriterLaunch(LaunchCase):
         )
 
     def test_under_autopilot_a_writer_is_still_a_crew_boat(self):
+        skip_on_windows(AUTOPILOT)
         _, _, flags, _ = self.crew_launched("--role", "test-writer", ADMIRAL_AUTOPILOT="1")
         self.assertEqual(flags["--harness"], ["codex"])
         self.assertEqual(self.w.calls("codex"), [])
 
     def test_a_boat_admiral_refuses_stops_the_launch_with_its_reason(self):
+        skip_on_windows(AUTOPILOT)
         self.w.ctl_write("launch.rc", "1")
         self.w.ctl_write("launch.msg", "admiral: risk codex-autopilot is not accepted; don't relaunch\n")
         done = self.launch("--role", "test-writer", ADMIRAL_AUTOPILOT="1")
@@ -188,6 +195,7 @@ class TestCopilotWriterLaunch(LaunchCase):
         self.assertEqual(self.w.calls("copilot"), [])
 
     def test_under_autopilot_a_writer_is_still_a_crew_boat(self):
+        skip_on_windows(AUTOPILOT)
         _, _, flags, _ = self.crew_launched("--role", "test-writer", ADMIRAL_AUTOPILOT="1")
         self.assertEqual(flags["--harness"], ["copilot"])
         self.assertEqual(self.w.calls("copilot"), [])
@@ -242,6 +250,7 @@ class TestCodexReadOnlyLaunch(LaunchCase):
         self.assertIn("model_reasoning_effort=high", [unquoted(a) for a in args])
 
     def test_under_autopilot_a_crew_member_reviewer_is_a_boat_too(self):
+        skip_on_windows(AUTOPILOT)
         _, _, flags, args = self.crew_launched(
             "--read-only", "--role", "reviewer", "--member", "crew-lead", ADMIRAL_AUTOPILOT="1"
         )
@@ -277,6 +286,7 @@ class TestCopilotReadOnlyLaunch(LaunchCase):
         self.assertEqual(args[args.index("--reasoning-effort") + 1], "high")
 
     def test_under_autopilot_a_crew_member_reviewer_is_a_boat_too(self):
+        skip_on_windows(AUTOPILOT)
         _, _, flags, args = self.crew_launched(
             "--read-only", "--role", "reviewer", "--member", "crew-lead", ADMIRAL_AUTOPILOT="1"
         )
@@ -284,6 +294,7 @@ class TestCopilotReadOnlyLaunch(LaunchCase):
         self.assert_read_only(args)
 
     def test_a_boat_admiral_refuses_is_not_replaced_by_a_session_of_its_own(self):
+        skip_on_windows(AUTOPILOT)
         self.w.ctl_write("launch.rc", "1")
         self.w.ctl_write("launch.msg", 'admiral: --arg "--allow-tool" is refused\n')
         done = self.launch("--read-only", "--role", "reviewer", ADMIRAL_AUTOPILOT="1")
@@ -292,6 +303,20 @@ class TestCopilotReadOnlyLaunch(LaunchCase):
         self.assertIn('"--allow-tool" is refused', done.text)
         self.assertEqual(self.w.calls("copilot"), [])
         self.assertEqual(self.w.registry(), [])
+
+
+class TestAutopilotOnWindows(LaunchCase):
+    """Under autopilot Admiral refuses Codex and Copilot boats on Windows, so the launch stops before it."""
+
+    def test_a_codex_or_copilot_launch_exits_1_and_launches_nothing(self):
+        self.w.fake_platform("win32")
+        for harness in ("codex", "copilot"):
+            with self.subTest(harness):
+                self.w.write_team_env(harness=harness)
+                done = self.launch("--role", "test-writer", ADMIRAL_AUTOPILOT="1")
+                self.assertEqual(done.code, FAILED, done.text)
+                self.assertIn("autopilot", done.text)
+                self.assertEqual(self.w.crew_calls("launch"), [])
 
 
 class TestCopilotBoatShellToolOnWindows(LaunchCase):
@@ -351,7 +376,7 @@ class TestCodexRawTail(WorldCase):
     def transcript(self, lines):
         path = self.w.root / "transcripts" / "rollout-2026-10-25T10-00-00-abc.jsonl"
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("".join(line + "\n" for line in lines))
+        path.write_text("".join(line + "\n" for line in lines), encoding="utf-8", newline="")
         return path
 
     def tail(self, path, n):

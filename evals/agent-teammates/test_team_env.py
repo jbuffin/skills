@@ -15,8 +15,9 @@ BAD_CALL = 5
 
 class LaunchCase(WorldCase):
     def launch(self, name, role="reviewer"):
-        self.w.prompt(name)
-        return self.w.run(LAUNCH, "--role", role, self.w.team, name, self.w.work, ship=None)
+        # a file name can't hold a newline on Windows, so the prompt has its own name
+        prompt = self.w.prompt("job")
+        return self.w.run(LAUNCH, "--role", role, self.w.team, name, self.w.work, prompt, ship=None)
 
     def bg_calls(self):
         return [c["argv"] for c in self.w.calls("claude") if "--bg" in c["argv"]]
