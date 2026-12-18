@@ -6,12 +6,12 @@ import subprocess
 import sys
 import unittest
 
-from secret_world import POSIX_FAKES, SCRIPTS, TOOL, VALUE, write_executable
+from secret_world import SCRIPTS, TOOL, VALUE, write_executable
 from test_preflight import BACKEND, PREFIX, PreflightCase
 
 from evals.helpers import skip_on_windows
 
-BACKENDS = tuple(TOOL)
+BACKENDS = (BACKEND,) if sys.platform == "win32" else tuple(TOOL)
 SERVICE = PREFIX + "token"
 
 
@@ -19,6 +19,7 @@ class BackendCase(PreflightCase):
     def world(self, *tools):
         """PATH holds only a git that passes and these CLIs, with no backend named."""
         if sys.platform == "win32":
+            self.env.pop("AGENT_SECRET_BACKEND", None)
             return
         for leftover in (*self.bin.iterdir(), *self.stores.iterdir(), *self.creds_dir().glob("*")):
             leftover.unlink()
@@ -28,10 +29,14 @@ class BackendCase(PreflightCase):
         write_executable(self.bin / "git", "#!/bin/sh\nexit 0\n")
 
     def pick_world(self, backend):
-        if sys.platform == "win32":
-            return
-        self.world(TOOL[backend])
+        self.world(*([TOOL[backend]] if backend in TOOL else []))
         self.env["AGENT_SECRET_BACKEND"] = backend
+
+    def stock(self, backend, service):
+        if sys.platform == "win32":
+            self.put(service, VALUE)
+        else:
+            self.seed(backend, service)
 
     def text(self, name="team.env"):
         return (self.dir / name).read_text()
@@ -40,7 +45,6 @@ class BackendCase(PreflightCase):
         return self.text(name).splitlines()
 
 
-@unittest.skipIf(sys.platform == "win32", POSIX_FAKES)
 class TestBackendCheck(BackendCase):
     def test_every_preflight_checks_the_backend_even_with_no_secrets(self):
         for backend in BACKENDS:
@@ -52,6 +56,7 @@ class TestBackendCheck(BackendCase):
                 self.line(done, "OK", "secret backend", backend)
 
     def test_no_backend_fails_naming_the_packages_and_writes_nothing(self):
+        skip_on_windows("Windows always has wincred or dpapi, so detection never finds no backend")
         self.world()
         self.settings(f'SECRETS="{PREFIX}a {PREFIX}b"')
         before = self.text()
@@ -65,6 +70,7 @@ class TestBackendCheck(BackendCase):
         self.assertEqual(sorted(p.name for p in self.dir.iterdir()), ["team.env"])
 
     def test_no_backend_fails_even_with_no_secrets(self):
+        skip_on_windows("Windows always has wincred or dpapi, so detection never finds no backend")
         self.world()
         self.settings("REQUIRED_TOOLS=git")
         done = self.preflight()
@@ -94,14 +100,18 @@ class TestBackendCheck(BackendCase):
     def test_the_recorded_backend_is_the_one_checked(self):
         # secret-tool answers too, and detection ranks it above keyctl.
         self.world("secret-tool", "keyctl")
-        self.settings("SECRET_BACKEND=keyctl", f"SECRETS={SERVICE}")
-        self.seed("keyctl", SERVICE)
+        # on Windows the console session detects wincred, and the item is in dpapi
+        recorded = "dpapi" if sys.platform == "win32" else "keyctl"
+        self.settings(f"SECRET_BACKEND={recorded}", f"SECRETS={SERVICE}")
+        self.stock(recorded, SERVICE)
         done = self.preflight()
         self.assert_exit(done, 0)
-        self.line(done, "OK", "keyctl", SERVICE)
-        self.assertEqual([c for c in self.tool_calls("secret-tool") if SERVICE in c["argv"]], [])
+        self.line(done, "OK", recorded, SERVICE)
+        if sys.platform != "win32":
+            self.assertEqual([c for c in self.tool_calls("secret-tool") if SERVICE in c["argv"]], [])
 
     def test_no_child_gets_a_bare_secret_backend(self):
+        skip_on_windows("it watches the environment keyctl is run with, and keyctl is a Linux backend")
         self.world("keyctl")
         # This git finds no identity when it sees the variable.
         write_executable(self.bin / "git", '#!/bin/sh\n[ -z "${SECRET_BACKEND+set}" ] && echo dummy@example.com\n')
@@ -114,13 +124,14 @@ class TestBackendCheck(BackendCase):
         self.assertEqual({c["secret_backend"] for c in self.tool_calls("keyctl")}, {None})
 
     def test_the_override_beats_the_recorded_backend(self):
-        self.pick_world("keychain")
-        self.settings("SECRET_BACKEND=keyctl", f"SECRETS={SERVICE}")
+        self.pick_world(BACKEND)
+        self.settings(f"SECRET_BACKEND={'wincred' if sys.platform == 'win32' else 'keyctl'}", f"SECRETS={SERVICE}")
         self.put(SERVICE, VALUE)
         done = self.preflight()
         self.assert_exit(done, 0)
-        self.line(done, "OK", "keychain", SERVICE)
-        self.assertEqual(self.tool_calls("keyctl"), [])
+        self.line(done, "OK", BACKEND, SERVICE)
+        if sys.platform != "win32":
+            self.assertEqual(self.tool_calls("keyctl"), [])
 
     def test_no_present_check_runs_before_the_backend_passes(self):
         self.world("keyctl")
@@ -130,14 +141,13 @@ class TestBackendCheck(BackendCase):
         self.assertEqual(self.calls(), [])
 
 
-@unittest.skipIf(sys.platform == "win32", POSIX_FAKES)
 class TestPresentChecks(BackendCase):
     def test_a_present_item_is_ok_for_every_backend(self):
         for backend in BACKENDS:
             with self.subTest(backend=backend):
                 self.pick_world(backend)
                 self.settings(f"SECRETS={SERVICE}")
-                self.seed(backend, SERVICE)
+                self.stock(backend, SERVICE)
                 done = self.preflight()
                 self.assert_exit(done, 0)
                 self.line(done, "OK", backend, SERVICE)
@@ -155,6 +165,7 @@ class TestPresentChecks(BackendCase):
                 self.assertTrue(line.endswith(SERVICE), line)
 
     def test_a_missing_bw_item_does_not_point_at_secret_store(self):
+        skip_on_windows("bw installs as an npm .cmd shim, which a bare-name launch on Windows cannot start")
         self.pick_world("bw")
         self.settings(f"SECRETS={SERVICE}")
         done = self.preflight()
@@ -162,6 +173,7 @@ class TestPresentChecks(BackendCase):
         self.assertNotIn("secret-store.py", self.line(done, "FAIL", "bw", SERVICE))
 
     def test_a_secret_backend_failure_relays_the_helpers_reason(self):
+        skip_on_windows("it fails secret-service and keyctl, which are Linux backends")
         cases = (("secret-service", (), {}), ("keyctl", ("keyctl",), {"FAKE_KEYCTL_MODE": "error"}))
         for backend, tools, mode in cases:
             with self.subTest(backend=backend):
@@ -175,6 +187,7 @@ class TestPresentChecks(BackendCase):
                 self.line(done, "FAIL", SERVICE, helper.stderr.strip().split("\n")[-1])
 
     def test_a_secret_backend_failure_is_a_fail_naming_the_secret_backend(self):
+        skip_on_windows("it fails secret-service and keyctl, which are Linux backends")
         for backend, tool in (("secret-service", "SECRET_TOOL"), ("keyctl", "KEYCTL")):
             with self.subTest(backend=backend):
                 self.pick_world(backend)
@@ -186,6 +199,7 @@ class TestPresentChecks(BackendCase):
                 self.assertNotIn("secret-store.py", line)
 
     def test_each_service_is_checked_once_and_the_value_is_never_stored_in_a_file(self):
+        skip_on_windows("it checks keyctl, a Linux backend")
         self.pick_world("keyctl")
         self.settings(f"SECRETS={PREFIX}a {PREFIX}b")
         self.seed("keyctl", PREFIX + "a")
@@ -198,9 +212,9 @@ class TestPresentChecks(BackendCase):
         self.assert_no_plaintext_file()
 
 
-@unittest.skipIf(sys.platform == "win32", POSIX_FAKES)
 class TestKeyctlWarning(BackendCase):
     def test_keyctl_warns_that_secrets_are_lost_on_reboot(self):
+        skip_on_windows("keyctl is a Linux backend")
         for secrets in ("", SERVICE):
             with self.subTest(secrets=secrets):
                 self.pick_world("keyctl")
@@ -256,12 +270,14 @@ class TestRecording(BackendCase):
         self.assertEqual(self.settings_lines(), ["# SECRET_BACKEND=pass", "A=1", f"SECRET_BACKEND={BACKEND}"])
 
     def test_what_is_recorded_is_the_name_the_helper_printed(self):
-        skip_on_windows("keyctl is a Linux backend, so no Windows host names it")
+        named = "dpapi" if sys.platform == "win32" else "keyctl"
         self.world("keyctl")
-        self.env["AGENT_SECRET_BACKEND"] = "keyctl"
-        self.settings(f"SECRET_BACKEND={BACKEND}", "REQUIRED_TOOLS=git")
+        self.env["AGENT_SECRET_BACKEND"] = named
+        self.settings(
+            "SECRET_BACKEND=wincred" if sys.platform == "win32" else f"SECRET_BACKEND={BACKEND}", "REQUIRED_TOOLS=git"
+        )
         self.preflight()
-        self.assertEqual(self.settings_lines(), ["SECRET_BACKEND=keyctl", "REQUIRED_TOOLS=git"])
+        self.assertEqual(self.settings_lines(), [f"SECRET_BACKEND={named}", "REQUIRED_TOOLS=git"])
 
     def test_a_second_run_changes_nothing(self):
         self.pick_world(BACKEND)
@@ -353,8 +369,9 @@ class TestRecording(BackendCase):
         self.assertEqual(list(self.dir.iterdir()), [])
 
     def test_a_failed_backend_check_records_nothing(self):
-        skip_on_windows("a Windows host always has a backend, so its check cannot fail for lack of one")
         self.world()
+        if sys.platform == "win32":
+            self.env["AGENT_SECRET_BACKEND"] = "no-such-backend"
         self.settings("REQUIRED_TOOLS=git")
         before = self.text()
         self.preflight()

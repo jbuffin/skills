@@ -17,11 +17,9 @@ USER = "dummy-user"
 VALUE = "dummy val $HOME 'q' \"d\"; `x`"
 HIDDEN = "dummy val"
 
-# Windows starts only a .exe by bare name, and keychain, secret-service, keyctl, systemd-creds and pass belong to
-# macOS and Linux; the sh fakes here stand in for them, and op and bw ride the same fakes in these modules.
-POSIX_FAKES = (
-    "these backends are macOS and Linux ones; Windows uses wincred and dpapi, covered in test_secret_windows.py"
-)
+# These modules drive every backend, op and bw included, through sh fakes, and a bare-name launch on Windows
+# starts only a .exe; test_secret_windows.py covers wincred and dpapi.
+POSIX_FAKES = "these modules drive the macOS, Linux, op and bw backends through sh fakes that Windows cannot start"
 # Like the real `security`: items are keyed by service and account, a find without `-a` returns the first match, and
 # `-i` runs the command lines read from stdin. `from_stdin` marks those in the log, since they were never on an argv.
 FAKE_SECURITY = """\
