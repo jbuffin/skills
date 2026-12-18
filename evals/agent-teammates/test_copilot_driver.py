@@ -477,6 +477,7 @@ class TestLaunch(CopilotCase):
         self.assertIn("usage", done.text)
 
 
+@live_turn
 class TestShellToolOnWindows(CopilotCase):
     """Windows has no `bash` tool in Copilot, so the tool list names `powershell`."""
 

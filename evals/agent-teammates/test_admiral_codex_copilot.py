@@ -362,7 +362,7 @@ class TestCodexRawTail(WorldCase):
     def transcript(self, lines):
         path = self.w.root / "transcripts" / "rollout-2026-10-25T10-00-00-abc.jsonl"
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text("".join(line + "\n" for line in lines), encoding="utf-8", newline="")
+        path.write_bytes("".join(line + "\n" for line in lines).encode("utf-8"))
         return path
 
     def tail(self, path, n):
