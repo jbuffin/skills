@@ -15,8 +15,8 @@ BLOCKED, STALL and GONE each repeat at most every 10 minutes per teammate, count
 starts the limit and the BLOCKED count over. STALL_MIN comes from team.env (default 10).
 A bounded call polls once a minute and exits 0 right after the poll that printed an event, or after <max-min> polls
 (30 without the flag) with none, printing `WATCH timeout <max-min>`. Run it again to keep waiting.
-The BLOCKED counts, alert times and tasked-at times persist in <team-dir>/.watch-state, so a rerun neither repeats a DONE
-nor resets the two-polls-in-a-row and 10-minute rules. --stream writes no .watch-state.
+The BLOCKED counts, alert times and tasked-at times persist in <team-dir>/.watch-state, so a rerun neither repeats a
+DONE nor resets the two-polls-in-a-row and 10-minute rules. --stream writes no .watch-state.
 """
 
 import os
