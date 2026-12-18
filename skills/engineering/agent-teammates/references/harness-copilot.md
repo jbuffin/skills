@@ -101,7 +101,7 @@ Run the watchdog in its bounded mode only, as one bare call between jobs, and ag
 python3 <teammates>/watch-teammates.py --until-event <max-min> <team-dir>
 ```
 
-It polls once a minute and exits 0 right after the poll that printed an event, or prints `WATCH timeout <max-min>` after `<max-min>` polls with none. Pass an explicit long timeout on the call itself, and pick `<max-min>` (in minutes) comfortably under it, so the call isn't cut off. The Copilot shell tool's default timeout is unverified. Rerun it after each exit. Seen markers persist in `<team-dir>/.watch-seen` and the `BLOCKED` counts in `<team-dir>/.watch-state`, so a rerun repeats no `DONE` and doesn't reset the two-in-a-row rule. The events are the ones in `SKILL.md`. `DONE` can arrive before `status` reads `done`, so check `status` before you re-task.
+It polls once a minute and exits 0 right after the poll that printed an event, or prints `WATCH timeout <max-min>` after `<max-min>` polls with none. Pass an explicit long timeout on the call itself, and pick `<max-min>` (in minutes) comfortably under it, so the call isn't cut off. The Copilot shell tool's default timeout is unverified. Rerun it after each exit. Seen markers persist in `<team-dir>/.watch-seen` and the `BLOCKED` counts, alert times and tasked-at times in `<team-dir>/.watch-state`, so a rerun repeats no `DONE` and doesn't reset the two-in-a-row rule. A re-task starts the `BLOCKED` and `STALL` repeat limit and the `BLOCKED` count over. The events are the ones in `SKILL.md`. `DONE` can arrive before `status` reads `done`, so check `status` before you re-task.
 
 Each poll reads `python3 <teammates>/drivers/copilot/status.py <team-dir>`, which prints one line per session: `<session-id> - <state> <last-activity>`.
 
