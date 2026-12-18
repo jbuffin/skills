@@ -1,6 +1,7 @@
 """The Copilot driver's operations: argv, state files, reports, status, stop, send, tail, skills and preflight."""
 
 import contextlib
+import inspect
 import json
 import os
 import re
@@ -39,8 +40,9 @@ live_turn = needs_breakaway
 
 # A copilot that logs its call and acts on the knob files in ctl/ (rc, err, out, silent, block, release, child, ...).
 FAKE = """#!PYTHON
-import json, os, shutil, signal, subprocess, sys, time
-ctl = "CTL"
+import json, os, shlex, shutil, signal, subprocess, sys, time
+SPLIT_SOURCE
+ctl = CTL
 args = sys.argv[1:]
 def knob(name, default=None):
     try:
@@ -63,8 +65,7 @@ if knob("child") is not None:
         pids.write(str(kid.pid) + "\\n")
 prompt = args[args.index("-p") + 1] if "-p" in args else ""
 if "the single word DONE: " in prompt:
-    import shlex
-    subprocess.run(shlex.split(prompt.split("the single word DONE: ", 1)[1]), check=False)
+    subprocess.run([p for p in split_command(prompt.split("the single word DONE: ", 1)[1]) if p != "&"], check=False)
 if os.path.exists(os.path.join(ctl, "events.jsonl")) and sid:
     target = os.path.join(os.environ["HOME"], ".copilot", "session-state", sid)
     os.makedirs(target, exist_ok=True)
@@ -92,7 +93,9 @@ with open(sys.argv[1], "w") as ready:
 time.sleep(600)
 """
 
-READ_ONLY_TOOLS = ["--available-tools", "bash", "view", "glob", "grep", "--deny-tool=write", "--allow-tool"]
+SHELL_TOOL = "powershell" if sys.platform == "win32" else "bash"
+PYTHON = "python" if sys.platform == "win32" else "python3"
+READ_ONLY_TOOLS = ["--available-tools", SHELL_TOOL, "view", "glob", "grep", "--deny-tool=write", "--allow-tool"]
 READ_ONLY_ALLOWS = [
     "shell(git log)",
     "shell(git show)",
@@ -104,7 +107,7 @@ READ_ONLY_ALLOWS = [
 ]
 WRITER_TOOLS = [
     "--available-tools",
-    "bash",
+    SHELL_TOOL,
     "view",
     "edit",
     "create",
@@ -120,6 +123,34 @@ WRITER_DENIES = [
     "shell(gh api:*)",
     "shell(gh issue:*)",
 ]
+
+
+def split_command(text):
+    """Split a command line as the shell Copilot runs it in does: PowerShell on Windows, else sh."""
+    if sys.platform != "win32":
+        return shlex.split(text)
+    words, word, quoted, i = [], None, False, 0
+    while i < len(text):
+        c = text[i]
+        if quoted:
+            if c != "'":
+                word += c
+            elif text[i + 1 : i + 2] == "'":
+                word += "'"
+                i += 1
+            else:
+                quoted = False
+        elif c == "'":
+            quoted = True
+            word = word or ""
+        elif c.isspace():
+            if word is not None:
+                words.append(word)
+                word = None
+        else:
+            word = (word or "") + c
+        i += 1
+    return words if word is None else [*words, word]
 
 
 def writer_command(argv):
@@ -153,7 +184,11 @@ def next_second(epoch):
 class CopilotCase(WorldCase):
     def setUp(self):
         super().setUp()
-        self.fake_copilot(FAKE.replace("PYTHON", sys.executable).replace("CTL", str(self.w.ctl)))
+        self.fake_copilot(
+            FAKE.replace("SPLIT_SOURCE", inspect.getsource(split_command))
+            .replace("PYTHON", sys.executable)
+            .replace("CTL", repr(str(self.w.ctl)))
+        )
         self.copilot_home = self.w.root / "copilot-home"
         self.copilot_home.mkdir()
         self.w.rig_env["COPILOT_HOME"] = str(self.copilot_home)
@@ -161,6 +196,9 @@ class CopilotCase(WorldCase):
         self.addCleanup(self.release)
 
     def fake_copilot(self, text):
+        if sys.platform == "win32":
+            self.w.npm_shim("copilot", text)
+            return
         path = self.w.bin / "copilot"
         path.write_text(text)
         path.chmod(0o755)
@@ -181,6 +219,14 @@ class CopilotCase(WorldCase):
 
     def pin_python(self, name, running):
         """Put `name` first on PATH: this interpreter itself, or another program that runs it."""
+        if sys.platform == "win32":
+            for old in ("python.exe", "python.cmd"):
+                (self.w.bin / old).unlink(missing_ok=True)
+            if running:
+                os.link(sys.executable, self.w.bin / "python.exe")
+            else:
+                (self.w.bin / "python.cmd").write_bytes(f'@"{sys.executable}" %*\r\n'.encode())
+            return
         path = self.w.bin / name
         path.unlink(missing_ok=True)
         if running:
@@ -247,6 +293,9 @@ class CopilotCase(WorldCase):
 
     def leader(self, ignore_term=False, child=False):
         """A live process leading its own group, and the pid of the child it spawned (or None)."""
+        skip_on_windows(
+            "Windows tracks a copilot turn by its named Job Object, not by a recorded pid and process group"
+        )
         ready = self.w.root / f"ready-{time.monotonic_ns()}"
         proc = subprocess.Popen(
             [sys.executable, "-c", LEADER, str(ready), str(int(ignore_term)), str(int(child))], start_new_session=True
@@ -339,13 +388,14 @@ class TestLaunch(CopilotCase):
     def watch_argv(self):
         done = self.op("launch.py", self.w.team, "rev", self.w.work, "", self.w.prompt("rev"), "1")
         self.assertEqual(done.code, 0, done.text)
-        argv = shlex.split(done.out.splitlines()[1].split("watch: ", 1)[1].split("  |", 1)[0])
+        argv = split_command(done.out.splitlines()[1].split("watch: ", 1)[1].split("  |", 1)[0])
+        argv = [a for a in argv if a != "&"]
         self.assertEqual(argv[1:], [str(SCRIPTS / "teammate-tail.py"), str(self.w.team), "rev"])
         return argv
 
     def test_the_watch_line_says_python3_when_that_is_the_running_interpreter(self):
         self.pin_python("python3", running=True)
-        self.assertEqual(self.watch_argv()[0], "python3")
+        self.assertEqual(self.watch_argv()[0], PYTHON)
 
     def test_the_watch_line_names_the_running_interpreter_when_python3_is_another(self):
         self.pin_python("python3", running=False)
@@ -359,8 +409,9 @@ class TestLaunch(CopilotCase):
         self.assertTrue(alive(pid))
         self.assertTrue(self.w.wait_for(self.w.ctl / "copilot.log"))
         (fake,) = {int(p) for p in (self.w.ctl / "fake.pids").read_text().split()}
-        self.assertEqual(os.getpgid(fake), pid)
-        self.assertEqual(os.getpgid(pid), pid)
+        if sys.platform != "win32":
+            self.assertEqual(os.getpgid(fake), pid)
+            self.assertEqual(os.getpgid(pid), pid)
 
     def test_a_second_launch_under_a_live_name_exits_5_and_starts_nothing(self):
         self.knob("block")
@@ -401,7 +452,7 @@ class TestLaunch(CopilotCase):
         self.assertEqual(done.code, 0, done.text)
 
     def test_launch_without_copilot_on_path_says_so_and_exits_1(self):
-        (self.w.bin / "copilot").unlink()
+        self.w.uninstall("copilot")
         done = self.op(
             "launch.py", self.w.team, "rev", self.w.work, "", self.w.prompt("rev"), "1", PATH="/usr/bin:/bin"
         )
@@ -972,7 +1023,7 @@ class TestAvailable(CopilotCase):
         self.assertEqual((done.code, done.out), (0, ""), done.text)
 
     def test_without_copilot_it_prints_one_reason_line_and_exits_1(self):
-        (self.w.bin / "copilot").unlink()
+        self.w.uninstall("copilot")
         done = self.op("available.py", self.w.team, PATH="/usr/bin:/bin")
         self.assertEqual(done.code, 1, done.text)
         self.assertEqual(len(done.out.splitlines()), 1)
@@ -1054,7 +1105,7 @@ class TestPreflight(CopilotCase):
 
     def test_a_writer_turn_that_doesnt_run_the_script_fails(self):
         self.write_env()
-        self.fake_copilot("#!/bin/sh\necho OK\n")
+        self.fake_copilot(f'#!{sys.executable}\nprint("OK")\n')
         done, lines = self.preflight()
         self.assertEqual(done.code, 1, done.text)
         self.assertEqual([line.split()[0] for line in lines], ["OK", "OK", "FAIL"], done.text)
@@ -1068,13 +1119,13 @@ class TestPreflight(CopilotCase):
         self.assertEqual(done.code, 0, done.text)
         writer = self.calls()[1]["argv"]
         run_dir = writer[writer.index("--add-dir") + 1]
-        argv = shlex.split(writer_command(writer))
+        argv = [a for a in split_command(writer_command(writer)) if a != "&"]
         self.assertEqual(argv[1:], [str(SCRIPTS / "evidence.py"), run_dir, "pf", "clean"])
         return argv
 
     def test_the_writer_turn_says_python3_when_that_is_the_running_interpreter(self):
         self.pin_python("python3", running=True)
-        self.assertEqual(self.writer_argv()[0], "python3")
+        self.assertEqual(self.writer_argv()[0], PYTHON)
 
     def test_the_writer_turn_names_the_running_interpreter_when_python3_is_another(self):
         self.pin_python("python3", running=False)
@@ -1108,7 +1159,7 @@ print("DONE")
 
     def test_without_copilot_on_path_it_fails_first(self):
         self.write_env()
-        (self.w.bin / "copilot").unlink()
+        self.w.uninstall("copilot")
         done = self.op("preflight.py", self.w.team, PATH="/usr/bin:/bin")
         self.assertEqual(done.code, 1, done.text)
         self.assertEqual(done.out.split()[0], "FAIL")

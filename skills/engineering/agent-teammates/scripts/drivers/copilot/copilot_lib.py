@@ -185,7 +185,7 @@ def extra_dirs(team_env):
     dirs = [SCRIPTS]
     for key in ("PREFLIGHT_SCRIPTS", "TEAM_SCRIPTS"):
         found = values.get(key, "")
-        if found.startswith("/") and os.path.isdir(found) and found not in dirs:
+        if os.path.isabs(found) and os.path.isdir(found) and found not in dirs:
             dirs.append(found)
     return dirs
 
