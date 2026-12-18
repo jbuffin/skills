@@ -51,6 +51,8 @@ npx skills add jbuffin/skills --skill <name>
 npx skills add jbuffin/skills            # all promoted skills
 ```
 
+In PowerShell, use `npx.cmd skills add …` instead: its default execution policy blocks `npx.ps1`.
+
 As a plugin, from a shell (Claude Code, Copilot CLI or Codex):
 
 ```bash
@@ -128,7 +130,7 @@ Every platform needs `git`, `gh` (logged in with `gh auth login`), Python 3.9+ a
 | Linux desktop | `secret-tool` | `libsecret-tools`, plus bubblewrap for Codex | x86_64 or arm64. CI runs on `ubuntu-latest`. |
 | Linux headless | `keyctl`, then `systemd-creds` | `keyutils`, or systemd 256 or later for `systemd-creds`, plus bubblewrap for Codex | See Claude Code's [first-run gates](skills/engineering/agent-teammates/references/harness-claude.md#before-the-first-launch). |
 | WSL2 | As Linux | As Linux | Behaves as Linux. Keep the repo on the Linux filesystem, not under `/mnt/c`. |
-| Windows 11 | — | — | In progress: WSL2 works today (see the WSL2 row). A Copilot lead over key-auth SSH sets `COPILOT_GITHUB_TOKEN` before starting Copilot, and may also set `GH_TOKEN` there so its own `gh` calls work. Every Copilot teammate then inherits `GH_TOKEN` and its repo rights, so use a token scoped to the repos the run needs. |
+| Windows 11 (x64, arm64) | `wincred` for console and RDP logons, `dpapi` for an SSH logon | Git for Windows, plus Python 3.9+ from `winget install Python.Python.3.13` | A Claude Code lead, checked in Git Bash; Git Bash isn't required, but without it there is no Monitor and the bounded `--until-event` watchdog covers it. Codex and Copilot leads are not yet supported. Store each secret from the same kind of logon the run uses: a `wincred` item stored at the console can't be read over SSH. A Copilot lead over key-auth SSH (on WSL2, until native Windows supports it) sets `COPILOT_GITHUB_TOKEN` before starting Copilot, and may also set `GH_TOKEN` there so its own `gh` calls work. Every Copilot teammate then inherits `GH_TOKEN` and its repo rights, so use a token scoped to the repos the run needs. |
 
 On Linux, the secret backend is detected in this order: `secret-tool` (libsecret, plus a running Secret
 Service such as GNOME Keyring or KWallet, with its collection unlocked), then `keyctl` (keyutils; its keys are
