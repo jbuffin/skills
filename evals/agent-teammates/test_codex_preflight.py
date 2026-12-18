@@ -9,10 +9,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from admiral_world import FAKE_BWRAP, FAKE_LOGGER, SCRIPTS, WorldCase
 
-from evals.helpers import skip_on_windows
-
-skip_on_windows("agent-teammates isn't ported to Windows yet: #305")
-
 PREFLIGHT = SCRIPTS / "drivers" / "codex" / "preflight.py"
 RULES = (
     'prefix_rule(pattern=["git", "add"], decision="allow")\nprefix_rule(pattern=["git", "commit"], decision="allow")\n'
@@ -29,6 +25,10 @@ MAX_NS = "user.max_user_namespaces"
 APPARMOR = "kernel.apparmor_restrict_unprivileged_userns"
 OK = 0
 FAILED = 1
+
+
+# preflight reads the Windows sandbox level there instead; test_codex_windows_sandbox covers that
+posix_sandbox = unittest.skipIf(sys.platform == "win32", "Windows has no bubblewrap, AppArmor or sysctl to probe")
 
 
 def starting(prefix, out):
@@ -65,6 +65,7 @@ class PreflightCase(WorldCase):
         self.assertEqual([c["argv"] for c in self.codex("login")], [["login", "status"]])
 
 
+@posix_sandbox
 class TestPassing(PreflightCase):
     def assert_clean_pass(self, done):
         self.assertEqual(done.code, OK, done.text)
@@ -87,6 +88,7 @@ class TestPassing(PreflightCase):
         self.assert_clean_pass(self.preflight(PATH=path))
 
 
+@posix_sandbox
 class TestProbes(PreflightCase):
     def assert_sandbox_failed(self, done):
         self.assertEqual(done.code, FAILED, done.text)
@@ -112,6 +114,7 @@ class TestProbes(PreflightCase):
         self.assert_sandbox_failed(self.preflight())
 
 
+@posix_sandbox
 class TestFix(PreflightCase):
     def setUp(self):
         super().setUp()
@@ -228,7 +231,11 @@ class TestLogin(PreflightCase):
         done = self.preflight()
         self.assertEqual(done.code, FAILED, done.text)
         self.assert_only_login_status()
-        [line] = starting("FAIL", done.out)
+        fails = starting("FAIL", done.out)
+        if sys.platform == "win32":
+            # preflight also fails the sandbox level check there, which this test doesn't set up
+            fails = [line for line in fails if "login" in line]
+        [line] = fails
         self.assertIn("codex login --device-auth", line)
         self.assertIn("printenv OPENAI_API_KEY | codex login --with-api-key", line)
 

@@ -3,6 +3,7 @@
 import os
 import re
 import shlex
+import shutil
 import socket
 import subprocess
 import sys
@@ -10,14 +11,13 @@ import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from secret_world import SCRIPTS, VALUE, SecretCase, write_executable
+from secret_world import SCRIPTS, USER, VALUE, SecretCase, write_executable
 
-from evals.helpers import skip_on_windows, write_fake
-
-skip_on_windows("run-preflight isn't ported to Windows yet: #298")
+from evals.helpers import write_fake
 
 SERVICE = "agent-team/fake-test/token"
 PREFIX = "agent-team/fake-test/"
+BACKEND = "dpapi" if sys.platform == "win32" else "keychain"
 
 
 class PreflightCase(SecretCase):
@@ -25,6 +25,9 @@ class PreflightCase(SecretCase):
         super().setUp()
         self.dir = self.root / "run"
         self.dir.mkdir()
+        if sys.platform == "win32":
+            # a bare-name launch can't start the sh keychain fake, so Windows runs against the DPAPI fake
+            self.fake_windows(backend=BACKEND)
 
     def settings(self, *lines, name="team.env"):
         path = self.dir / name
@@ -32,7 +35,14 @@ class PreflightCase(SecretCase):
         return path
 
     def preflight(self, *args):
-        return self.run_script("preflight.py", *(args or [str(self.dir)]))
+        self.done = self.run_script("preflight.py", *(args or [str(self.dir)]))
+        return self.done
+
+    def put(self, service, value, account=USER):
+        if sys.platform == "win32":
+            self.seed_windows(BACKEND, service, value)
+        else:
+            super().put(service, value, account)
 
     def lines(self, done, status):
         return [line for line in done.stdout.splitlines() if line.startswith(status.ljust(6))]
@@ -47,7 +57,11 @@ class PreflightCase(SecretCase):
         self.assertEqual(self.lines(done, "FAIL"), [], done.stdout)
 
     def looked_up(self):
-        return [c["argv"][c["argv"].index("-s") + 1] for c in self.calls("find-generic-password")]
+        """The services the last run looked up: the keychain fake's log, or on Windows the run's own lines."""
+        if sys.platform != "win32":
+            return [c["argv"][c["argv"].index("-s") + 1] for c in self.calls("find-generic-password")]
+        found = (re.match(rf"(?:OK|FAIL)\s+{BACKEND} item (\S+)", line) for line in self.done.stdout.splitlines())
+        return [m.group(1) for m in found if m]
 
 
 class TestUsage(PreflightCase):
@@ -67,7 +81,7 @@ class TestSecrets(PreflightCase):
         done = self.preflight()
         self.assert_exit(done, 1)
         line = self.line(done, "FAIL", service)
-        command = re.search(rf"python3 (\S+) {re.escape(service)}$", line)
+        command = re.search(rf"python3? '?([^']+)'? {re.escape(service)}$", line)
         self.assertIsNotNone(command, line)
         script = command.group(1)
         self.assertTrue(os.path.isabs(script), script)
@@ -80,8 +94,18 @@ class TestSecrets(PreflightCase):
         self.assert_passes(done)
         self.line(done, "OK", SERVICE)
         self.assertEqual(self.looked_up(), [SERVICE])
-        self.assertNotIn("-w", self.calls()[0]["argv"])
+        if sys.platform != "win32":
+            self.assertNotIn("-w", self.calls()[0]["argv"])
         self.assert_hidden(done)
+
+    @unittest.skipUnless(sys.platform == "win32", "the -w check in the test above covers the keychain")
+    def test_present_item_that_could_not_be_decrypted_is_still_ok(self):
+        self.put(SERVICE, VALUE)
+        self.dpapi_file(SERVICE).write_bytes(b"not a dpapi blob")
+        self.settings(f"SECRETS={SERVICE}")
+        done = self.preflight()
+        self.assert_passes(done)
+        self.line(done, "OK", SERVICE)
 
     def test_secrets_with_no_backend_give_one_fail(self):
         self.env["AGENT_SECRET_BACKEND"] = "no-such-backend"
@@ -188,7 +212,7 @@ class TestSettingsFile(PreflightCase):
         self.assert_passes(done)
         self.assertEqual(len(self.lines(done, "OK")), 2, done.stdout)
         self.line(done, "OK", "git found")
-        self.line(done, "OK", "secret backend", "keychain")
+        self.line(done, "OK", "secret backend", BACKEND)
         self.assertEqual(list(self.dir.iterdir()), [])
 
 
@@ -244,7 +268,7 @@ class TestLiteralScan(PreflightCase):
     def test_subfolders_are_scanned(self):
         warned = self.warned_after_writing("a/b/notes.txt")
         self.assertEqual(len(warned), 1, warned)
-        self.assertIn("a/b/notes.txt", warned[0])
+        self.assertIn(os.path.join("a", "b", "notes.txt"), warned[0])
 
     def test_other_file_types_are_skipped(self):
         self.assertEqual(self.warned_after_writing("config.yml"), [])
@@ -267,11 +291,21 @@ class TestTools(PreflightCase):
         self.line(done, "OK", "git found")
         self.line(done, "FAIL", "no-such-tool-for-this-test not on PATH")
 
+    def fake_gh(self, code):
+        if sys.platform != "win32":
+            write_fake(self.bin, "gh", f"raise SystemExit({code})\n")
+            return
+        # a bare-name launch only starts a .exe; a copied python.exe runs the script named by its first argument,
+        # which for `gh auth status` is the file `auth` in the working directory
+        shutil.copy(sys.executable, self.bin / "gh.exe")
+        (self.bin / "pyvenv.cfg").write_text(f"home = {os.path.dirname(sys.executable)}\n", encoding="utf-8")
+        (self.root / "auth").write_text(f"raise SystemExit({code})\n", encoding="utf-8")
+
     def test_required_gh_must_be_authenticated(self):
         self.settings("REQUIRED_TOOLS=gh")
         for code, status, text in ((0, "OK", "gh authenticated"), (1, "FAIL", "gh not authenticated")):
             with self.subTest(code=code):
-                write_executable(self.bin / "gh", f"#!/bin/sh\nexit {code}\n")
+                self.fake_gh(code)
                 done = self.preflight()
                 self.assert_exit(done, code)
                 self.line(done, status, text)
@@ -291,6 +325,7 @@ class TestTools(PreflightCase):
 def fake_command(folder, name, *argv):
     """Put a command called `name` in `folder` that runs `argv` with the caller's arguments."""
     write_executable(folder / name, f'#!/bin/sh\nexec {shlex.join(argv)} "$@"\n')
+    (folder / f"{name}.cmd").write_bytes(f"@{subprocess.list2cmdline(argv)} %*\r\n".encode())
 
 
 class TestPython(PreflightCase):
@@ -352,7 +387,7 @@ class TestPython(PreflightCase):
         self.settings(f"SECRETS={SERVICE}")
         done = self.preflight()
         self.assert_passes(done)
-        self.line(done, "OK", "secret backend", "keychain")
+        self.line(done, "OK", "secret backend", BACKEND)
         self.line(done, "OK", SERVICE)
         self.assertEqual([path.name for path in ran if path.exists()], [])
 

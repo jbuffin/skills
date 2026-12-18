@@ -161,7 +161,7 @@ def main(argv: list[str]) -> int:
         print(__doc__.strip().split("\n\n")[1])
         return USAGE_EXIT
     path, branch = argv[1], argv[2]
-    filters = branch_filters(Path(path).read_text())
+    filters = branch_filters(Path(path).read_text(encoding="utf-8"))
     events = [e for e in PR_EVENTS if e in filters]
     if not events:
         print("no pull_request trigger: PRs get CI only if another trigger (such as push) covers their branches")

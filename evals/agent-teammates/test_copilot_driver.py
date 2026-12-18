@@ -1,6 +1,7 @@
 """The Copilot driver's operations: argv, state files, reports, status, stop, send, tail, skills and preflight."""
 
 import contextlib
+import inspect
 import json
 import os
 import re
@@ -16,11 +17,18 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from admiral_world import COPILOT_DRIVER, SCRIPTS, Result, WorldCase, alive, command, first_prompt
+from admiral_world import (
+    COPILOT_DRIVER,
+    SCRIPTS,
+    Result,
+    WorldCase,
+    alive,
+    command,
+    first_prompt,
+    needs_breakaway,
+)
 
 from evals.helpers import skip_on_windows
-
-skip_on_windows("agent-teammates isn't ported to Windows yet: #303, #304")
 
 BAD_CALL = 5
 NO_EVENTS = 3
@@ -28,10 +36,13 @@ OLD = 1_600_000_000
 SESSION = "0b8f7c52-6a1e-4d3b-9c40-2f6e1a7d5b93"
 UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
+live_turn = needs_breakaway
+
 # A copilot that logs its call and acts on the knob files in ctl/ (rc, err, out, silent, block, release, child, ...).
 FAKE = """#!PYTHON
-import json, os, shutil, signal, subprocess, sys, time
-ctl = "CTL"
+import json, os, shlex, shutil, signal, subprocess, sys, time
+SPLIT_SOURCE
+ctl = CTL
 args = sys.argv[1:]
 def knob(name, default=None):
     try:
@@ -54,8 +65,7 @@ if knob("child") is not None:
         pids.write(str(kid.pid) + "\\n")
 prompt = args[args.index("-p") + 1] if "-p" in args else ""
 if "the single word DONE: " in prompt:
-    import shlex
-    subprocess.run(shlex.split(prompt.split("the single word DONE: ", 1)[1]), check=False)
+    subprocess.run([p for p in split_command(prompt.split("the single word DONE: ", 1)[1]) if p != "&"], check=False)
 if os.path.exists(os.path.join(ctl, "events.jsonl")) and sid:
     target = os.path.join(os.environ["HOME"], ".copilot", "session-state", sid)
     os.makedirs(target, exist_ok=True)
@@ -83,7 +93,9 @@ with open(sys.argv[1], "w") as ready:
 time.sleep(600)
 """
 
-READ_ONLY_TOOLS = ["--available-tools", "bash", "view", "glob", "grep", "--deny-tool=write", "--allow-tool"]
+SHELL_TOOL = "powershell" if sys.platform == "win32" else "bash"
+PYTHON = "python" if sys.platform == "win32" else "python3"
+READ_ONLY_TOOLS = ["--available-tools", SHELL_TOOL, "view", "glob", "grep", "--deny-tool=write", "--allow-tool"]
 READ_ONLY_ALLOWS = [
     "shell(git log)",
     "shell(git show)",
@@ -95,7 +107,7 @@ READ_ONLY_ALLOWS = [
 ]
 WRITER_TOOLS = [
     "--available-tools",
-    "bash",
+    SHELL_TOOL,
     "view",
     "edit",
     "create",
@@ -111,6 +123,34 @@ WRITER_DENIES = [
     "shell(gh api:*)",
     "shell(gh issue:*)",
 ]
+
+
+def split_command(text):
+    """Split a command line as the shell Copilot runs it in does: PowerShell on Windows, else sh."""
+    if sys.platform != "win32":
+        return shlex.split(text)
+    words, word, quoted, i = [], None, False, 0
+    while i < len(text):
+        c = text[i]
+        if quoted:
+            if c != "'":
+                word += c
+            elif text[i + 1 : i + 2] == "'":
+                word += "'"
+                i += 1
+            else:
+                quoted = False
+        elif c == "'":
+            quoted = True
+            word = word or ""
+        elif c.isspace():
+            if word is not None:
+                words.append(word)
+                word = None
+        else:
+            word = (word or "") + c
+        i += 1
+    return words if word is None else [*words, word]
 
 
 def writer_command(argv):
@@ -144,7 +184,11 @@ def next_second(epoch):
 class CopilotCase(WorldCase):
     def setUp(self):
         super().setUp()
-        self.fake_copilot(FAKE.replace("PYTHON", sys.executable).replace("CTL", str(self.w.ctl)))
+        self.fake_copilot(
+            FAKE.replace("SPLIT_SOURCE", inspect.getsource(split_command))
+            .replace("PYTHON", sys.executable)
+            .replace("CTL", repr(str(self.w.ctl)))
+        )
         self.copilot_home = self.w.root / "copilot-home"
         self.copilot_home.mkdir()
         self.w.rig_env["COPILOT_HOME"] = str(self.copilot_home)
@@ -152,6 +196,9 @@ class CopilotCase(WorldCase):
         self.addCleanup(self.release)
 
     def fake_copilot(self, text):
+        if sys.platform == "win32":
+            self.w.npm_shim("copilot", text)
+            return
         path = self.w.bin / "copilot"
         path.write_text(text)
         path.chmod(0o755)
@@ -172,6 +219,14 @@ class CopilotCase(WorldCase):
 
     def pin_python(self, name, running):
         """Put `name` first on PATH: this interpreter itself, or another program that runs it."""
+        if sys.platform == "win32":
+            for old in ("python.exe", "python.cmd"):
+                (self.w.bin / old).unlink(missing_ok=True)
+            if running:
+                os.link(sys.executable, self.w.bin / "python.exe")
+            else:
+                (self.w.bin / "python.cmd").write_bytes(f'@"{sys.executable}" %*\r\n'.encode())
+            return
         path = self.w.bin / name
         path.unlink(missing_ok=True)
         if running:
@@ -238,6 +293,9 @@ class CopilotCase(WorldCase):
 
     def leader(self, ignore_term=False, child=False):
         """A live process leading its own group, and the pid of the child it spawned (or None)."""
+        skip_on_windows(
+            "Windows tracks a copilot turn by its named Job Object, not by a recorded pid and process group"
+        )
         ready = self.w.root / f"ready-{time.monotonic_ns()}"
         proc = subprocess.Popen(
             [sys.executable, "-c", LEADER, str(ready), str(int(ignore_term)), str(int(child))], start_new_session=True
@@ -260,6 +318,7 @@ class CopilotCase(WorldCase):
         return not alive(pid)
 
 
+@live_turn
 class TestLaunch(CopilotCase):
     def test_a_read_only_session_runs_copilot_with_the_read_only_flags(self):
         sid = self.launch(model="sonnet", TEAMMATE_EFFORT="high")
@@ -329,13 +388,14 @@ class TestLaunch(CopilotCase):
     def watch_argv(self):
         done = self.op("launch.py", self.w.team, "rev", self.w.work, "", self.w.prompt("rev"), "1")
         self.assertEqual(done.code, 0, done.text)
-        argv = shlex.split(done.out.splitlines()[1].split("watch: ", 1)[1].split("  |", 1)[0])
+        argv = split_command(done.out.splitlines()[1].split("watch: ", 1)[1].split("  |", 1)[0])
+        argv = [a for a in argv if a != "&"]
         self.assertEqual(argv[1:], [str(SCRIPTS / "teammate-tail.py"), str(self.w.team), "rev"])
         return argv
 
     def test_the_watch_line_says_python3_when_that_is_the_running_interpreter(self):
         self.pin_python("python3", running=True)
-        self.assertEqual(self.watch_argv()[0], "python3")
+        self.assertEqual(self.watch_argv()[0], PYTHON)
 
     def test_the_watch_line_names_the_running_interpreter_when_python3_is_another(self):
         self.pin_python("python3", running=False)
@@ -349,8 +409,9 @@ class TestLaunch(CopilotCase):
         self.assertTrue(alive(pid))
         self.assertTrue(self.w.wait_for(self.w.ctl / "copilot.log"))
         (fake,) = {int(p) for p in (self.w.ctl / "fake.pids").read_text().split()}
-        self.assertEqual(os.getpgid(fake), pid)
-        self.assertEqual(os.getpgid(pid), pid)
+        if sys.platform != "win32":
+            self.assertEqual(os.getpgid(fake), pid)
+            self.assertEqual(os.getpgid(pid), pid)
 
     def test_a_second_launch_under_a_live_name_exits_5_and_starts_nothing(self):
         self.knob("block")
@@ -391,7 +452,7 @@ class TestLaunch(CopilotCase):
         self.assertEqual(done.code, 0, done.text)
 
     def test_launch_without_copilot_on_path_says_so_and_exits_1(self):
-        (self.w.bin / "copilot").unlink()
+        self.w.uninstall("copilot")
         done = self.op(
             "launch.py", self.w.team, "rev", self.w.work, "", self.w.prompt("rev"), "1", PATH="/usr/bin:/bin"
         )
@@ -416,6 +477,7 @@ class TestLaunch(CopilotCase):
         self.assertIn("usage", done.text)
 
 
+@live_turn
 class TestShellToolOnWindows(CopilotCase):
     """Windows has no `bash` tool in Copilot, so the tool list names `powershell`."""
 
@@ -438,6 +500,7 @@ class TestShellToolOnWindows(CopilotCase):
         self.assertEqual(self.tool_flags("0"), [*tools, "--allow-all-tools", "--deny-tool", *WRITER_DENIES])
 
 
+@live_turn
 class TestReadOnlyReport(CopilotCase):
     def report(self, name="rev"):
         return self.w.team / "reports" / f"{name}.md"
@@ -506,6 +569,7 @@ class TestReadOnlyReport(CopilotCase):
         self.assertEqual(Path(f"{self.state_path(sid)}.out").read_text().strip(), "copilot report text")
 
 
+@live_turn
 class TestStatus(CopilotCase):
     def w_events_clear(self):
         shutil.rmtree(self.w.home / ".copilot", ignore_errors=True)
@@ -633,6 +697,7 @@ class TestStatus(CopilotCase):
         self.assertCode(BAD_CALL, self.op("status.py"))
 
 
+@live_turn
 class TestStop(CopilotCase):
     def test_stop_ends_the_whole_group_and_marks_the_session_stopped(self):
         self.knob("block")
@@ -681,6 +746,7 @@ class TestStop(CopilotCase):
         self.assertCode(BAD_CALL, self.op("stop.py", self.w.team))
 
 
+@live_turn
 class TestSend(CopilotCase):
     def message_file(self):
         return self.w.message("next job\n")
@@ -771,6 +837,7 @@ class TestSend(CopilotCase):
         self.assertCode(BAD_CALL, self.op("send.py", self.w.team, SESSION))
 
 
+@live_turn
 class TestTail(CopilotCase):
     def tail(self, entries, n="8", age=None):
         path = self.events(entries, "sess")
@@ -868,6 +935,7 @@ class TestListSkills(SkillsCase):
         self.assertEqual(names[:2], ["Beta", "Zed"])
 
     def test_a_name_with_a_colon_or_a_bad_first_character_is_left_out(self):
+        skip_on_windows("Windows file names can't hold ':'")
         for name in ("ns:thing", "-dash", ".hid", "_under", "fine"):
             self.skill(self.copilot_home / "skills", name)
         self.assertEqual([line.split("\t")[0] for line in self.listing()], ["fine"])
@@ -883,7 +951,7 @@ class TestListSkills(SkillsCase):
         (new / "builtin-skills" / "nomd").mkdir()
         self.assertEqual(
             self.listing(),
-            ["nomd\t-", f"sec\t{new}/definitions/sec.agent.yaml", f"withmd\t{with_file}"],
+            ["nomd\t-", f"sec\t{new / 'definitions' / 'sec.agent.yaml'}", f"withmd\t{with_file}"],
         )
 
     def test_a_package_dir_cant_mask_a_skill_found_earlier(self):
@@ -930,6 +998,7 @@ class TestHasSkill(SkillsCase):
         self.assertEqual((self.has("here"), self.has("absent")), (0, 1))
 
     def test_a_name_with_a_colon_is_accepted_when_the_directory_has_it(self):
+        skip_on_windows("Windows file names can't hold ':'")
         self.skill(self.copilot_home / "skills", "ns:thing")
         self.assertEqual((self.has("ns:thing"), self.has("ns:other")), (0, 1))
 
@@ -955,7 +1024,7 @@ class TestAvailable(CopilotCase):
         self.assertEqual((done.code, done.out), (0, ""), done.text)
 
     def test_without_copilot_it_prints_one_reason_line_and_exits_1(self):
-        (self.w.bin / "copilot").unlink()
+        self.w.uninstall("copilot")
         done = self.op("available.py", self.w.team, PATH="/usr/bin:/bin")
         self.assertEqual(done.code, 1, done.text)
         self.assertEqual(len(done.out.splitlines()), 1)
@@ -965,6 +1034,7 @@ class TestAvailable(CopilotCase):
         self.assertCode(BAD_CALL, self.op("available.py"))
 
 
+@live_turn
 class TestPreflight(CopilotCase):
     def write_env(self, **models):
         lines = ["HARNESS=copilot", *(f"{k}={v}" for k, v in models.items())]
@@ -1036,7 +1106,7 @@ class TestPreflight(CopilotCase):
 
     def test_a_writer_turn_that_doesnt_run_the_script_fails(self):
         self.write_env()
-        self.fake_copilot("#!/bin/sh\necho OK\n")
+        self.fake_copilot(f'#!{sys.executable}\nprint("OK")\n')
         done, lines = self.preflight()
         self.assertEqual(done.code, 1, done.text)
         self.assertEqual([line.split()[0] for line in lines], ["OK", "OK", "FAIL"], done.text)
@@ -1050,13 +1120,13 @@ class TestPreflight(CopilotCase):
         self.assertEqual(done.code, 0, done.text)
         writer = self.calls()[1]["argv"]
         run_dir = writer[writer.index("--add-dir") + 1]
-        argv = shlex.split(writer_command(writer))
+        argv = [a for a in split_command(writer_command(writer)) if a != "&"]
         self.assertEqual(argv[1:], [str(SCRIPTS / "evidence.py"), run_dir, "pf", "clean"])
         return argv
 
     def test_the_writer_turn_says_python3_when_that_is_the_running_interpreter(self):
         self.pin_python("python3", running=True)
-        self.assertEqual(self.writer_argv()[0], "python3")
+        self.assertEqual(self.writer_argv()[0], PYTHON)
 
     def test_the_writer_turn_names_the_running_interpreter_when_python3_is_another(self):
         self.pin_python("python3", running=False)
@@ -1090,7 +1160,7 @@ print("DONE")
 
     def test_without_copilot_on_path_it_fails_first(self):
         self.write_env()
-        (self.w.bin / "copilot").unlink()
+        self.w.uninstall("copilot")
         done = self.op("preflight.py", self.w.team, PATH="/usr/bin:/bin")
         self.assertEqual(done.code, 1, done.text)
         self.assertEqual(done.out.split()[0], "FAIL")

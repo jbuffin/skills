@@ -38,7 +38,7 @@ NOT_EXECUTABLE = 126
 SIGNALED = 128
 SHELLS = ("zsh", "bash", "sh")
 # the folders of git.exe under a Git for Windows install root
-GIT_DIRS = (("cmd",), ("mingw64", "bin"))
+GIT_DIRS = (("cmd",), ("mingw64", "bin"), ("clangarm64", "bin"), ("clang64", "bin"), ("mingw32", "bin"))
 NO_SHELL = "no shell to run the proof: install Git for Windows with its cmd folder on PATH, or put a bash.exe on PATH"
 
 

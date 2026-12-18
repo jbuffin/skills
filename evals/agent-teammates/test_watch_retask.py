@@ -4,10 +4,6 @@ import time
 
 from admiral_world import SCRIPTS, WorldCase, boat, rfc3339
 
-from evals.helpers import skip_on_windows
-
-skip_on_windows("agent-teammates isn't ported to Windows yet: #303, #304, #305")
-
 WATCH = SCRIPTS / "watch-teammates.py"
 RETASK = SCRIPTS / "retask.py"
 # far past any bounded run: only a run that would never end gets here

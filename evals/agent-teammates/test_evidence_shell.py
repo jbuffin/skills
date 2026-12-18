@@ -49,6 +49,7 @@ class TestShellOnWindows(WorldCase):
             "cmd git, usr sh": ("cmd", "usr/bin/sh.exe"),
             "mingw git": ("mingw64/bin", "bin/bash.exe"),
             "other case": ("MinGW64/Bin", "bin/bash.exe"),
+            "arm64 git": ("clangarm64/bin", "bin/bash.exe"),
         }
         for name, (git_dir, shell) in layouts.items():
             with self.subTest(name):

@@ -12,13 +12,10 @@ from admiral_world import (
     SHIP,
     WorldCase,
     boat,
+    needs_breakaway,
     rfc3339,
     split_launch,
 )
-
-from evals.helpers import skip_on_windows
-
-skip_on_windows("agent-teammates isn't ported to Windows yet: #303, #304, #305")
 
 LAUNCH = SCRIPTS / "launch-teammate.py"
 CLOSE = SCRIPTS / "close-teammate.py"
@@ -54,6 +51,7 @@ class LockCase(WorldCase):
 
 
 class TestLaunchOutsideAdmiral(LockCase):
+    @needs_breakaway
     def test_a_locked_role_launches_on_its_own_harness(self):
         done = self.launch("impl")
         self.assertEqual(done.code, 0, done.text)
@@ -74,6 +72,7 @@ class TestLaunchOutsideAdmiral(LockCase):
         self.assertEqual(len(row), 6, row)
         self.assertEqual(row[5], "claude")
 
+    @needs_breakaway
     def test_harness_flag_beats_the_lock(self):
         done = self.launch("impl", "--harness", "copilot")
         self.assertEqual(done.code, 0, done.text)
@@ -89,6 +88,9 @@ class TestLaunchOutsideAdmiral(LockCase):
                 self.assertEqual(self.w.calls("codex") + self.w.calls("copilot") + self.w.admiral(), [])
                 self.assertEqual([c for c in self.w.calls("claude") if "--bg" in c["argv"]], [])
                 self.assertEqual(self.w.registry(), [])
+
+    @needs_breakaway
+    def test_a_good_harness_name_launches_where_a_bad_one_is_refused(self):
         control = self.launch("control", "--harness", "copilot")
         self.assertEqual(control.code, 0, control.text)
         self.assertTrue(self.w.wait_finished("copilot"), self.w.calls("copilot"))
@@ -98,7 +100,9 @@ class TestLaunchOutsideAdmiral(LockCase):
         done = self.launch("impl")
         self.assertEqual(done.code, BAD_USAGE, done.text)
         self.assertEqual(self.w.registry(), [])
-        self.w.write_team_env(extra=LOCK)
+
+    @needs_breakaway
+    def test_a_locked_codex_in_team_env_launches_where_a_locked_admiral_is_refused(self):
         self.assertEqual(self.launch("impl").code, 0)
         self.assertTrue(self.w.wait_finished("codex"), self.w.calls("codex"))
 
@@ -126,6 +130,7 @@ class TestLaunchInsideAdmiral(LockCase):
 
 
 class TestCloseRetaskTail(LockCase):
+    @needs_breakaway
     def test_close_stops_a_codex_teammate_on_codex_and_keeps_its_harness(self):
         self.w.ctl_write("codex.sleep", "30")
         self.assertEqual(self.launch("impl").code, 0)
@@ -154,6 +159,7 @@ class TestCloseRetaskTail(LockCase):
         self.assertEqual(done.code, 0, done.text)
         self.assertEqual(self.row("dup")[5], "codex")
 
+    @needs_breakaway
     def test_retask_of_a_codex_row_resumes_the_codex_thread_and_keeps_the_harness(self):
         self.assertEqual(self.launch("impl").code, 0)
         self.assertTrue(self.w.wait_finished("codex"))
@@ -186,6 +192,7 @@ class TestCloseRetaskTail(LockCase):
         self.assertEqual(len(row), 6, row)
         self.assertEqual(row[5], "codex")
 
+    @needs_breakaway
     def test_tail_of_a_codex_teammate_shows_the_codex_report(self):
         self.assertEqual(self.launch("impl").code, 0)
         self.assertTrue(self.w.wait_finished("codex"))
@@ -195,7 +202,7 @@ class TestCloseRetaskTail(LockCase):
 
     def test_tail_of_a_locked_codex_boat_in_a_claude_ship_takes_the_raw_transcript_path(self):
         transcript = self.w.root / "boat.jsonl"
-        transcript.write_text("line one\nline two\nline three\n")
+        transcript.write_bytes(b"line one\nline two\nline three\n")
         self.six_column_row("impl", "codex")
         self.w.boats(boat("impl", "underway", transcript=str(transcript)))
         done = self.w.run(TAIL, self.w.team, "impl", "2", ship=SHIP)

@@ -211,13 +211,16 @@ def check_hooks_path(run_dir):
     else:
         fix = f"it is set in {origin}; change it there"
     why = ""
-    if not hooks.startswith("/"):
+    if not os.path.isabs(hooks):
         why = f"is the relative path '{hooks}', so each worktree has its own tracked hooks"
     else:
         hooks = os.path.realpath(hooks)
         for root in writable_roots(run_dir, values):
             real = os.path.realpath(root) if root else ""
-            if root and (hooks == real or hooks.startswith(real + "/")):
+            if root and (
+                os.path.normcase(hooks) == os.path.normcase(real)
+                or os.path.normcase(hooks).startswith(os.path.normcase(real) + os.sep)
+            ):
                 why = f"is {hooks}, inside {root}, which a writer can write"
                 break
     if not why:

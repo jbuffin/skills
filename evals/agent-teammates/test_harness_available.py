@@ -9,10 +9,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from admiral_world import SCRIPTS, SHIP, WorldCase
 
-from evals.helpers import skip_on_windows
-
-skip_on_windows("agent-teammates isn't ported to Windows yet: #303, #304, #305")
-
 AVAILABLE = SCRIPTS / "harness-available.py"
 
 
@@ -36,7 +32,7 @@ class AvailableCase(WorldCase):
 class TestCliOnPath(AvailableCase):
     def test_a_missing_cli_is_unavailable_and_a_present_one_is_available(self):
         self.assertEqual(self.check("codex", ship=None).code, 0)
-        (self.w.bin / "codex").unlink()
+        self.w.uninstall("codex")
         done = self.check("codex", ship=None)
         self.assertEqual(done.code, 1, done.text)
         self.assertEqual(len(self.lines(done)), 1, done.out)
@@ -84,7 +80,7 @@ class TestInsideAdmiral(AvailableCase):
 
     def test_claude_needs_only_admiral_on_the_path(self):
         self.assertEqual(self.check("claude").code, 0)
-        (self.w.bin / "admiral").unlink()
+        self.w.uninstall("admiral")
         done = self.check("claude")
         self.assertEqual(done.code, 1, done.text)
         self.assertEqual(len(self.lines(done)), 1, done.out)

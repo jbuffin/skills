@@ -2,11 +2,7 @@
 
 import unittest
 
-from secret_world import POSIX_FAKES, TOOL, SecretCase
-
-from evals.helpers import skip_on_windows
-
-skip_on_windows(POSIX_FAKES)
+from secret_world import DETECTS, LINUX, TOOL, SecretCase, here, posix_only
 
 SERVICE = "agent-team/fake-test/token"
 
@@ -16,7 +12,7 @@ class TestPresent(SecretCase):
         return self.run_script("secret-backend.py", "present", *services)
 
     def test_exits_0_for_an_item_and_3_for_none_on_every_backend(self):
-        for backend in TOOL:
+        for backend in here(TOOL):
             with self.subTest(backend=backend):
                 self.pick(backend)
                 missing = self.present(SERVICE)
@@ -28,18 +24,21 @@ class TestPresent(SecretCase):
                     self.assertEqual(done.stdout, "")
                     self.assert_hidden(done)
 
+    @posix_only(LINUX)
     def test_keyctl_does_not_read_the_key(self):
         self.pick("keyctl")
         self.seed("keyctl", SERVICE)
         self.assert_exit(self.present(SERVICE), 0)
         self.assertEqual([c for c in self.tool_calls("keyctl") if c["argv"][0] == "pipe"], [])
 
+    @posix_only(LINUX)
     def test_systemd_creds_does_not_decrypt(self):
         self.pick("systemd-creds")
         self.seed("systemd-creds", SERVICE)
         self.assert_exit(self.present(SERVICE), 0)
         self.assertEqual([c for c in self.tool_calls("systemd-creds") if "decrypt" in c["argv"]], [])
 
+    @posix_only(LINUX)
     def test_secret_service_that_fails_is_exit_1_not_missing(self):
         self.pick("secret-service")
         self.env["FAKE_SECRET_TOOL_MODE"] = "unreachable"
@@ -47,6 +46,7 @@ class TestPresent(SecretCase):
         self.assert_exit(done, 1)
         self.assertEqual(done.stdout, "")
 
+    @posix_only(LINUX)
     def test_secret_service_timeout_is_exit_1_with_no_fallback(self):
         self.use("secret-tool", "keyctl")
         self.env["AGENT_SECRET_BACKEND"] = "secret-service"
@@ -58,7 +58,7 @@ class TestPresent(SecretCase):
         self.assertEqual(self.tool_calls("keyctl"), [])
 
     def test_cli_that_fails_or_is_not_installed_is_exit_1_not_missing(self):
-        for backend in ("pass", "op", "bw"):
+        for backend in here(("pass", "op", "bw")):
             with self.subTest(backend=backend):
                 self.pick(backend)
                 self.env[f"FAKE_{backend.upper()}_MODE"] = "error"
@@ -68,13 +68,14 @@ class TestPresent(SecretCase):
                 self.assert_exit(self.present(SERVICE), 1)
 
     def test_service_starting_with_a_dash_or_empty_is_a_usage_error_before_any_cli_runs(self):
-        for backend in TOOL:
+        for backend in here(TOOL):
             with self.subTest(backend=backend):
                 self.pick(backend)
                 self.assert_exit(self.present("-c"), 5)
                 self.assert_exit(self.present(""), 5)
                 self.assertEqual(self.calls(), [])
 
+    @posix_only(DETECTS)
     def test_no_backend_exits_4(self):
         self.use()
         done = self.present(SERVICE)

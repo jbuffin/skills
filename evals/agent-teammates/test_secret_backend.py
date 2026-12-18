@@ -7,11 +7,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from admiral_world import SCRIPTS, SHIP, WorldCase, boat, rfc3339, split_launch
-
-from evals.helpers import skip_on_windows
-
-skip_on_windows("agent-teammates isn't ported to Windows yet: #303, #304, #305")
+from admiral_world import SCRIPTS, SHIP, WorldCase, boat, needs_breakaway, rfc3339, split_launch
 
 LAUNCH = SCRIPTS / "launch-teammate.py"
 RETASK = SCRIPTS / "retask.py"
@@ -130,6 +126,7 @@ class TestClaude(BackendCase):
                 self.assertFalse((self.w.work / "pwned").exists())
 
 
+@needs_breakaway
 class TestCodex(BackendCase):
     harness = "codex"
 
@@ -204,17 +201,21 @@ class TestCodex(BackendCase):
         self.assertTrue(self.w.wait_finished("codex"))
         self.assertFalse(any(mentions(a) for a in self.turns()), self.turns())
 
+
+class TestRetaskRefusal(BackendCase):
+    harness = "codex"
+
     def test_a_re_task_with_a_bad_name_in_team_env_exits_5_before_any_driver_call(self):
-        self.launch()
-        self.assertTrue(self.w.wait_finished("codex"))
+        self.w.register("alpha")
         self.set_backend("lastpass")
         done = self.w.run(RETASK, self.w.team, "alpha", self.w.message("second job\n"), ship=self.ship)
         self.assertEqual(done.code, BAD_CALL, done.text)
         self.assertIn("lastpass", done.text)
-        self.assertEqual(len(self.w.calls("codex")), 1)
+        self.assertEqual(self.w.calls("codex"), [])
         self.assertEqual(list(self.w.team.glob("codex-*.msg")), [])
 
 
+@needs_breakaway
 class TestCopilot(BackendCase):
     harness = "copilot"
 

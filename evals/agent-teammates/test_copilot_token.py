@@ -1,6 +1,7 @@
 """The token a Copilot turn gets on Windows, by whether the session can reach Credential Manager."""
 
 import base64
+import inspect
 import json
 import sys
 import unittest
@@ -8,13 +9,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "run-preflight"))
-from admiral_world import FAKE_PLATFORM, SCRIPTS
+from admiral_world import FAKE_PLATFORM, SCRIPTS, needs_breakaway
 from secret_world import FAKE_WIN
-from test_copilot_driver import SESSION, CopilotCase, writer_command
+from test_copilot_driver import SESSION, CopilotCase, split_command, writer_command
 
-from evals.helpers import run_script, skip_on_windows, write_fake
-
-skip_on_windows("the fake Windows session runs the fake copilot through sh")
+from evals.helpers import run_script, skip_on_windows
 
 SERVICE = "agent-team/copilot/github-token"
 TOKEN_VAR = "COPILOT_GITHUB_TOKEN"
@@ -22,9 +21,16 @@ STORED = "dummy-stored-token"
 EXPORTED = "dummy-exported-token"
 SECRET_WIN = SCRIPTS.parents[1] / "run-preflight" / "scripts" / "secret_win.py"
 
+
+def quoted(path):
+    """The path as PowerShell single quotes carry it, a quote or a curly quote doubled."""
+    return "'" + str(path).replace("'", "''").replace("\u2019", "\u2019\u2019") + "'"
+
+
 # Logs the token it was given. ctl/rc and ctl/err fail the call; ctl/hang keeps it running.
-FAKE = """
-import json, os, shlex, subprocess, sys, time
+FAKE = """#!PYTHON
+import json, os, subprocess, sys, time
+SPLIT_SOURCE
 ctl = CTL
 def read(name, default=""):
     try:
@@ -43,7 +49,7 @@ prompt = args[args.index("-p") + 1] if "-p" in args else ""
 if "the single word DONE: " in prompt:
     command = prompt.split("the single word DONE: ", 1)[1]
     # "& " is PowerShell's call operator
-    subprocess.run(shlex.split(command[2:] if command.startswith("& ") else command), check=False)
+    subprocess.run(split_command(command[2:] if command.startswith("& ") else command), check=False)
 print("copilot report text")
 if read("err"):
     print(read("err"), file=sys.stderr)
@@ -87,25 +93,33 @@ time.monotonic = monotonic
 """
 
 
+@needs_breakaway
 class TokenCase(CopilotCase):
     def setUp(self):
         super().setUp()
-        write_fake(self.w.bin, "copilot", FAKE.replace("CTL", repr(str(self.w.ctl))))
+        self.fake_copilot(
+            FAKE.replace("SPLIT_SOURCE", inspect.getsource(split_command))
+            .replace("PYTHON", sys.executable)
+            .replace("CTL", repr(str(self.w.ctl)))
+        )
 
     def windows(self, session, clock=False):
         """Make every child Python a win32 one in an `ssh` or `console` logon session."""
         rig = self.w.root / "windows"
         rig.mkdir(exist_ok=True)
         (rig / "fake_win.py").write_text(FAKE_WIN)
-        site = FAKE_WINDOWS + FAKE_PLATFORM.format(platform="win32")
+        site = FAKE_WINDOWS
+        if sys.platform != "win32":
+            site += FAKE_PLATFORM.format(platform="win32")
         if clock:
             site += "import time\n" + FAKE_CLOCK
-        # this file replaces Homebrew's sitecustomize, which is what sets sys.executable there
-        site += f"sys.executable = {sys.executable!r}\n"
+        if sys.platform != "win32":
+            # this file replaces Homebrew's sitecustomize, which is what sets sys.executable there
+            site += f"sys.executable = {sys.executable!r}\n"
+            bash = self.w.bin / "bash.exe"
+            bash.write_text('#!/bin/sh\nexec /bin/sh "$@"\n')
+            bash.chmod(0o755)
         (rig / "sitecustomize.py").write_text(site)
-        bash = self.w.bin / "bash.exe"
-        bash.write_text('#!/bin/sh\nexec /bin/sh "$@"\n')
-        bash.chmod(0o755)
         self.w.rig_env.update(
             PYTHONPATH=str(rig),
             PYTHONDONTWRITEBYTECODE="1",
@@ -190,13 +204,13 @@ class TestCommandsForPowerShell(TokenCase):
         self.pin_python("python", running=True)
         command, leaf = self.writer("O'Brien tmp")
         self.assertTrue(command.startswith("python '"), command)
-        self.assertIn(f" '{self.w.root}/O''Brien tmp/{leaf}' 'pf' 'clean'", command)
+        self.assertIn(" " + quoted(self.w.root / "O'Brien tmp" / leaf) + " 'pf' 'clean'", command)
 
     def test_the_writer_turn_calls_the_running_interpreter_by_path_when_python_is_another(self):
         self.pin_python("python", running=False)
         command, leaf = self.writer("O\u2019Brien tmp")
         self.assertTrue(command.startswith(f"& '{sys.executable}' '"), command)
-        self.assertIn(f" '{self.w.root}/O\u2019\u2019Brien tmp/{leaf}' 'pf' 'clean'", command)
+        self.assertIn(" " + quoted(self.w.root / "O\u2019Brien tmp" / leaf) + " 'pf' 'clean'", command)
 
     def watch_line(self):
         done = self.op("launch.py", self.w.team, "rev", self.w.work, "", self.w.prompt("rev"), "1")
@@ -235,6 +249,7 @@ class TestTokenLeftAlone(TokenCase):
         self.assertEqual(self.readers(), [])
 
     def test_off_windows_gets_no_token(self):
+        skip_on_windows("this is about a host that is not Windows, which a Windows host cannot be")
         self.w.ctl_write("keychain.json", json.dumps({SERVICE: STORED}))
         self.assertIsNone(self.launched_token())
 
