@@ -23,6 +23,9 @@ class PreflightCase(SecretCase):
         super().setUp()
         self.dir = self.root / "run"
         self.dir.mkdir()
+        if sys.platform == "win32":
+            # the keychain fake is an sh script, which a bare-name launch can't start on Windows
+            self.fake_windows(backend="dpapi")
 
     def settings(self, *lines, name="team.env"):
         path = self.dir / name

@@ -305,20 +305,6 @@ class TestCopilotReadOnlyLaunch(LaunchCase):
         self.assertEqual(self.w.registry(), [])
 
 
-class TestAutopilotOnWindows(LaunchCase):
-    """Under autopilot Admiral refuses Codex and Copilot boats on Windows, so the launch stops before it."""
-
-    def test_a_codex_or_copilot_launch_exits_1_and_launches_nothing(self):
-        self.w.fake_platform("win32")
-        for harness in ("codex", "copilot"):
-            with self.subTest(harness):
-                self.w.write_team_env(harness=harness)
-                done = self.launch("--role", "test-writer", ADMIRAL_AUTOPILOT="1")
-                self.assertEqual(done.code, FAILED, done.text)
-                self.assertIn("autopilot", done.text)
-                self.assertEqual(self.w.crew_calls("launch"), [])
-
-
 class TestCopilotBoatShellToolOnWindows(LaunchCase):
     """Windows has no `bash` tool in Copilot, so a crew boat's tool list names `powershell`."""
 

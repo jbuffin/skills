@@ -228,7 +228,7 @@ class TestLaunch(CodexCase):
         self.assertEqual(len(list(self.w.team.glob("codex-impl.*.err"))), 1)
 
     def test_a_missing_codex_fails_the_launch(self):
-        (self.w.bin / "codex").unlink()
+        self.w.uninstall("codex")
         done = self.launch()
         self.assertEqual(done.code, 1, done.text)
         self.assertIn("codex is not on PATH", done.out)
@@ -616,7 +616,7 @@ class TestSkills(CodexCase):
         self.assertEqual(self.op("has-skill", self.w.team, "beta", CODEX_HOME=str(elsewhere)).code, 1)
 
 
-@unittest.skipIf(sys.platform == "win32", "Windows has no bubblewrap, AppArmor or sysctl to probe")
+@unittest.skipIf(sys.platform == "win32", "Windows has no bubblewrap, AppArmor or sysctl for the preflight to probe")
 class TestPreflight(CodexCase):
     RULES = (
         'prefix_rule(pattern=["git", "add"], decision="allow")\n'

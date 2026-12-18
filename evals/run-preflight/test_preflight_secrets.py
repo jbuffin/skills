@@ -9,14 +9,11 @@ import unittest
 from secret_world import POSIX_FAKES, SCRIPTS, TOOL, VALUE, write_executable
 from test_preflight import PREFIX, PreflightCase
 
-from evals.helpers import skip_on_windows
-
-skip_on_windows(POSIX_FAKES)
-
 BACKENDS = tuple(TOOL)
 SERVICE = PREFIX + "token"
 
 
+@unittest.skipIf(sys.platform == "win32", POSIX_FAKES)
 class BackendCase(PreflightCase):
     def world(self, *tools):
         """PATH holds only a git that passes and these CLIs, with no backend named."""
