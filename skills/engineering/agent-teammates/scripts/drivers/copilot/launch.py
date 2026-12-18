@@ -6,6 +6,7 @@ import os
 import re
 import shlex
 import shutil
+import time
 import uuid
 from pathlib import Path
 
@@ -26,12 +27,21 @@ from supervisor import NoBreakaway
 
 ARGS = 6
 BAD_CALL = 5
+UNLINK_TRIES = 50
 EFFORT = re.compile(r"[A-Za-z0-9._][A-Za-z0-9._-]*")
 
 
 def discard(state):
     for leftover in [state, *glob.glob(glob.escape(state) + ".*")]:
-        os.unlink(leftover)
+        # On Windows the turn's supervisor holds its log files until it exits, which is a moment after it writes .rc.
+        for _ in range(UNLINK_TRIES - 1):
+            try:
+                os.unlink(leftover)
+                break
+            except PermissionError:
+                time.sleep(0.1)
+        else:
+            os.unlink(leftover)
 
 
 def run(argv):
