@@ -67,7 +67,7 @@ def parse_value(raw: str) -> str:
 
 
 def read_settings(path: str) -> dict[str, str]:
-    lines = Path(path).read_text(errors="replace").splitlines()
+    lines = Path(path).read_text(encoding="utf-8", errors="replace").splitlines()
     return {m[1]: parse_value(m[2]) for m in map(ASSIGNMENT.match, lines) if m}
 
 
@@ -91,7 +91,7 @@ def find_workflow(folder: str, wanted: str) -> str:
     """Return the workflow file named or called `wanted`, or an empty string."""
     for path in sorted(glob.glob(os.path.join(glob.escape(folder), "*.y*ml"))):
         try:
-            text = Path(path).read_text(errors="replace")
+            text = Path(path).read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue
         # compare names as literal strings: a name like "CI (iOS)" isn't a regex
@@ -148,7 +148,7 @@ def backend_env(settings: dict[str, str]) -> dict[str, str]:
 
 def record_backend(path: str, name: str) -> None:
     """Set the SECRET_BACKEND line in the settings file, changing no other line."""
-    lines = Path(path).read_text(errors="replace").splitlines()
+    lines = Path(path).read_text(encoding="utf-8", errors="replace").splitlines()
     out: list[str] = []
     placed = False
     for line in lines:
@@ -162,7 +162,7 @@ def record_backend(path: str, name: str) -> None:
     if not placed:
         out.append(f"SECRET_BACKEND={name}")
     text = "\n".join(out) + "\n"
-    if Path(path).read_text(errors="replace") == text:
+    if Path(path).read_text(encoding="utf-8", errors="replace") == text:
         return
     # mkstemp never follows a symlink planted at the temp name.
     handle_fd, temp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".settings-", suffix=".new")

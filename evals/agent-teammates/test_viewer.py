@@ -7,6 +7,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from admiral_world import SCRIPTS, WorldCase
 
+from evals.helpers import skip_on_windows
+
 LAUNCH = SCRIPTS / "launch-teammate.py"
 TMUX = "/tmp/tmux-1/default,1,0"
 
@@ -36,6 +38,7 @@ class TestViewerPane(WorldCase):
         self.assertEqual((self.w.calls("cmux"), self.w.calls("tmux"), ref), ([], [], "-"))
 
     def test_cmux_on_macos_still_splits_a_cmux_pane(self):
+        skip_on_windows("the fake tmux and cmux are sh scripts, and a Windows lead has no tmux or cmux pane")
         ref = self.cmux_launch("darwin")
         self.assertEqual([c["argv"][0] for c in self.w.calls("cmux")], ["new-split"])
         self.assertEqual(ref, "surface:9")
@@ -45,6 +48,7 @@ class TestViewerPane(WorldCase):
         self.assertEqual((self.w.calls("tmux"), ref), ([], "-"))
 
     def test_tmux_inside_tmux_splits_the_window(self):
+        skip_on_windows("the fake tmux and cmux are sh scripts, and a Windows lead has no tmux or cmux pane")
         ref = self.launch("linux", "VIEWER=tmux", TMUX=TMUX)
         self.assertEqual([c["argv"][0] for c in self.w.calls("tmux")], ["split-window"])
         self.assertEqual(ref, "%9")

@@ -719,9 +719,22 @@ def boat(name, state="underway", last_activity=None, transcript=None, role=None)
     }
 
 
+def remove_tree(tmp):
+    """Windows holds a killed process's directory a moment longer than the kill returns."""
+    attempts = 20 if sys.platform == "win32" else 1
+    for attempt in range(1, attempts + 1):
+        try:
+            tmp.cleanup()
+            return
+        except OSError:
+            if attempt == attempts:
+                raise
+            time.sleep(0.25)
+
+
 class WorldCase(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
+        self.addCleanup(remove_tree, tmp)
         self.w = World(tmp.name)
         self.addCleanup(self.w.reap_fakes)

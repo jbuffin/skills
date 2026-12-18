@@ -21,6 +21,7 @@ class TestSecretBackend(SecretCase):
         self.assertTrue(done.stderr.strip())
 
     def test_override_selects_keychain_on_any_platform(self):
+        self.env["AGENT_SECRET_BACKEND"] = "keychain"
         self.assert_keychain(self.backend())
 
     def test_unknown_override_is_no_backend(self):

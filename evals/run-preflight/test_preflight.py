@@ -10,9 +10,9 @@ import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from secret_world import SCRIPTS, VALUE, SecretCase, write_executable
+from secret_world import POSIX_FAKES, SCRIPTS, VALUE, SecretCase, write_executable
 
-from evals.helpers import write_fake
+from evals.helpers import skip_on_windows, write_fake
 
 SERVICE = "agent-team/fake-test/token"
 PREFIX = "agent-team/fake-test/"
@@ -60,6 +60,7 @@ class TestUsage(PreflightCase):
 
 class TestSecrets(PreflightCase):
     def test_missing_item_fails_with_the_store_command(self):
+        skip_on_windows(POSIX_FAKES)
         service = PREFIX + "missing"
         self.settings(f"SECRETS={service}")
         done = self.preflight()
@@ -72,6 +73,7 @@ class TestSecrets(PreflightCase):
         self.assertTrue(os.path.samefile(script, SCRIPTS / "secret-store.py"), script)
 
     def test_present_item_is_ok_and_its_value_is_never_read(self):
+        skip_on_windows(POSIX_FAKES)
         self.put(SERVICE, VALUE, account="someone-else")
         self.settings(f"SECRETS={SERVICE}")
         done = self.preflight()
@@ -103,6 +105,7 @@ class TestSecrets(PreflightCase):
 
 class TestSettingsFile(PreflightCase):
     def test_file_is_never_executed_or_expanded(self):
+        skip_on_windows(POSIX_FAKES)
         markers = [self.root / name for name in ("substitution", "backtick", "bare")]
         self.settings(
             f'SECRETS="$(touch {markers[0]}) $HOME"',
@@ -116,6 +119,7 @@ class TestSettingsFile(PreflightCase):
         self.assertEqual([m for m in markers if m.exists()], [])
 
     def test_export_quotes_and_comments(self):
+        skip_on_windows(POSIX_FAKES)
         a, b = PREFIX + "a", PREFIX + "b"
         cases = {
             f'export SECRETS="{a} {b}"': [a, b],
@@ -143,6 +147,7 @@ class TestSettingsFile(PreflightCase):
         self.assertNotIn("base origin/", done.stdout)
 
     def test_unset_key_comes_from_the_callers_environment(self):
+        skip_on_windows(POSIX_FAKES)
         self.env["SECRETS"] = SERVICE
         self.settings("REQUIRED_TOOLS=git")
         done = self.preflight()
@@ -171,17 +176,20 @@ class TestSettingsFile(PreflightCase):
         self.line(done, "FAIL", f"repository {repo} missing")
 
     def test_team_env_is_read_before_preflight_env(self):
+        skip_on_windows(POSIX_FAKES)
         self.settings(f"SECRETS={PREFIX}team")
         self.settings(f"SECRETS={PREFIX}preflight", name="preflight.env")
         done = self.preflight()
         self.assertEqual(self.looked_up(), [PREFIX + "team"], done.stdout + done.stderr)
 
     def test_preflight_env_is_read_when_there_is_no_team_env(self):
+        skip_on_windows(POSIX_FAKES)
         self.settings(f"SECRETS={SERVICE}", name="preflight.env")
         done = self.preflight()
         self.assertEqual(self.looked_up(), [SERVICE], done.stdout + done.stderr)
 
     def test_directory_with_no_settings_file_uses_the_defaults(self):
+        skip_on_windows(POSIX_FAKES)
         done = self.preflight()
         self.assert_passes(done)
         self.assertEqual(len(self.lines(done, "OK")), 2, done.stdout)
@@ -204,6 +212,7 @@ class TestScan(PreflightCase):
         self.assertNotIn("dummyliteral123", done.stdout + done.stderr)
 
     def test_file_argument_scans_its_directory_and_skips_itself(self):
+        skip_on_windows(POSIX_FAKES)
         path = self.settings(f"SECRETS={SERVICE}", name="custom.env")
         self.settings("KEY=value", name="other.env")
         self.put(SERVICE, VALUE)
@@ -242,7 +251,7 @@ class TestLiteralScan(PreflightCase):
     def test_subfolders_are_scanned(self):
         warned = self.warned_after_writing("a/b/notes.txt")
         self.assertEqual(len(warned), 1, warned)
-        self.assertIn("a/b/notes.txt", warned[0])
+        self.assertIn(os.path.join("a", "b", "notes.txt"), warned[0])
 
     def test_other_file_types_are_skipped(self):
         self.assertEqual(self.warned_after_writing("config.yml"), [])
@@ -266,10 +275,11 @@ class TestTools(PreflightCase):
         self.line(done, "FAIL", "no-such-tool-for-this-test not on PATH")
 
     def test_required_gh_must_be_authenticated(self):
+        skip_on_windows("a bare-name launch can't start the .cmd fake gh; the real gh.exe it stands for is fine")
         self.settings("REQUIRED_TOOLS=gh")
         for code, status, text in ((0, "OK", "gh authenticated"), (1, "FAIL", "gh not authenticated")):
             with self.subTest(code=code):
-                write_executable(self.bin / "gh", f"#!/bin/sh\nexit {code}\n")
+                write_fake(self.bin, "gh", f"raise SystemExit({code})\n")
                 done = self.preflight()
                 self.assert_exit(done, code)
                 self.line(done, status, text)
@@ -289,6 +299,7 @@ class TestTools(PreflightCase):
 def fake_command(folder, name, *argv):
     """Put a command called `name` in `folder` that runs `argv` with the caller's arguments."""
     write_executable(folder / name, f'#!/bin/sh\nexec {shlex.join(argv)} "$@"\n')
+    (folder / f"{name}.cmd").write_bytes(f"@{subprocess.list2cmdline(argv)} %*\r\n".encode())
 
 
 class TestPython(PreflightCase):
@@ -345,6 +356,7 @@ class TestPython(PreflightCase):
                 self.assertRegex(self.line(done, "OK", name), rf"\b{name}\b")
 
     def test_helpers_never_run_under_a_python_found_on_path(self):
+        skip_on_windows(POSIX_FAKES)
         ran = [self.recorder(name) for name in ("python", "python3")]
         self.put(SERVICE, VALUE)
         self.settings(f"SECRETS={SERVICE}")

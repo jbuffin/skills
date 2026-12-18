@@ -6,8 +6,12 @@ import subprocess
 import sys
 import unittest
 
-from secret_world import SCRIPTS, TOOL, VALUE, write_executable
+from secret_world import POSIX_FAKES, SCRIPTS, TOOL, VALUE, write_executable
 from test_preflight import PREFIX, PreflightCase
+
+from evals.helpers import skip_on_windows
+
+skip_on_windows(POSIX_FAKES)
 
 BACKENDS = tuple(TOOL)
 SERVICE = PREFIX + "token"
@@ -293,7 +297,7 @@ class TestRecording(BackendCase):
         self.assertFalse((self.dir / "team.env").is_symlink())
         self.assertIn("SECRET_BACKEND=keychain", self.settings_lines())
 
-    @unittest.skipIf(os.geteuid() == 0, "root writes to a read-only directory")
+    @unittest.skipIf(hasattr(os, "geteuid") and os.geteuid() == 0, "root writes to a read-only directory")
     def test_a_file_that_cannot_be_written_warns_and_the_other_checks_still_run(self):
         self.pick_world("keychain")
         path = self.settings(f"SECRETS={SERVICE}")

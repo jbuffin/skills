@@ -85,6 +85,10 @@ time.monotonic = monotonic
 """
 
 
+# the fake Windows is sh fakes behind a faked sys.platform, which a real Windows host can't run
+@unittest.skipIf(
+    sys.platform == "win32", "the faked Windows is a POSIX rig; a real Windows host has no sh fakes to run"
+)
 class TokenCase(CopilotCase):
     def setUp(self):
         super().setUp()

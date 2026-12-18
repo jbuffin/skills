@@ -484,6 +484,9 @@ class SecretCase(unittest.TestCase):
             FAKE_STORE_DIR=str(self.stores),
             TMPDIR=str(self.root / "tmp"),
         )
+        if sys.platform == "win32":
+            # the keychain fake is an sh script, which a bare-name launch can't start on Windows
+            self.fake_windows(backend="dpapi")
 
     def fake_platform(self, platform):
         """Make every child Python see `platform` as sys.platform."""
