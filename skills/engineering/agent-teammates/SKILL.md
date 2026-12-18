@@ -140,7 +140,7 @@ When a report looks untrustworthy, the brief or its proof was weak. Sharpen it a
 
 Inside an Admiral ship a crew boat has no fallback: report the failed launch.
 
-If `launch-teammate.py` exits 2 (`NO_BG`: the harness can't run a background session here), follow the harness reference's fallback. Tell the engineer what they lose. On Codex and Copilot, `NO_BG` happens only on Windows, from `launch-teammate.py` or `retask.py`: run the same command again outside the sandbox, through your harness's own approval.
+If `launch-teammate.py` exits 2 or prints a `NO_BG:` line (`NO_BG`: the harness can't run a background session here; a Codex lead on Windows sees exit 1), follow the harness reference's fallback. Tell the engineer what they lose. On Codex and Copilot, `NO_BG` happens only on Windows, from `launch-teammate.py` or `retask.py`: run the same command again outside the sandbox, through your harness's own approval.
 
 ## Parallelism
 
