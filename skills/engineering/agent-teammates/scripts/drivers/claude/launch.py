@@ -141,7 +141,7 @@ class Launch:
             return 1
         ref = viewer(self.team, session_id)
         print(f"{session_id} {ref or '-'}")
-        print(f"  watch: claude agents   ·   attach: claude attach {session_id}   ·   output: claude logs {session_id}")
+        print(f"  watch: claude agents  |  attach: claude attach {session_id}  |  output: claude logs {session_id}")
         return 0
 
 

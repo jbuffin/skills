@@ -3,7 +3,9 @@
 
 import sys
 
-from copilot_lib import SKILL_NAME, Team, run_repo, skill_list
+from copilot_lib import SKILL_NAME, Team, run_repo, skill_list, utf8_stdio
+
+utf8_stdio()
 
 if len(sys.argv) != 2:  # noqa: PLR2004
     print(__doc__)

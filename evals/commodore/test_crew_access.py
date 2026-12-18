@@ -107,6 +107,18 @@ class CrewAccessTests(unittest.TestCase):
     def fields(self, done, name):
         return dict(w.split("=", 1) for w in self.crew(done, name)[2:] if "=" in w)
 
+    def test_the_crew_and_summary_lines_are_ascii_under_a_console_code_page(self):
+        rows = ["c-ro id-1 100 viewer /w claude", "c-w id-2 100 viewer /w claude", "c-u id-3 100 viewer /w claude"]
+        boats = [
+            boat("c-ro", "claude", "reviewer", "readonly-tools"),
+            boat("c-w", "claude", "implementer", "writer"),
+            boat("c-u", "claude", "implementer", "unknown"),
+        ]
+        done = self.in_ship(rows, boats, PYTHONIOENCODING="cp1252", PYTHONUTF8="0")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertTrue(self.lines(done, "CREW") and self.lines(done, "SUMMARY"), done.stdout)
+        self.assertTrue(done.stdout.isascii(), done.stdout)
+
     def test_each_harness_reports_the_access_the_crew_list_gave(self):
         rows = [
             f"{n} id-{n} 100 viewer /w {h}"
@@ -372,15 +384,15 @@ class CrewAccessTests(unittest.TestCase):
         ]
         rows = [f"{n} id 100 v /w claude" for n in "abcde"]
         done = self.in_ship(rows, boats)
-        self.assertEqual(self.lines(done, "SUMMARY"), ["SUMMARY 5 crew boats · 2 read-only · 2 can write · 1 unknown"])
+        self.assertEqual(self.lines(done, "SUMMARY"), ["SUMMARY 5 crew boats | 2 read-only | 2 can write | 1 unknown"])
 
     def test_the_summary_drops_the_unknown_part_at_zero_and_is_singular_for_one(self):
         done = self.in_ship(["a id 100 v /w claude"], [boat("a", role="implementer", access="writer")])
-        self.assertEqual(self.lines(done, "SUMMARY"), ["SUMMARY 1 crew boat · 0 read-only · 1 can write"])
+        self.assertEqual(self.lines(done, "SUMMARY"), ["SUMMARY 1 crew boat | 0 read-only | 1 can write"])
 
     def test_a_flagged_writer_counts_as_one_that_can_write(self):
         done = self.in_ship(["a id 100 v /w claude"], [boat("a", role="reviewer", access="writer")])
-        self.assertEqual(self.lines(done, "SUMMARY"), ["SUMMARY 1 crew boat · 0 read-only · 1 can write"])
+        self.assertEqual(self.lines(done, "SUMMARY"), ["SUMMARY 1 crew boat | 0 read-only | 1 can write"])
 
     def test_a_run_with_no_open_teammate_reports_no_crew_lines(self):
         done = self.in_ship(["a id closed v /w claude"], [boat("a", role="implementer")])

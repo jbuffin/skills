@@ -3,7 +3,9 @@
 
 import sys
 
-from claude_lib import Team, claude_env, exe, quiet
+from claude_lib import Team, claude_env, exe, quiet, utf8_stdio
+
+utf8_stdio()
 
 if len(sys.argv) != 3:  # noqa: PLR2004
     print(__doc__)

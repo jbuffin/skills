@@ -21,7 +21,7 @@ from advisor_family import advisor_same_family
 from codex_lib import secret_args
 from copilot_lib import READ_ONLY_TOOL_FLAGS, SHELL_TOOL
 from platform_paths import exe
-from team_env import DRIVERS, HARNESS_NAME, SCRIPTS, Refusal, Team, column, main, usage
+from team_env import DRIVERS, HARNESS_NAME, SCRIPTS, Refusal, Team, column, main, usage, utf8_stdio
 
 __all__ = [
     "MEMBER_RULE",
@@ -200,6 +200,7 @@ def hop_exec(driver, op, args):
 
 def run_harness_op(op, doc):
     """has-skill, list-skills and advisor-probe: the crew boats run the run harness in the coordinator's environment."""
+    utf8_stdio()
     argv = sys.argv[1:]
     if not argv or not os.path.isdir(argv[0]):
         print(doc.strip())

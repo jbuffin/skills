@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from admiral_dock import dock_env
 from advisor_family import advisor_same_family
 from platform_paths import exe
-from team_env import Team, child_env, column, git_toplevel, main, quiet, read_env_file, rows_of, usage
+from team_env import Team, child_env, column, git_toplevel, main, quiet, read_env_file, rows_of, usage, utf8_stdio
 
 __all__ = [
     "Team",
@@ -27,6 +27,7 @@ __all__ = [
     "read_env_file",
     "rows_of",
     "usage",
+    "utf8_stdio",
 ]
 
 # The CLI's built-in skills have no SKILL.md; this list is from Claude Code 2.x, October 2026.

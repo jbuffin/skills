@@ -3,6 +3,10 @@
 
 import os
 
+from team_env import utf8_stdio
+
+utf8_stdio()
+
 # CODEX_THREAD_ID is exact: match no *CODEX* pattern, since cmux sets CMUX_CODEX_* in ordinary shells.
 if os.environ.get("CLAUDECODE") == "1":
     print("claude")

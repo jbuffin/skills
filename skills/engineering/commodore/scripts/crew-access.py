@@ -27,7 +27,7 @@ ACCESS = {
     "readonly-sandbox": ("Read-only", "OS sandbox"),
     "readonly-tools": ("Read-only", "tool list only"),
     "writer": ("Writes", "can edit files and run commands"),
-    "unknown": ("Unknown", "Admiral can\u2019t tell from its flags"),
+    "unknown": ("Unknown", "Admiral can't tell from its flags"),
 }
 
 
@@ -106,7 +106,7 @@ def report_ship(mates, boats):
                 f"FLAG {safe(name)} role={role} access=writer  "
                 f"Can write: launched without read-only flags, though its role is {role}."
             )
-        lines.append(f"CREW {safe(name)} harness={harness} access={access} role={role}  {word} · {how}")
+        lines.append(f"CREW {safe(name)} harness={harness} access={access} role={role}  {word} - {how}")
         counts["read"] += access in READ_ONLY
         counts["unknown"] += access == "unknown"
     n = len(mates)
@@ -114,7 +114,7 @@ def report_ship(mates, boats):
     parts.append(f"{n - counts['read'] - counts['unknown']} can write")
     if counts["unknown"]:
         parts.append(f"{counts['unknown']} unknown")
-    return lines + flags + ["SUMMARY " + " · ".join(parts)], bool(flags)
+    return lines + flags + ["SUMMARY " + " | ".join(parts)], bool(flags)
 
 
 def main():

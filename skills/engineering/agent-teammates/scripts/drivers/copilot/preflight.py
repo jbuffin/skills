@@ -26,6 +26,7 @@ from copilot_lib import (
     setting,
     supervisor,
     token_state,
+    utf8_stdio,
     with_token,
 )
 
@@ -166,6 +167,7 @@ class Preflight:
 
 
 def main():
+    utf8_stdio()
     if len(sys.argv) != ARGS or not os.path.isfile(os.path.join(sys.argv[1], "team.env")):
         print(__doc__)
         return 5

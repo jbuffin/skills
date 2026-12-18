@@ -236,7 +236,7 @@ def run(argv):  # noqa: PLR0911, PLR0912
         forget_job(team, name)
     print(f"{name} -")
     print(
-        f"  board: admiral attach {team.ship} {name}   ·   list: admiral crew list --ship {team.ship}   ·   "
+        f"  board: admiral attach {team.ship} {name}  |  list: admiral crew list --ship {team.ship}  |  "
         "output: teammate-tail.py"
     )
     for line in started.stdout.split("\n"):

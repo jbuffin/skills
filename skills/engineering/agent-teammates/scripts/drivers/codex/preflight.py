@@ -12,7 +12,17 @@ import subprocess
 import sys
 import tempfile
 
-from codex_lib import LEVEL_FIX, Team, codex_env, codex_on_path, detected_level, home_dir, read_env_file, toml_str
+from codex_lib import (
+    LEVEL_FIX,
+    Team,
+    codex_env,
+    codex_on_path,
+    detected_level,
+    home_dir,
+    read_env_file,
+    toml_str,
+    utf8_stdio,
+)
 from supervisor import command as runnable
 
 ARGS = 2
@@ -328,6 +338,7 @@ def check_login(env):
 
 
 def main():
+    utf8_stdio()
     if len(sys.argv) != ARGS or not os.path.isfile(os.path.join(sys.argv[1], "team.env")):
         print(__doc__)
         return 5
