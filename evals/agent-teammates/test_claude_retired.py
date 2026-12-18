@@ -17,13 +17,19 @@ LAUNCH = SCRIPTS / "launch-teammate.py"
 WATCH = SCRIPTS / "watch-teammates.py"
 RETASK = SCRIPTS / "retask.py"
 STATUS = CLAUDE_DRIVER / "status.py"
+RESUME = CLAUDE_DRIVER / "resume.py"
 
 SESSION = "fake-claude-id"
+STRAY = "stray-session"
 SEND_IS_A_TOOL = 4
 
 
+def full_id(session_id):
+    return f"{session_id}-475c-4983-ad03-c61eaef93b67"
+
+
 def session(state, name="alpha", session_id=SESSION):
-    return {"id": session_id, "name": name, "state": state, "status": "idle"}
+    return {"id": session_id, "sessionId": full_id(session_id), "name": name, "state": state, "status": "idle"}
 
 
 class RetiredCase(WorldCase):
@@ -135,7 +141,7 @@ class TestRetask(RetiredCase):
         return launched["argv"]
 
     def retask(self):
-        return self.w.run(RETASK, self.w.team, "alpha", self.w.message(), ship=None)
+        return self.w.run(RETASK, self.w.team, "alpha", self.w.message(), ship=None, RESUME_POLL="0")
 
     def backgrounds(self):
         return [c for c in self.w.calls("claude") if "--bg" in c["argv"]]
@@ -169,7 +175,7 @@ class TestRetask(RetiredCase):
         msg = self.w.message()
         call = self.resumed()
         argv = call["argv"]
-        self.assertEqual(argv[: argv.index("--resume") + 2][-3:], ["--bg", "--resume", SESSION], argv)
+        self.assertEqual(argv[: argv.index("--resume") + 2][-3:], ["--bg", "--resume", full_id(SESSION)], argv)
         self.assertTrue(any(str(msg) in token for token in argv), argv)
         self.assertEqual(os.path.realpath(call["cwd"]), os.path.realpath(self.w.work))
         rows = self.w.registry()
@@ -210,6 +216,58 @@ class TestRetask(RetiredCase):
         done = self.retask()
         self.assertEqual(done.code, SEND_IS_A_TOOL, done.text)
         self.assertEqual((self.resumes(), len(self.backgrounds())), ([], 1))
+
+    def stops(self):
+        return [c["argv"] for c in self.w.calls("claude") if c["argv"][:1] == ["stop"]]
+
+    def assert_refused_and_cleaned_up(self, done, before, stray=STRAY):
+        self.assertNotIn(done.code, (0, SEND_IS_A_TOOL), done.text)
+        self.assertEqual(self.w.registry(), before)
+        self.assertEqual(self.stops(), [["stop", stray]] if stray else [])
+        self.assertFalse(any(c["argv"][0] == "rm" for c in self.w.calls("claude")))
+
+    def test_a_resume_that_starts_a_different_session_is_refused_and_the_stray_stopped(self):
+        self.launch("--role", "reviewer")
+        self.retire()
+        self.w.ctl_write("claude-resume-unknown", "1")
+        before = self.w.registry()
+        done = self.retask()
+        self.assertEqual(len(self.resumes()), 1, self.w.calls("claude"))
+        self.assert_refused_and_cleaned_up(done, before)
+
+    def test_a_resume_that_exits_zero_but_is_not_listed_live_is_refused(self):
+        self.launch("--role", "reviewer")
+        self.retire()
+        self.w.ctl_write("claude-resume-as", "-")
+        before = self.w.registry()
+        done = self.retask()
+        self.assertEqual(len(self.resumes()), 1, self.w.calls("claude"))
+        self.assertNotIn(done.code, (0, SEND_IS_A_TOOL), done.text)
+        self.assertEqual(self.w.registry(), before)
+
+    def test_a_resume_listed_live_under_another_name_is_refused(self):
+        self.launch("--role", "reviewer")
+        self.retire()
+        self.w.ctl_write("claude-resume-as", "someone-else")
+        before = self.w.registry()
+        done = self.retask()
+        self.assertNotIn(done.code, (0, SEND_IS_A_TOOL), done.text)
+        self.assertEqual(self.w.registry(), before)
+
+    def resume_directly(self):
+        return self.w.run(RESUME, self.w.team, SESSION, self.w.work, self.w.message(), ship=None, RESUME_POLL="0")
+
+    def test_a_short_id_with_no_all_row_is_not_resumed(self):
+        self.launch("--role", "reviewer")
+        self.listings(every=[session("done", "alpha", "other-id")])
+        done = self.resume_directly()
+        self.assertEqual((done.code, self.resumes(), self.stops()), (1, [], []), done.text)
+
+    def test_a_short_id_with_two_all_rows_is_not_resumed(self):
+        self.launch("--role", "reviewer")
+        self.listings(every=[session("done"), {**session("done"), "sessionId": full_id("twin")}])
+        done = self.resume_directly()
+        self.assertEqual((done.code, self.resumes(), self.stops()), (1, [], []), done.text)
 
     def test_the_resume_passes_the_launchs_permission_mode_and_model(self):
         launched = self.launch("--model", "haiku")

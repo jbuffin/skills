@@ -97,8 +97,8 @@ sys.exit(64)
 # ctl/claude-logged-out: only a CLAUDE_CODE_OAUTH_TOKEN equal to ctl/claude-token logs in; the log says if it did.
 # ctl/claude-daemon: what `claude daemon status` prints; ctl/claude-login-dir: the one CLAUDE_CONFIG_DIR logged in.
 
-# ctl/claude-agents[-all].json and .rc: what `agents --json` (with `--all`) prints and exits with; claude-bg.rc: a
-# `--bg` call's exit code (non-zero prints only an error).
+# ctl/claude-agents[-all].json and .rc: what `agents --json` (--all) prints and exits with; claude-bg.rc: `--bg`'s exit.
+# `--bg --resume <--all sessionId>` lists that row live (claude-resume-as renames it, "-" hides it); else stray-session.
 FAKE_CLAUDE = """#!{python}
 import json, os, sys
 ctl = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "ctl")
@@ -140,6 +140,23 @@ if "--bg" in args:
     if bg_rc:
         sys.stderr.write("claude: the background session could not start\\n")
         sys.exit(bg_rc)
+    if "--resume" in args:
+        wanted = args[args.index("--resume") + 1]
+        try:
+            rows = json.loads(read("claude-agents-all.json", "[]"))
+        except ValueError:
+            rows = []
+        row = next((r for r in rows if r.get("sessionId") == wanted), None)
+        if row is None or read("claude-resume-unknown") is not None:
+            print("backgrounded \\u00b7 stray-session \\u00b7 unnamed")
+            sys.exit(0)
+        listed_as = read("claude-resume-as", row["name"])
+        if listed_as != "-":
+            live = json.loads(read("claude-agents.json", "[]"))
+            live.append(dict(row, name=listed_as, state="working"))
+            open(os.path.join(ctl, "claude-agents.json"), "w").write(json.dumps(live))
+        print("backgrounded \\u00b7 " + row["id"] + " \\u00b7 " + row["name"])
+        sys.exit(0)
     name = args[args.index("-n") + 1] if "-n" in args else "unnamed"
     print("backgrounded \\u00b7 fake-claude-id \\u00b7 " + name)
 sys.exit(0)
