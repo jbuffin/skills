@@ -11,8 +11,8 @@ Polls every 60 s, from the driver's session status and the team's .done markers.
   STALE <name> <id> <min>  still working 45, 90, ... minutes after being (re-)tasked, with no new .done
   GONE <name> <id> <state> its session stopped, failed, was retired by the daemon or vanished without being closed,
                            even after a fresh .done
-BLOCKED, STALL and GONE each repeat at most every 10 minutes per teammate, counted within one tasking: a re-task
-starts the limit and the BLOCKED count over. STALL_MIN comes from team.env (default 10).
+BLOCKED, STALL and GONE each repeat at most every 10 minutes per teammate. A re-task starts the BLOCKED and STALL
+limit and the BLOCKED count over. STALL_MIN comes from team.env (default 10).
 A bounded call polls once a minute and exits 0 right after the poll that printed an event, or after <max-min> polls
 (30 without the flag) with none, printing `WATCH timeout <max-min>`. Run it again to keep waiting.
 The BLOCKED counts, alert times and tasked-at times persist in <team-dir>/.watch-state, so a rerun neither repeats a
@@ -172,7 +172,7 @@ class Watch:
         elif state == "working" and quiet >= self.team.number("STALL_MIN"):
             event = f"STALL {name} {session_id} {quiet}"
         if event:
-            self.alert(name, event, now, started)
+            self.alert(name, event, now, 0 if state in GONE_STATES else started)
         # STALE fires once per 45 minutes since tasking, whatever else fired
         last = self.lastalert.get(f"{name}:STALE", started)
         age = now - started

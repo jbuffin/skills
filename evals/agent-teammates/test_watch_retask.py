@@ -55,6 +55,11 @@ class TestBlocked(RetaskCase):
         self.seed_state(self.alerted("BLOCKED"))
         self.assertEqual(self.watch(2), ["WATCH timeout 2"])
 
+    def test_the_blocked_count_a_watch_recorded_starts_over_after_a_retask(self):
+        self.assertEqual(self.watch(2), ["BLOCKED alpha alpha"])
+        self.retask()
+        self.assertEqual(self.watch(1), ["WATCH timeout 1"])
+
     def test_one_blocked_poll_after_a_retask_is_not_enough(self):
         self.seed_state("blocked alpha 5", self.alerted("BLOCKED", PAST_REPEAT))
         self.retask()
