@@ -1,5 +1,6 @@
 """A Claude lead on Windows: the Claude Code version floor, no viewer panes, and the bounded watchdog."""
 
+import json
 import sys
 import unittest
 from pathlib import Path
@@ -150,8 +151,14 @@ class TestBoundedWatch(WorldCase):
         self.assertEqual(done.code, 0, done.text)
         return done.out.splitlines()
 
+    def live(self):
+        listing = json.dumps([{"id": "alpha", "name": "alpha", "state": "working", "status": "busy"}])
+        self.w.ctl_write("claude-agents.json", listing)
+        self.w.ctl_write("claude-agents-all.json", listing)
+
     def test_a_done_marker_is_reported(self):
         self.w.register("alpha")
+        self.live()
         (self.w.team / "reports" / "alpha.done").touch()
         self.assertEqual(self.watch(), ["DONE alpha"])
 
@@ -161,6 +168,7 @@ class TestBoundedWatch(WorldCase):
     def test_a_rerun_in_a_folder_with_a_space_reports_a_marker_once(self):
         self.w.team = self.w.team.rename(self.w.root / "team dir")
         self.w.register("alpha")
+        self.live()
         (self.w.team / "reports" / "alpha.done").touch()
         self.assertEqual(self.watch(), ["DONE alpha"])
         self.assertEqual(self.watch(), ["WATCH timeout 1"])

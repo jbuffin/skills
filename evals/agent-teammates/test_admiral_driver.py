@@ -395,11 +395,11 @@ class TestWatch(WorldCase):
         if mtime is not None:
             os.utime(marker, (mtime, mtime))
 
-    def test_done_marker_reports_done_even_though_the_boat_is_anchored(self):
+    def test_done_marker_reports_done_and_the_anchored_boat_is_still_gone(self):
         self.w.register("alpha", epoch=int(time.time()) - 600)
         self.w.boats(boat("alpha", "anchored"))
         self.mark_done("alpha")
-        self.assertEqual(self.watch(), ["DONE alpha"])
+        self.assertEqual(self.watch(), ["DONE alpha", "GONE alpha alpha stopped"])
 
     def test_an_anchored_boat_without_a_marker_is_gone(self):
         self.w.register("alpha")

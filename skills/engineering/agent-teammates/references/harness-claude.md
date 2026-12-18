@@ -25,6 +25,10 @@ Teammates have to run in the same permission class as the coordinator (`PERMISSI
 
 For a single teammate, a SendMessage with `notify_when_idle: true` gives you a one-time notice the next time it goes idle, with no polling.
 
+## A retired teammate
+
+Under memory pressure the daemon retires idle `--bg` sessions: `claude agents --json` (active sessions only) stops listing them, and `claude agents --json --all` still lists them with state `done`. A session only `--all` lists in another state (`stopped`, `failed`) is reported as that state, and `retask.py` doesn't resume it. The watchdog then reports `GONE <name> <id> retired`, even after a fresh `.done` marker. Re-task it with `retask.py <team-dir> <name> <message-file>`: it resumes the session with `claude --bg --resume <id>` in its workdir, passing again the flags the launch used (recorded in `<team-dir>/claude-<id>.json`), records the re-task and exits 0. A failed resume exits non-zero and records nothing. A teammate that isn't `retired` still gets exit 4 and the SendMessage instruction, because resuming a running session starts a copy. `claude --help` doesn't say `--resume` keeps the original flags, so the resume passes them all again.
+
 ## Run the watchdog
 
 Keep the watchdog running for as long as any teammate is live. Pick how by checking your own tool list and environment:
