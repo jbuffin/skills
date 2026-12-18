@@ -4,6 +4,7 @@ import base64
 import json
 import os
 import shlex
+import shutil
 import sys
 import tempfile
 import unittest
@@ -17,15 +18,32 @@ USER = "dummy-user"
 VALUE = "dummy val $HOME 'q' \"d\"; `x`"
 HIDDEN = "dummy val"
 
-# These modules drive every backend, op and bw included, through sh fakes, and a bare-name launch on Windows
-# starts only a .exe; test_secret_windows.py covers wincred and dpapi.
-POSIX_FAKES = "these modules drive the macOS, Linux, op and bw backends through sh fakes that Windows cannot start"
+KEYCHAIN = "the keychain is macOS-only"
+LINUX = "secret-service, keyctl and systemd-creds are Linux-only"
+PASS = "pass needs gpg and a POSIX shell script"
+BW = "secret-backend.py starts bw by bare name, and Windows can't start bw's npm .cmd shim that way"
+WRITES = "storing needs secret-service, keyctl, systemd-creds or pass, and Windows has none of them"
+DETECTS = "Windows detection runs the wincred and dpapi probe and never looks for secret-tool, keyctl or systemd-creds"
+# op is the one CLI backend Windows can start here: its fake is a .exe; wincred and dpapi have test_secret_windows.py.
+WINDOWS_CLIS = ("op",)
+
+
+def posix_only(reason):
+    return unittest.skipIf(sys.platform == "win32", reason)
+
+
+def here(backends):
+    """The backends a test loops over on this host."""
+    return [b for b in backends if sys.platform != "win32" or b in WINDOWS_CLIS]
+
+
 # Like the real `security`: items are keyed by service and account, a find without `-a` returns the first match, and
 # `-i` runs the command lines read from stdin. `from_stdin` marks those in the log, since they were never on an argv.
 FAKE_SECURITY = """\
 import json
 import os
 import shlex
+import shutil
 import sys
 
 
@@ -428,6 +446,38 @@ TOOL = {
 }
 
 
+# A copied python.exe runs this before it opens the script named by its first argument, which is op's own first one.
+OP_SITE = """\
+import os
+import runpy
+import sys
+
+sys.stdout.reconfigure(newline="\\n")
+sys.argv = [{fake!r}, "op", *sys.argv]
+try:
+    runpy.run_path({fake!r}, run_name="__main__")
+except SystemExit as stop:
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(stop.code if isinstance(stop.code, int) else 0)
+os._exit(0)
+"""
+
+
+def windows_op(folder, fake_cli):
+    """Make `Scripts/op.exe` under the folder, laid out like a venv so its prefix has a site-packages of its own."""
+    scripts = folder / "Scripts"
+    scripts.mkdir(parents=True)
+    shutil.copy(sys.executable, scripts / "op.exe")
+    # PATH holds nothing but the fake bin, so the interpreter's DLLs have to sit beside the copy.
+    for dll in Path(sys.executable).parent.glob("*.dll"):
+        shutil.copy(dll, scripts)
+    (scripts / "pyvenv.cfg").write_text(f"home = {Path(sys.executable).parent}\n", encoding="utf-8")
+    site = folder / "Lib" / "site-packages"
+    site.mkdir(parents=True)
+    (site / "sitecustomize.py").write_text(OP_SITE.format(fake=str(fake_cli)), encoding="utf-8")
+
+
 def write_executable(path, text):
     path.write_text(text)
     path.chmod(0o755)
@@ -451,6 +501,10 @@ class SecretCase(unittest.TestCase):
             cli = f"{shlex.quote(sys.executable)} {shlex.quote(str(linux / 'fake_cli.py'))} {tool}"
             write_executable(linux / tool, f'#!/bin/sh\nexec {cli} "$@"\n')
             cls.shims[tool] = linux / tool
+        if sys.platform == "win32":
+            cls.op_dir = cls.fake_bin / "op"
+            cls.op_dir.mkdir()
+            windows_op(cls.op_dir, linux / "fake_cli.py")
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -574,7 +628,10 @@ class SecretCase(unittest.TestCase):
         self.env["PATH"] = str(self.bin)
         self.env.pop("AGENT_SECRET_BACKEND", None)
         for tool in tools:
-            (self.bin / tool).symlink_to(self.shims[tool])
+            if sys.platform != "win32":
+                (self.bin / tool).symlink_to(self.shims[tool])
+            elif tool in WINDOWS_CLIS:
+                self.env["PATH"] += os.pathsep + str(self.op_dir / "Scripts")
 
     def pick(self, backend):
         self.use(TOOL[backend])

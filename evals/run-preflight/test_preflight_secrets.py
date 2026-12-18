@@ -6,7 +6,7 @@ import subprocess
 import sys
 import unittest
 
-from secret_world import SCRIPTS, TOOL, VALUE, write_executable
+from secret_world import BW, SCRIPTS, TOOL, VALUE, write_executable
 from test_preflight import BACKEND, PREFIX, PreflightCase
 
 from evals.helpers import skip_on_windows
@@ -165,7 +165,7 @@ class TestPresentChecks(BackendCase):
                 self.assertTrue(line.endswith(SERVICE), line)
 
     def test_a_missing_bw_item_does_not_point_at_secret_store(self):
-        skip_on_windows("bw installs as an npm .cmd shim, which a bare-name launch on Windows cannot start")
+        skip_on_windows(BW)
         self.pick_world("bw")
         self.settings(f"SECRETS={SERVICE}")
         done = self.preflight()

@@ -4,11 +4,7 @@ import stat
 import sys
 import unittest
 
-from secret_world import POSIX_FAKES, TOOL, VALUE, SecretCase
-
-from evals.helpers import skip_on_windows
-
-skip_on_windows(POSIX_FAKES)
+from secret_world import BW, DETECTS, LINUX, PASS, TOOL, VALUE, WRITES, SecretCase, here, posix_only
 
 SERVICE = "agent-team/fake-test/token"
 CRED = "agent-team_fake-test_token"
@@ -40,6 +36,7 @@ class BackendCase(SecretCase):
 
 
 class TestStoreThenRun(BackendCase):
+    @posix_only(WRITES)
     def test_piped_value_is_stored_and_then_read_by_secret_run(self):
         for backend in WRITABLE:
             with self.subTest(backend=backend):
@@ -51,6 +48,7 @@ class TestStoreThenRun(BackendCase):
                 self.assert_exit(self.run_child(), 0)
                 self.assert_no_plaintext_file()
 
+    @posix_only(WRITES)
     def test_existing_item_is_replaced(self):
         for backend in WRITABLE:
             with self.subTest(backend=backend):
@@ -59,6 +57,7 @@ class TestStoreThenRun(BackendCase):
                 self.assert_exit(self.store(SERVICE), 0)
                 self.assertEqual(self.stored_value(backend, SERVICE).rstrip("\n"), VALUE)
 
+    @posix_only(WRITES)
     def test_value_that_reads_back_differently_exits_1(self):
         for backend in WRITABLE:
             with self.subTest(backend=backend):
@@ -68,17 +67,20 @@ class TestStoreThenRun(BackendCase):
                 self.assert_exit(done, 1)
                 self.assertTrue(done.stderr.strip())
 
+    @posix_only(LINUX)
     def test_secret_service_item_is_labeled_with_the_service(self):
         self.pick("secret-service")
         self.assert_exit(self.store(SERVICE), 0)
         stores = (self.stores / "secret-tool.json").read_text()
         self.assertIn(f'"label": "{SERVICE}"', stores)
 
+    @posix_only(LINUX)
     def test_secret_service_value_is_stored_without_a_trailing_newline(self):
         self.pick("secret-service")
         self.assert_exit(self.store(SERVICE), 0)
         self.assertEqual(self.stored_value("secret-service", SERVICE), VALUE)
 
+    @posix_only(LINUX)
     def test_keyctl_key_lives_in_the_user_keyring_and_keeps_its_permissions(self):
         self.pick("keyctl")
         self.assert_exit(self.store(SERVICE), 0)
@@ -88,6 +90,7 @@ class TestStoreThenRun(BackendCase):
         padd = [c["argv"] for c in self.tool_calls("keyctl") if c["argv"][0] == "padd"]
         self.assertEqual(padd, [["padd", "user", SERVICE, "@u"]])
 
+    @posix_only(LINUX)
     def test_systemd_creds_writes_only_a_private_encrypted_file(self):
         self.pick("systemd-creds")
         self.assert_exit(self.store(SERVICE), 0)
@@ -96,12 +99,14 @@ class TestStoreThenRun(BackendCase):
         self.assertEqual(stat.S_IMODE(self.creds_dir().stat().st_mode), 0o700)
         self.assert_no_plaintext_file()
 
+    @posix_only(LINUX)
     def test_systemd_creds_directory_defaults_to_dot_config_under_home(self):
         self.pick("systemd-creds")
         del self.env["XDG_CONFIG_HOME"]
         self.assert_exit(self.store(SERVICE), 0)
         self.assertTrue((self.root / "home" / ".config" / "agent-team" / "creds" / CRED).is_file())
 
+    @posix_only(LINUX)
     def test_read_back_that_fails_reports_the_backend_failure_not_a_mismatch(self):
         self.pick("keyctl")
         self.env["FAKE_KEYCTL_MODE"] = "pipe-error"
@@ -110,6 +115,7 @@ class TestStoreThenRun(BackendCase):
         self.assertIn("keyctl secret backend failed", done.stderr)
         self.assertNotIn("read back", done.stderr)
 
+    @posix_only(LINUX)
     def test_unwritable_creds_directory_is_exit_1_with_one_line(self):
         self.pick("systemd-creds")
         blocker = self.root / "blocker"
@@ -120,17 +126,20 @@ class TestStoreThenRun(BackendCase):
         self.assertEqual(len(done.stderr.strip().splitlines()), 1)
         self.assertNotIn("Traceback", done.stderr)
 
+    @posix_only(PASS)
     def test_pass_reads_only_the_first_line(self):
         self.pick("pass")
         self.seed("pass", SERVICE, VALUE + "\nsecond line\n")
         self.assert_exit(self.run_child(), 0)
 
+    @posix_only(LINUX)
     def test_value_longer_than_the_keychain_limit_is_stored_whole(self):
         self.pick("secret-service")
         value = "d" * 3000
         self.assert_exit(self.store(SERVICE, stdin=value), 0)
         self.assertEqual(self.stored_value("secret-service", SERVICE), value)
 
+    @posix_only(WRITES)
     def test_validation_holds_for_every_backend_before_the_cli_runs(self):
         for backend in WRITABLE:
             with self.subTest(backend=backend):
@@ -146,14 +155,14 @@ class TestStoreThenRun(BackendCase):
 
 class TestReadOnlyBackends(BackendCase):
     def test_secret_run_reads_the_item(self):
-        for backend in READ_ONLY:
+        for backend in here(READ_ONLY):
             with self.subTest(backend=backend):
                 self.pick(backend)
                 self.seed(backend, SERVICE)
                 self.assert_exit(self.run_child(), 0)
 
     def test_store_is_refused_and_writes_nothing(self):
-        for backend in READ_ONLY:
+        for backend in here(READ_ONLY):
             with self.subTest(backend=backend):
                 self.pick(backend)
                 done = self.store(SERVICE)
@@ -168,6 +177,7 @@ class TestReadOnlyBackends(BackendCase):
 
 
 class TestRun(BackendCase):
+    @posix_only(f"{WRITES}, and {BW}")
     def test_missing_item_exits_3_without_running_the_command_and_names_the_backend(self):
         for backend in [*WRITABLE, "bw"]:
             with self.subTest(backend=backend):
@@ -179,6 +189,7 @@ class TestRun(BackendCase):
                 self.assertIn(backend, done.stderr)
                 self.assertNotIn("Keychain", done.stderr)
 
+    @posix_only(LINUX)
     def test_secret_service_failure_is_exit_1_not_missing(self):
         self.pick("secret-service")
         self.env["FAKE_SECRET_TOOL_MODE"] = "unreachable"
@@ -187,6 +198,7 @@ class TestRun(BackendCase):
         self.assertEqual(done.stdout, "")
         self.assertIn("secret-service", done.stderr)
 
+    @posix_only(LINUX)
     def test_keyctl_read_failure_is_exit_1(self):
         self.pick("keyctl")
         self.seed("keyctl", SERVICE)
@@ -195,6 +207,7 @@ class TestRun(BackendCase):
         self.assert_exit(done, 1)
         self.assertEqual(done.stdout, "")
 
+    @posix_only(LINUX)
     def test_systemd_creds_decrypt_failure_is_exit_1(self):
         self.pick("systemd-creds")
         self.seed("systemd-creds", SERVICE)
@@ -203,13 +216,14 @@ class TestRun(BackendCase):
         self.assert_exit(done, 1)
         self.assertEqual(done.stdout, "")
 
+    @posix_only(LINUX)
     def test_keyctl_missing_key_is_exit_3_in_any_locale(self):
         self.pick("keyctl")
         self.env["LANG"] = "de_DE.UTF-8"
         self.assert_exit(self.run_child(code="print('child ran')"), 3)
 
     def test_failures_that_are_not_a_missing_item_are_exit_1(self):
-        for backend in ("pass", "op", "bw"):
+        for backend in here(("pass", "op", "bw")):
             with self.subTest(backend=backend):
                 self.pick(backend)
                 self.seed(backend, SERVICE)
@@ -219,7 +233,7 @@ class TestRun(BackendCase):
                 self.assertEqual(done.stdout, "")
 
     def test_cli_that_is_not_installed_is_exit_1_not_missing(self):
-        for backend in ("pass", "op", "bw"):
+        for backend in here(("pass", "op", "bw")):
             with self.subTest(backend=backend):
                 self.use()
                 self.env["AGENT_SECRET_BACKEND"] = backend
@@ -232,13 +246,14 @@ class TestRun(BackendCase):
         self.assert_exit(self.run_child(code="print('child ran')"), 1)
 
     def test_service_starting_with_a_dash_is_refused_before_any_cli_runs(self):
-        for backend in WRITABLE + READ_ONLY:
+        for backend in here(WRITABLE + READ_ONLY):
             with self.subTest(backend=backend):
                 self.pick(backend)
                 self.assert_exit(self.run_child(service="-c"), 5)
                 self.assert_exit(self.store("-c"), 5)
                 self.assertEqual(self.calls(), [])
 
+    @posix_only(WRITES)
     def test_exit_code_of_the_command_is_kept_on_every_backend(self):
         for backend in WRITABLE:
             with self.subTest(backend=backend):
@@ -247,6 +262,7 @@ class TestRun(BackendCase):
                 self.assert_exit(self.run_child(code="import sys; sys.exit(7)"), 7)
 
 
+@posix_only(LINUX)
 class TestSecretServiceTimeout(BackendCase):
     def setUp(self):
         super().setUp()
@@ -274,6 +290,7 @@ class TestSecretServiceTimeout(BackendCase):
         self.assertEqual(self.tool_calls("keyctl"), [])
 
 
+@posix_only(DETECTS)
 class TestNoBackend(BackendCase):
     def test_both_helpers_exit_4_and_write_nothing(self):
         self.use()
@@ -296,6 +313,7 @@ class TestLibsecretVariable(BackendCase):
         self.assertTrue(calls)
         self.assertEqual({c["secret_backend"] for c in calls}, {None}, tool)
 
+    @posix_only(LINUX)
     def test_secret_tool_never_sees_it_from_detection_present_store_or_read(self):
         self.use("secret-tool")
         self.seed("secret-service", SERVICE)
@@ -311,6 +329,8 @@ class TestLibsecretVariable(BackendCase):
 
     def test_no_other_backend_cli_sees_it(self):
         for backend, tool in TOOL.items():
+            if backend not in here(TOOL):
+                continue
             with self.subTest(backend=backend):
                 self.pick(backend)
                 self.log_file.write_text("")
@@ -322,8 +342,9 @@ class TestLibsecretVariable(BackendCase):
                 self.assert_never_passed_on(tool)
 
     def test_the_command_secret_run_runs_never_sees_it(self):
-        self.pick("keyctl")
-        self.seed("keyctl", SERVICE)
+        backend = "op" if sys.platform == "win32" else "keyctl"
+        self.pick(backend)
+        self.seed(backend, SERVICE)
         done = self.run_child(code="import os, sys; sys.exit(9 if 'SECRET_BACKEND' in os.environ else 0)")
         self.assert_exit(done, 0)
 

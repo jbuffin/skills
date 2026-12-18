@@ -98,6 +98,15 @@ class TestSecrets(PreflightCase):
             self.assertNotIn("-w", self.calls()[0]["argv"])
         self.assert_hidden(done)
 
+    @unittest.skipUnless(sys.platform == "win32", "the -w check in the test above covers the keychain")
+    def test_present_item_that_could_not_be_decrypted_is_still_ok(self):
+        self.put(SERVICE, VALUE)
+        self.dpapi_file(SERVICE).write_bytes(b"not a dpapi blob")
+        self.settings(f"SECRETS={SERVICE}")
+        done = self.preflight()
+        self.assert_passes(done)
+        self.line(done, "OK", SERVICE)
+
     def test_secrets_with_no_backend_give_one_fail(self):
         self.env["AGENT_SECRET_BACKEND"] = "no-such-backend"
         self.settings(f'SECRETS="{PREFIX}a {PREFIX}b"')

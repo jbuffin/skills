@@ -3,11 +3,7 @@
 import sys
 import unittest
 
-from secret_world import POSIX_FAKES, VALUE, SecretCase
-
-from evals.helpers import skip_on_windows
-
-skip_on_windows(POSIX_FAKES)
+from secret_world import USER, VALUE, SecretCase, posix_only
 
 SERVICE = "agent-team/fake-test/token"
 # The child learns the expected value from its environment, so the value is on no argv.
@@ -17,8 +13,16 @@ CHILD = "import os, sys; sys.exit(0 if os.environ.get('DEMO_TOKEN') == os.enviro
 class TestSecretRun(SecretCase):
     def setUp(self):
         super().setUp()
-        self.put(SERVICE, VALUE)
+        if sys.platform == "win32":
+            self.fake_windows(backend="dpapi")
+        self.keep(VALUE)
         self.env["EXPECTED"] = VALUE
+
+    def keep(self, value, account=USER):
+        if sys.platform == "win32":
+            self.seed_windows("dpapi", SERVICE, value)
+        else:
+            self.put(SERVICE, value, account=account)
 
     def secret_run(self, *args):
         done = self.run_script("secret-run.py", *args)
@@ -33,6 +37,7 @@ class TestSecretRun(SecretCase):
         self.assert_exit(done, 0)
         self.assertEqual((done.stdout, done.stderr), ("", ""))
 
+    @posix_only("only the keychain keys an item by service and account")
     def test_existing_item_stored_under_another_account_is_read(self):
         self.put(SERVICE, VALUE, account="someone-else")
         done = self.with_child()
@@ -47,7 +52,14 @@ class TestSecretRun(SecretCase):
         self.assert_exit(done, 0)
 
     def test_trailing_newlines_are_stripped_from_the_value(self):
-        self.put(SERVICE, VALUE + "\n\n")
+        if sys.platform == "win32":
+            # wincred and dpapi hand a stored value back as it is, so op is the Windows backend whose reads are trimmed
+            # the dpapi rig's sitecustomize would shadow the one that makes op.exe
+            self.env.pop("PYTHONPATH")
+            self.pick("op")
+            self.seed("op", SERVICE, VALUE + "\n\n")
+        else:
+            self.keep(VALUE + "\n\n")
         done = self.with_child()
         self.assert_exit(done, 0)
 
@@ -61,6 +73,7 @@ class TestSecretRun(SecretCase):
         self.assertEqual(done.stdout, "")
         self.assertIn("agent-team/fake-test/missing", done.stderr)
 
+    @posix_only("only the keychain reports every read failure as a missing item")
     def test_any_failure_to_read_the_item_exits_3(self):
         self.env["FAKE_SECURITY_FAIL"] = "51"
         done = self.with_child(code="print('child ran')")
