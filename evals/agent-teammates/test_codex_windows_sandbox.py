@@ -22,6 +22,15 @@ PREFLIGHT = CODEX_DRIVER / "preflight.py"
 LAUNCH = CODEX_DRIVER / "launch.py"
 SEND = CODEX_DRIVER / "send.py"
 LEVELS = ("none", "unelevated", "mxc", "elevated")
+# the two ways the detector's run fails over SSH: Python's ctypes crashing, and Codex's own sandbox timing out
+CRASH = (
+    "Traceback (most recent call last):\n"
+    '  File "sandbox_level.py", line 12, in <module>\n'
+    "    import ctypes\n"
+    "ImportError: DLL load failed while importing _ctypes: A dynamic link library (DLL) initialization routine failed."
+)
+TIMEOUT = "windows sandbox failed: timed out after 15000ms connecting runner pipe-in"
+FAILED_RUNS = {"the detector crashing": CRASH, "codex's sandbox timing out": TIMEOUT}
 READ_ONLY = 'sandbox_mode="read-only"'
 WORKSPACE_WRITE = 'sandbox_mode="workspace-write"'
 THREAD = "0b8f7c52-6a1e-4d3b-9c40-2f6e1a7d5b93"
@@ -31,12 +40,14 @@ RULES = (
     'prefix_rule(pattern=["git", "add"], decision="allow")\nprefix_rule(pattern=["git", "commit"], decision="allow")\n'
 )
 
-# the fake `codex` answers the detector's run with ctl/codex.sandbox.level and exits with ctl/codex.sandbox.level.rc
+# the fake `codex` answers the detector's run with ctl/codex.sandbox.level, exits with ctl/codex.sandbox.level.rc and
+# writes ctl/codex.sandbox.level.stderr to stderr
 ANCHOR = '    command = args[args.index("--") + 1 :]\n'
 DETECTOR_ANSWER = (
     ANCHOR
     + f"""    if 'sandbox_mode="read-only"' in args and "{DETECTOR.name}" in map(os.path.basename, command):
         print(read("codex.sandbox.level"))
+        sys.stderr.write(read("codex.sandbox.level.stderr"))
         sys.exit(int(read("codex.sandbox.level.rc", "0")))
 """
 )
@@ -126,9 +137,16 @@ class SandboxCase(WorldCase):
         self.assertIn(ANCHOR, source)
         write_fake(self.w.bin, "codex", source.replace(ANCHOR, DETECTOR_ANSWER, 1))
 
-    def level(self, printed, rc=0):
+    def level(self, printed, rc=0, stderr=""):
         self.w.ctl_write("codex.sandbox.level", printed)
         self.w.ctl_write("codex.sandbox.level.rc", str(rc))
+        self.w.ctl_write("codex.sandbox.level.stderr", stderr)
+
+    def assert_detector_failure(self, line, stderr):
+        """A line that says the detector run failed, quotes its last stderr line and sets no `windows.sandbox`."""
+        self.assertIn("detector", line)
+        self.assertIn(stderr.splitlines()[-1], line)
+        self.assertNotIn("windows.sandbox", line)
 
     def argvs(self, command):
         return [c["argv"] for c in self.w.calls("codex") if c["argv"][:1] == [command]]
@@ -205,12 +223,29 @@ class TestWindowsPreflight(PreflightCase):
                 self.assertEqual(len(lines), 1, done.out)
                 self.assertIn(level, lines[0])
 
-    def test_an_answer_that_is_no_level_fails(self):
-        cases = {"garbage": ("Access is denied.", 0), "nothing": ("", 0), "a level from a failed run": ("mxc", 1)}
-        for case, (printed, rc) in cases.items():
+    def test_a_run_that_reads_no_level_fails_as_a_detector_failure(self):
+        cases = {
+            "garbage": ("Access is denied.", 0, ""),
+            "nothing": ("", 0, "the detector printed nothing"),
+            "a level from a failed run": ("mxc", 1, "the run was cut short"),
+            **{case: ("", 1, err) for case, err in FAILED_RUNS.items()},
+        }
+        for case, (printed, rc, err) in cases.items():
             with self.subTest(case):
-                self.level(printed, rc)
-                self.assert_sandbox_line(self.preflight(), "FAIL", 1)
+                self.level(printed, rc, err)
+                line = self.assert_sandbox_line(self.preflight(), "FAIL", 1)
+                self.assertIn("detector", line)
+                self.assertNotIn("windows.sandbox", line)
+                self.assertIn(err.splitlines()[-1] if err else "detector", line)
+                self.assertIn("console", line)
+
+    def test_a_detector_failure_with_failing_writers_still_names_no_setting(self):
+        self.level("", 1, TIMEOUT)
+        self.w.ctl_write("codex.sandbox.workspace-write.rc", "1")
+        self.w.ctl_write("codex.sandbox.stderr", "writer run failed")
+        line = self.assert_sandbox_line(self.preflight(), "FAIL", 1)
+        self.assert_detector_failure(line, TIMEOUT)
+        self.assertIn("writer run failed", line)
 
     def test_the_level_is_read_by_this_python_inside_the_read_only_sandbox(self):
         self.level("mxc")
@@ -271,12 +306,16 @@ class TestReadOnlyLaunch(LaunchCase):
         super().setUp()
         self.w.fake_platform("win32")
 
-    def assert_refused(self, done):
+    def assert_refused(self, done, stderr=None):
+        """One refusal line: level none with the setting that fixes it, or the detector failure and its stderr."""
         self.assertEqual(done.code, 1, done.text)
         lines = done.out.splitlines()
         self.assertEqual(len(lines), 1, done.text)
-        self.assertIn("none", lines[0])
-        self.assertIn("windows.sandbox", lines[0])
+        if stderr is None:
+            self.assertIn("none", lines[0])
+            self.assertIn("windows.sandbox", lines[0])
+        else:
+            self.assert_detector_failure(lines[0], stderr)
         self.assertEqual(self.argvs("exec"), [])
         self.assertEqual(self.session_files(), [])
 
@@ -288,9 +327,13 @@ class TestReadOnlyLaunch(LaunchCase):
         self.assert_detector_argv(calls[0])
         self.assert_detector_runs_in(self.w.work)
 
-    def test_a_failed_detector_run_is_refused_as_no_sandbox(self):
-        self.level("mxc", rc=1)
-        self.assert_refused(self.launch())
+    def test_a_failed_detector_run_is_refused_as_a_detector_failure(self):
+        for case, err in FAILED_RUNS.items():
+            with self.subTest(case):
+                self.level("", 1, err)
+                self.assert_refused(self.launch(), err)
+        self.level("Access is denied.", 0, "no level here")
+        self.assert_refused(self.launch(), "no level here")
 
     def test_unelevated_starts_the_turn_and_warns_on_stderr(self):
         self.level("unelevated")
@@ -403,6 +446,19 @@ class TestReadOnlyRetask(SandboxCase):
         self.assertEqual(len(calls), 1, calls)
         self.assert_detector_argv(calls[0])
         self.assert_detector_runs_in(self.w.work)
+
+    def test_a_failed_detector_run_is_refused_as_a_detector_failure(self):
+        before = self.team_files()
+        for case, err in FAILED_RUNS.items():
+            with self.subTest(case):
+                self.level("", 1, err)
+                done = self.send()
+                self.assertEqual(done.code, 1, done.text)
+                lines = done.out.splitlines()
+                self.assertEqual(len(lines), 1, done.text)
+                self.assert_detector_failure(lines[0], err)
+                self.assertEqual(self.argvs("exec"), [])
+                self.assertEqual(self.team_files(), before)
 
     def test_a_writer_is_resumed_without_reading_a_level(self):
         self.level("none")
