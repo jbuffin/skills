@@ -11,6 +11,10 @@ SCRIPT = REPO / "skills/engineering/run-preflight/scripts/allow-rules.py"
 WINDOWS_DIR = "C:\\Users\\dev\\.claude\\skills\\run-preflight"
 SPACED_DIR = "C:\\Users\\a b\\.claude\\skills\\run-preflight"
 POSIX_DIR = "/home/dev/.claude/skills/run-preflight"
+OTHER_DIR = "C:\\Users\\dev\\.claude\\skills\\commodore"
+RUN_DIR = "C:\\Users\\dev\\team\\run-1"
+POSIX_RUN_DIR = "/home/dev/team/run-1"
+SPACED_RUN_DIR = "C:\\Users\\a b\\team\\run-1"
 PATH = "C:/Users/dev/.claude/skills/run-preflight/scripts/preflight.py"
 SPACED_PATH = "C:/Users/a b/.claude/skills/run-preflight/scripts/preflight.py"
 
@@ -35,12 +39,10 @@ class TestAllowRules(unittest.TestCase):
         self.assertNotEqual(done.stderr.strip(), "")
         return done
 
-    def assert_drafts_copilot(self, args, rule, warnings):
-        done = self.draft("copilot", *args)
+    def copilot_lines(self, *args):
+        done = self.draft("copilot", "unattended", *args)
         self.assertEqual(done.returncode, 0, done.stderr)
-        lines = done.stdout.splitlines()
-        self.assertEqual(lines[:1], [rule])
-        self.assertEqual([line[:6] for line in lines[1:]], ["WARN  "] * warnings, done.stdout)
+        return done.stdout.splitlines()
 
     def test_claude_bash_rule_uses_forward_slashes_and_python(self):
         self.assert_drafts(["claude-bash", WINDOWS_DIR, "preflight.py"], CLAUDE_BASH)
@@ -108,14 +110,56 @@ class TestAllowRules(unittest.TestCase):
                 # A good script first: no partial output before the refusal.
                 self.assert_refused([form, WINDOWS_DIR, "preflight.py", script])
 
-    def test_unattended_copilot_lead_on_windows_gets_the_python_rule_and_one_warning(self):
-        self.assert_drafts_copilot(["unattended", WINDOWS_DIR], "shell(python)", warnings=1)
+    def test_unattended_copilot_lead_on_windows_gets_the_python_rule_then_an_add_dir_per_directory_in_order(self):
+        lines = self.copilot_lines(WINDOWS_DIR, OTHER_DIR, "--run-dir", RUN_DIR)
+        self.assertEqual(
+            lines[:4],
+            ["shell(python)", f"--add-dir {WINDOWS_DIR}", f"--add-dir {OTHER_DIR}", f"--add-dir {RUN_DIR}"],
+        )
 
-    def test_unattended_copilot_lead_off_windows_gets_the_python3_rule_and_one_warning(self):
-        self.assert_drafts_copilot(["unattended", POSIX_DIR], "shell(python3)", warnings=1)
+    def test_unattended_copilot_lead_off_windows_gets_the_python3_rule(self):
+        lines = self.copilot_lines(POSIX_DIR, "--run-dir", POSIX_RUN_DIR)
+        self.assertEqual(lines[:3], ["shell(python3)", f"--add-dir {POSIX_DIR}", f"--add-dir {POSIX_RUN_DIR}"])
 
-    def test_run_with_secrets_adds_a_second_copilot_warning(self):
-        self.assert_drafts_copilot(["unattended", WINDOWS_DIR, "--secrets"], "shell(python)", warnings=2)
+    def test_every_warning_follows_the_add_dir_lines_and_the_python_warning_comes_first(self):
+        lines = self.copilot_lines(WINDOWS_DIR, "--run-dir", RUN_DIR)
+        self.assertEqual([line[:6] for line in lines[3:]], ["WARN  "] * 3, lines)
+        self.assertIn("shell(python)", lines[3])
+
+    def test_each_add_dir_directory_gets_one_warning_naming_it(self):
+        lines = self.copilot_lines(WINDOWS_DIR, OTHER_DIR, "--run-dir", RUN_DIR)
+        for directory in (WINDOWS_DIR, OTHER_DIR, RUN_DIR):
+            with self.subTest(directory=directory):
+                named = [line for line in lines if line.startswith("WARN  ") and directory in line]
+                self.assertEqual(len(named), 1, lines)
+
+    def test_a_directory_with_a_space_is_quoted_in_its_add_dir_line_and_named_in_its_warning(self):
+        lines = self.copilot_lines(SPACED_DIR, "--run-dir", SPACED_RUN_DIR)
+        self.assertEqual(lines[1:3], [f'--add-dir "{SPACED_DIR}"', f'--add-dir "{SPACED_RUN_DIR}"'])
+        for directory in (SPACED_DIR, SPACED_RUN_DIR):
+            with self.subTest(directory=directory):
+                self.assertEqual(len([line for line in lines if line.startswith("WARN  ") and directory in line]), 1)
+
+    def test_a_trailing_separator_is_dropped_from_the_add_dir_line(self):
+        lines = self.copilot_lines(WINDOWS_DIR + "\\", "--run-dir", POSIX_RUN_DIR + "/")
+        self.assertEqual(lines[1:3], [f"--add-dir {WINDOWS_DIR}", f"--add-dir {POSIX_RUN_DIR}"])
+
+    def test_a_directory_given_twice_is_printed_and_warned_about_once(self):
+        lines = self.copilot_lines(WINDOWS_DIR, WINDOWS_DIR + "\\", OTHER_DIR, "--run-dir", WINDOWS_DIR + "/")
+        self.assertEqual(lines[:3], ["shell(python)", f"--add-dir {WINDOWS_DIR}", f"--add-dir {OTHER_DIR}"])
+        self.assertEqual(len([line for line in lines if line.startswith("--add-dir")]), 2)
+        self.assertEqual(len([line for line in lines if line.startswith("WARN  ")]), 3, lines)
+
+    def test_flags_may_come_before_the_skill_directories(self):
+        lines = self.copilot_lines("--secrets", "--run-dir", RUN_DIR, WINDOWS_DIR)
+        self.assertEqual(lines[:3], ["shell(python)", f"--add-dir {WINDOWS_DIR}", f"--add-dir {RUN_DIR}"])
+
+    def test_run_with_secrets_adds_one_more_copilot_warning_last(self):
+        plain = self.copilot_lines(WINDOWS_DIR, "--run-dir", RUN_DIR)
+        secret = self.copilot_lines(WINDOWS_DIR, "--run-dir", RUN_DIR, "--secrets")
+        self.assertEqual(secret[:-1], plain)
+        self.assertEqual(secret[-1][:6], "WARN  ")
+        self.assertIn("secret", secret[-1])
 
     def test_attended_copilot_lead_gets_no_rule(self):
         done = self.draft("copilot", "attended", WINDOWS_DIR)
@@ -126,8 +170,11 @@ class TestAllowRules(unittest.TestCase):
         for args in (
             ("sometimes", WINDOWS_DIR),
             ("unattended",),
-            ("unattended", WINDOWS_DIR, "preflight.py"),
-            ("unattended", WINDOWS_DIR, "--secret"),
+            ("unattended", WINDOWS_DIR),
+            ("unattended", WINDOWS_DIR, "--run-dir"),
+            ("unattended", WINDOWS_DIR, "--run-dir", "--secrets"),
+            ("unattended", "--run-dir", RUN_DIR),
+            ("unattended", WINDOWS_DIR, "--run-dir", RUN_DIR, "--secret"),
         ):
             with self.subTest(args=args):
                 done = self.assert_refused(["copilot", *args])
