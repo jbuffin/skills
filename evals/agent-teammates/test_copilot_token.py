@@ -12,9 +12,7 @@ from admiral_world import FAKE_PLATFORM, SCRIPTS
 from secret_world import FAKE_WIN
 from test_copilot_driver import SESSION, CopilotCase, writer_command
 
-from evals.helpers import run_script, skip_on_windows, write_fake
-
-skip_on_windows("the fake Windows session runs the fake copilot through sh")
+from evals.helpers import run_script, write_fake
 
 SERVICE = "agent-team/copilot/github-token"
 TOKEN_VAR = "COPILOT_GITHUB_TOKEN"

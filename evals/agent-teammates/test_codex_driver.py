@@ -15,10 +15,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from admiral_world import SCRIPTS, WorldCase, first_prompt
 
-from evals.helpers import skip_on_windows
-
-skip_on_windows("agent-teammates isn't ported to Windows yet: #303, #305")
-
 CODEX_DRIVER = SCRIPTS / "drivers" / "codex"
 
 CALL_OP = f"""import sys

@@ -7,10 +7,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from admiral_world import CLAUDE_DRIVER, SCRIPTS, WorldCase
 
-from evals.helpers import skip_on_windows
-
-skip_on_windows("agent-teammates isn't ported to Windows yet: #303, #304, #305")
-
 WATCH = SCRIPTS / "watch-teammates.py"
 
 BAD_CALL = 5
