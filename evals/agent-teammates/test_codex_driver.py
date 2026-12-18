@@ -17,6 +17,9 @@ from admiral_world import SCRIPTS, WorldCase, first_prompt
 
 CODEX_DRIVER = SCRIPTS / "drivers" / "codex"
 
+# a Windows runner's job refuses a turn's breakaway, so a live turn there can only say NO_BG
+live_turn = unittest.skipIf(sys.platform == "win32", "a Windows runner's job refuses a turn's breakaway")
+
 CALL_OP = f"""import sys
 sys.path.insert(0, {str(SCRIPTS)!r})
 import drv
@@ -78,6 +81,8 @@ class CodexCase(WorldCase):
         self.finished = 0
 
     def kill_fakes(self):
+        if sys.platform == "win32":
+            return
         path = self.w.ctl / "fake.pids"
         for pid in {int(p) for p in path.read_text().split()} if path.exists() else ():
             with contextlib.suppress(OSError):
@@ -130,6 +135,7 @@ class CodexCase(WorldCase):
         return path
 
 
+@live_turn
 class TestLaunch(CodexCase):
     def test_a_writer_turn_runs_in_the_workdir_with_workspace_write_in_its_own_process_group(self):
         self.w.ctl_write("codex.sleep", "30")
@@ -228,6 +234,7 @@ class TestLaunch(CodexCase):
         self.assertIn("codex is not on PATH", done.out)
 
 
+@live_turn
 class TestSend(CodexCase):
     def test_a_writer_resumes_its_thread_with_the_message_on_stdin_in_its_workdir(self):
         thread = self.launched()
@@ -318,6 +325,7 @@ class TestSend(CodexCase):
         self.assertEqual(self.status()[thread][2], "working")
 
 
+@live_turn
 class TestStatus(CodexCase):
     def test_a_session_reads_working_during_its_turn_and_done_after_it(self):
         self.w.ctl_write("codex.sleep", "30")
@@ -416,6 +424,7 @@ class TestStatus(CodexCase):
                 os.utime(events, (OLD, OLD))
 
 
+@live_turn
 class TestStop(CodexCase):
     def test_stop_ends_the_turns_process_group_and_the_tool_processes_below_it(self):
         for ro in (False, True):
@@ -460,6 +469,7 @@ class TestStop(CodexCase):
         self.assertTrue(running(recorded))
 
 
+@live_turn
 class TestReadOnlyReport(CodexCase):
     def test_a_completed_read_only_turn_saves_its_final_message_as_the_report_and_marks_it_done(self):
         self.launched(ro=True)
@@ -503,6 +513,7 @@ class TestReadOnlyReport(CodexCase):
         self.assertFalse((self.reports / "impl.done").exists())
 
 
+@live_turn
 class TestTail(CodexCase):
     def tail(self, thread, n="8"):
         return self.op("tail", self.w.team, "impl", thread, n)
@@ -605,6 +616,7 @@ class TestSkills(CodexCase):
         self.assertEqual(self.op("has-skill", self.w.team, "beta", CODEX_HOME=str(elsewhere)).code, 1)
 
 
+@unittest.skipIf(sys.platform == "win32", "Windows has no bubblewrap, AppArmor or sysctl to probe")
 class TestPreflight(CodexCase):
     RULES = (
         'prefix_rule(pattern=["git", "add"], decision="allow")\n'

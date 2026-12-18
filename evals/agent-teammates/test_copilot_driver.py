@@ -18,11 +18,16 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from admiral_world import COPILOT_DRIVER, SCRIPTS, Result, WorldCase, alive, command, first_prompt
 
+from evals.helpers import skip_on_windows
+
 BAD_CALL = 5
 NO_EVENTS = 3
 OLD = 1_600_000_000
 SESSION = "0b8f7c52-6a1e-4d3b-9c40-2f6e1a7d5b93"
 UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+
+# a Windows runner's job refuses a turn's breakaway, so a live turn there can only say NO_BG
+live_turn = unittest.skipIf(sys.platform == "win32", "a Windows runner's job refuses a turn's breakaway")
 
 # A copilot that logs its call and acts on the knob files in ctl/ (rc, err, out, silent, block, release, child, ...).
 FAKE = """#!PYTHON
@@ -256,6 +261,7 @@ class CopilotCase(WorldCase):
         return not alive(pid)
 
 
+@live_turn
 class TestLaunch(CopilotCase):
     def test_a_read_only_session_runs_copilot_with_the_read_only_flags(self):
         sid = self.launch(model="sonnet", TEAMMATE_EFFORT="high")
@@ -434,6 +440,7 @@ class TestShellToolOnWindows(CopilotCase):
         self.assertEqual(self.tool_flags("0"), [*tools, "--allow-all-tools", "--deny-tool", *WRITER_DENIES])
 
 
+@live_turn
 class TestReadOnlyReport(CopilotCase):
     def report(self, name="rev"):
         return self.w.team / "reports" / f"{name}.md"
@@ -502,6 +509,7 @@ class TestReadOnlyReport(CopilotCase):
         self.assertEqual(Path(f"{self.state_path(sid)}.out").read_text().strip(), "copilot report text")
 
 
+@live_turn
 class TestStatus(CopilotCase):
     def w_events_clear(self):
         shutil.rmtree(self.w.home / ".copilot", ignore_errors=True)
@@ -629,6 +637,7 @@ class TestStatus(CopilotCase):
         self.assertCode(BAD_CALL, self.op("status.py"))
 
 
+@live_turn
 class TestStop(CopilotCase):
     def test_stop_ends_the_whole_group_and_marks_the_session_stopped(self):
         self.knob("block")
@@ -677,6 +686,7 @@ class TestStop(CopilotCase):
         self.assertCode(BAD_CALL, self.op("stop.py", self.w.team))
 
 
+@live_turn
 class TestSend(CopilotCase):
     def message_file(self):
         return self.w.message("next job\n")
@@ -767,6 +777,7 @@ class TestSend(CopilotCase):
         self.assertCode(BAD_CALL, self.op("send.py", self.w.team, SESSION))
 
 
+@live_turn
 class TestTail(CopilotCase):
     def tail(self, entries, n="8", age=None):
         path = self.events(entries, "sess")
@@ -864,6 +875,7 @@ class TestListSkills(SkillsCase):
         self.assertEqual(names[:2], ["Beta", "Zed"])
 
     def test_a_name_with_a_colon_or_a_bad_first_character_is_left_out(self):
+        skip_on_windows("Windows file names can't hold ':'")
         for name in ("ns:thing", "-dash", ".hid", "_under", "fine"):
             self.skill(self.copilot_home / "skills", name)
         self.assertEqual([line.split("\t")[0] for line in self.listing()], ["fine"])
@@ -879,7 +891,7 @@ class TestListSkills(SkillsCase):
         (new / "builtin-skills" / "nomd").mkdir()
         self.assertEqual(
             self.listing(),
-            ["nomd\t-", f"sec\t{new}/definitions/sec.agent.yaml", f"withmd\t{with_file}"],
+            ["nomd\t-", f"sec\t{new / 'definitions' / 'sec.agent.yaml'}", f"withmd\t{with_file}"],
         )
 
     def test_a_package_dir_cant_mask_a_skill_found_earlier(self):
@@ -926,6 +938,7 @@ class TestHasSkill(SkillsCase):
         self.assertEqual((self.has("here"), self.has("absent")), (0, 1))
 
     def test_a_name_with_a_colon_is_accepted_when_the_directory_has_it(self):
+        skip_on_windows("Windows file names can't hold ':'")
         self.skill(self.copilot_home / "skills", "ns:thing")
         self.assertEqual((self.has("ns:thing"), self.has("ns:other")), (0, 1))
 
@@ -961,6 +974,7 @@ class TestAvailable(CopilotCase):
         self.assertCode(BAD_CALL, self.op("available.py"))
 
 
+@live_turn
 class TestPreflight(CopilotCase):
     def write_env(self, **models):
         lines = ["HARNESS=copilot", *(f"{k}={v}" for k, v in models.items())]
