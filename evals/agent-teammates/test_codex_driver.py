@@ -13,12 +13,13 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from admiral_world import SCRIPTS, WorldCase, first_prompt
+from admiral_world import SCRIPTS, WorldCase, alive, first_prompt, needs_breakaway
+
+from evals.helpers import skip_on_windows
 
 CODEX_DRIVER = SCRIPTS / "drivers" / "codex"
 
-# a Windows runner's job refuses a turn's breakaway, so a live turn there can only say NO_BG
-live_turn = unittest.skipIf(sys.platform == "win32", "a Windows runner's job refuses a turn's breakaway")
+live_turn = needs_breakaway
 
 CALL_OP = f"""import sys
 sys.path.insert(0, {str(SCRIPTS)!r})
@@ -34,7 +35,13 @@ MODEL = "gpt-5.5"
 UUID = re.compile(r"[0-9a-f-]{36}")
 
 
+def toml_path(path):
+    return str(path).replace("\\", "\\\\")
+
+
 def running(pid):
+    if sys.platform == "win32":
+        return alive(pid)
     state = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True, check=False)
     return bool(state.stdout.strip()) and not state.stdout.strip().startswith("Z")
 
@@ -74,6 +81,7 @@ class CodexCase(WorldCase):
     def setUp(self):
         super().setUp()
         self.w.write_team_env(harness="codex")
+        self.w.ctl_write("codex.detector.level", "elevated")
         self.caller = self.w.root / "call_op.py"
         self.caller.write_text(CALL_OP)
         self.addCleanup(self.kill_fakes)
@@ -81,15 +89,23 @@ class CodexCase(WorldCase):
         self.finished = 0
 
     def kill_fakes(self):
-        if sys.platform == "win32":
-            return
         path = self.w.ctl / "fake.pids"
         for pid in {int(p) for p in path.read_text().split()} if path.exists() else ():
+            if sys.platform == "win32":
+                subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], capture_output=True, check=False)
+                continue
             with contextlib.suppress(OSError):
                 group = os.getpgid(pid)
                 if group != os.getpgrp():
                     os.killpg(group, signal.SIGKILL)
                 os.kill(pid, signal.SIGKILL)
+
+    def assert_own_group(self, pid, leader=False):
+        if sys.platform == "win32":
+            return  # a Windows turn is isolated in a Job Object, which test_supervisor covers
+        self.assertNotEqual(os.getpgid(pid), os.getpgrp())
+        if leader:
+            self.assertEqual(os.getpgid(pid), pid)
 
     def op(self, name, *args, **env):
         return self.w.run(self.caller, name, *args, ship=None, **env)
@@ -165,8 +181,7 @@ class TestLaunch(CodexCase):
         self.assertEqual(os.path.realpath(call["cwd"]), str(self.w.work))
         (pid,) = self.codex_pids()
         self.assertTrue(running(pid), "launch waits for the thread, not for the turn")
-        self.assertEqual(os.getpgid(pid), pid)
-        self.assertNotEqual(os.getpgid(pid), os.getpgrp())
+        self.assert_own_group(pid, leader=True)
         self.assertTrue((self.w.team / f"codex-{thread}.state").is_file())
         self.assertIn(thread, self.events().read_text())
 
@@ -197,7 +212,7 @@ class TestLaunch(CodexCase):
         )
         self.assertTrue(argv[-1].startswith(first_prompt("impl", self.w.team / "prompts" / "impl.md")))
         (pid,) = self.codex_pids()
-        self.assertNotEqual(os.getpgid(pid), os.getpgrp())
+        self.assert_own_group(pid)
 
     def test_the_role_effort_is_passed_as_a_config_value(self):
         self.launched(TEAMMATE_EFFORT="high")
@@ -255,7 +270,7 @@ class TestSend(CodexCase):
                 "-c",
                 "sandbox_workspace_write.network_access=true",
                 "-c",
-                f'sandbox_workspace_write.writable_roots=["{self.reports}"]',
+                f'sandbox_workspace_write.writable_roots=["{toml_path(self.reports)}"]',
                 "-m",
                 MODEL,
                 thread,
@@ -450,6 +465,7 @@ class TestStop(CodexCase):
         self.assertEqual(self.op("stop", self.w.team, "00000000-0000-0000-0000-000000000000").code, 1)
 
     def test_stop_never_signals_a_process_that_reuses_the_recorded_pid(self):
+        skip_on_windows("Windows stops a turn through its named Job Object, never a recorded pid")
         self.w.ctl_write("codex.sleep", "30")
         thread = self.launched()
         (recorded,) = self.codex_pids()
@@ -459,10 +475,10 @@ class TestStop(CodexCase):
         self.addCleanup(bystander.kill)
         self.addCleanup(bystander.wait)
         state = self.w.team / f"codex-{thread}.state"
-        text = state.read_text()
-        replaced = re.sub(rf"\b{recorded}\b", str(bystander.pid), text)
-        self.assertNotEqual(text, replaced, "the state names the turn's pid")
-        state.write_text(replaced)
+        record = json.loads(state.read_text())
+        self.assertIn(record["pid"], {recorded, record["pgid"]}, "the state names the turn's pid")
+        record.update(pid=bystander.pid, pgid=bystander.pid)
+        state.write_text(json.dumps(record))
         done = self.op("stop", self.w.team, thread)
         self.assertEqual(done.code, 1, done.text)
         self.assertIsNone(bystander.poll())
@@ -616,7 +632,6 @@ class TestSkills(CodexCase):
         self.assertEqual(self.op("has-skill", self.w.team, "beta", CODEX_HOME=str(elsewhere)).code, 1)
 
 
-@unittest.skipIf(sys.platform == "win32", "Windows has no bubblewrap, AppArmor or sysctl for the preflight to probe")
 class TestPreflight(CodexCase):
     RULES = (
         'prefix_rule(pattern=["git", "add"], decision="allow")\n'
@@ -647,7 +662,7 @@ class TestPreflight(CodexCase):
 
     def test_a_missing_codex_fails(self):
         self.rules()
-        (self.w.bin / "codex").unlink()
+        self.w.uninstall("codex")
         done = self.preflight()
         self.assertEqual(done.code, 1, done.text)
         self.assertIn("FAIL  codex not on PATH", done.out.splitlines())

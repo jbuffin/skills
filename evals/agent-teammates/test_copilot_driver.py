@@ -16,7 +16,16 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from admiral_world import COPILOT_DRIVER, SCRIPTS, Result, WorldCase, alive, command, first_prompt
+from admiral_world import (
+    COPILOT_DRIVER,
+    SCRIPTS,
+    Result,
+    WorldCase,
+    alive,
+    command,
+    first_prompt,
+    needs_breakaway,
+)
 
 from evals.helpers import skip_on_windows
 
@@ -26,8 +35,7 @@ OLD = 1_600_000_000
 SESSION = "0b8f7c52-6a1e-4d3b-9c40-2f6e1a7d5b93"
 UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
-# a Windows runner's job refuses a turn's breakaway, so a live turn there can only say NO_BG
-live_turn = unittest.skipIf(sys.platform == "win32", "a Windows runner's job refuses a turn's breakaway")
+live_turn = needs_breakaway
 
 # A copilot that logs its call and acts on the knob files in ctl/ (rc, err, out, silent, block, release, child, ...).
 FAKE = """#!PYTHON

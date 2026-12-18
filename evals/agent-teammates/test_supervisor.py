@@ -24,10 +24,12 @@ sys.path.insert(0, str(SCRIPTS))
 
 import supervisor  # noqa: E402
 import windows_jobs  # noqa: E402
+from admiral_world import BREAKAWAY_PROBE, needs_breakaway  # noqa: E402
 
 JOB_FIELD = "job_object"
 
 ON_WINDOWS = sys.platform == "win32"
+needs_windows = unittest.skipUnless(ON_WINDOWS, "needs Windows")
 NO_BG = 2
 THREAD = "0b8f7c52-6a1e-4d3b-9c40-2f6e1a7d5b93"
 
@@ -40,21 +42,6 @@ with open(sys.argv[1] + ".tmp", "w") as out:
 os.replace(sys.argv[1] + ".tmp", sys.argv[1])
 time.sleep(float(sys.argv[2]))
 """
-
-BREAKAWAY_PROBE = """
-import subprocess, sys
-try:
-    subprocess.Popen([sys.executable, "-c", "pass"], creationflags=subprocess.CREATE_BREAKAWAY_FROM_JOB).wait()
-except PermissionError as refused:
-    sys.exit(0 if refused.winerror == 5 else 1)
-sys.exit(1)
-"""
-
-# where this process's own Job Object refuses breakaway, as a CI runner's does, a live turn can only say NO_BG
-needs_breakaway = unittest.skipUnless(
-    ON_WINDOWS and subprocess.run([sys.executable, "-c", BREAKAWAY_PROBE], check=False).returncode != 0,
-    "needs Windows and a Job Object that lets a child break away",
-)
 
 
 def driver_module(harness, name):
@@ -366,6 +353,7 @@ class Turns:
         self.assertIn(windows_jobs.active_processes(name), (None, 0))
 
 
+@needs_windows
 @needs_breakaway
 class TestJobObjectTurns(Turns, TempCase):
     def setUp(self):
@@ -464,6 +452,7 @@ while not os.path.exists(sys.argv[2]):
 
 # lexists: stat fails on an app execution alias
 @unittest.skipUnless(ON_WINDOWS and os.path.lexists(STORE_PWSH), f"needs Windows with the Store pwsh.exe: {STORE_PWSH}")
+@needs_windows
 @needs_breakaway
 class TestEscapedDescendants(Turns, TempCase):
     def test_stop_ends_a_store_pwsh_and_its_child_that_run_outside_the_job(self):
@@ -517,6 +506,7 @@ def running():
     return " ".join(done.stdout.split("\n"))
 
 
+@needs_windows
 @needs_breakaway
 class TestCodexLiveTurn(Turns, DriverCase):
     def test_status_and_stop_act_on_the_job_object_the_session_names(self):
@@ -531,6 +521,7 @@ class TestCodexLiveTurn(Turns, DriverCase):
         self.assertEqual(self.states()[THREAD], "stopped")
 
 
+@needs_windows
 @needs_breakaway
 class TestCopilotLiveTurn(Turns, DriverCase):
     harness = "copilot"

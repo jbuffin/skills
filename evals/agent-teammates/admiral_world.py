@@ -26,6 +26,21 @@ COPILOT_DRIVER = SCRIPTS / "drivers" / "copilot"
 
 SHIP = "heather-hull"
 
+BREAKAWAY_PROBE = """
+import subprocess, sys
+try:
+    subprocess.Popen([sys.executable, "-c", "pass"], creationflags=subprocess.CREATE_BREAKAWAY_FROM_JOB).wait()
+except PermissionError as refused:
+    sys.exit(0 if refused.winerror == 5 else 1)
+sys.exit(1)
+"""
+
+# where this process's own Job Object refuses breakaway, as a CI runner's does, a live turn can only say NO_BG
+needs_breakaway = unittest.skipUnless(
+    sys.platform != "win32" or subprocess.run([sys.executable, "-c", BREAKAWAY_PROBE], check=False).returncode != 0,
+    "a live turn needs a Job Object that lets a child break away, and this one refuses",
+)
+
 # `admiral crew` with no arguments prints its usage on stderr and exits 2.
 USAGE_NEW = (
     (
@@ -190,6 +205,10 @@ def read(name, default=""):
     except OSError:
         return default
 args = sys.argv[1:]
+# the Windows sandbox level detector's run is answered unlogged, so it is not counted as a turn
+if "sandbox_level.py" in map(os.path.basename, args) and read("codex.detector.level"):
+    print(read("codex.detector.level"))
+    sys.exit(0)
 with open(os.path.join(ctl, "fake.pids"), "a") as pids:
     pids.write(str(os.getpid()) + "\\n")
 stdin = ""
@@ -698,6 +717,11 @@ class Running:
 
 
 def alive(pid):
+    if sys.platform == "win32":
+        listed = subprocess.run(
+            ["tasklist", "/FI", f"PID eq {pid}", "/NH", "/FO", "CSV"], capture_output=True, text=True, check=False
+        )
+        return f'"{pid}"' in listed.stdout
     try:
         os.kill(pid, 0)
     except OSError:
