@@ -1,5 +1,6 @@
 """A Claude teammate the daemon retired: status reports it, the watchdog says GONE, retask resumes it."""
 
+import hashlib
 import json
 import os
 import sys
@@ -17,13 +18,19 @@ LAUNCH = SCRIPTS / "launch-teammate.py"
 WATCH = SCRIPTS / "watch-teammates.py"
 RETASK = SCRIPTS / "retask.py"
 STATUS = CLAUDE_DRIVER / "status.py"
+RESUME = CLAUDE_DRIVER / "resume.py"
 
 SESSION = "fake-claude-id"
+STRAY = "stray-session"
 SEND_IS_A_TOOL = 4
 
 
+def full_id(session_id):
+    return f"{hashlib.md5(session_id.encode()).hexdigest()[:8]}-475c-4983-ad03-c61eaef93b67"
+
+
 def session(state, name="alpha", session_id=SESSION):
-    return {"id": session_id, "name": name, "state": state, "status": "idle"}
+    return {"id": session_id, "sessionId": full_id(session_id), "name": name, "state": state, "status": "idle"}
 
 
 class RetiredCase(WorldCase):
@@ -135,7 +142,7 @@ class TestRetask(RetiredCase):
         return launched["argv"]
 
     def retask(self):
-        return self.w.run(RETASK, self.w.team, "alpha", self.w.message(), ship=None)
+        return self.w.run(RETASK, self.w.team, "alpha", self.w.message(), ship=None, RESUME_POLL="0", RESUME_WAIT="0")
 
     def backgrounds(self):
         return [c for c in self.w.calls("claude") if "--bg" in c["argv"]]
@@ -169,7 +176,7 @@ class TestRetask(RetiredCase):
         msg = self.w.message()
         call = self.resumed()
         argv = call["argv"]
-        self.assertEqual(argv[: argv.index("--resume") + 2][-3:], ["--bg", "--resume", SESSION], argv)
+        self.assertEqual(argv[: argv.index("--resume") + 2][-3:], ["--bg", "--resume", full_id(SESSION)], argv)
         self.assertTrue(any(str(msg) in token for token in argv), argv)
         self.assertEqual(os.path.realpath(call["cwd"]), os.path.realpath(self.w.work))
         rows = self.w.registry()
@@ -211,46 +218,81 @@ class TestRetask(RetiredCase):
         self.assertEqual(done.code, SEND_IS_A_TOOL, done.text)
         self.assertEqual((self.resumes(), len(self.backgrounds())), ([], 1))
 
-    def test_the_resume_passes_the_launchs_permission_mode_and_model(self):
-        launched = self.launch("--model", "haiku")
-        self.retire()
-        resumed = self.resumed()["argv"]
-        for flag in ("--permission-mode", "--model"):
-            self.assertIsNotNone(self.values(launched, flag), launched)
-            self.assertEqual(self.values(resumed, flag), self.values(launched, flag), resumed)
+    def stops(self):
+        return [c["argv"] for c in self.w.calls("claude") if c["argv"][:1] == ["stop"]]
 
-    def test_the_resume_passes_the_advisor_only_when_the_launch_did(self):
-        launched = self.launch("--role", "reviewer")
-        self.assertIsNotNone(self.values(launched, "--advisor"), launched)
-        self.retire()
-        self.assertEqual(self.values(self.resumed()["argv"], "--advisor"), self.values(launched, "--advisor"))
+    def assert_refused_and_cleaned_up(self, done, before, stray=STRAY):
+        self.assertNotIn(done.code, (0, SEND_IS_A_TOOL), done.text)
+        self.assertEqual(self.w.registry(), before)
+        self.assertEqual(self.stops(), [["stop", stray]] if stray else [])
+        self.assertFalse(any(c["argv"][0] == "rm" for c in self.w.calls("claude")))
 
-    def test_the_resume_passes_no_advisor_when_the_launch_had_none(self):
-        self.w.write_team_env(extra=["ADVISOR=none"])
-        launched = self.launch("--role", "reviewer")
-        self.assertIsNone(self.values(launched, "--advisor"), launched)
+    def test_a_resume_that_starts_a_different_session_is_refused_and_the_stray_stopped(self):
+        self.launch("--role", "reviewer")
         self.retire()
-        self.assertIsNone(self.values(self.resumed()["argv"], "--advisor"))
+        self.w.ctl_write("claude-resume-unknown", "1")
+        before = self.w.registry()
+        done = self.retask()
+        self.assertEqual(len(self.resumes()), 1, self.w.calls("claude"))
+        self.assert_refused_and_cleaned_up(done, before)
 
-    def test_the_resume_passes_the_secret_backend_settings_again(self):
-        self.w.write_team_env(extra=["SECRET_BACKEND=keychain"])
-        launched = self.launch("--role", "reviewer")
-        self.assertIsNotNone(self.values(launched, "--settings"), launched)
+    def test_a_resume_that_exits_zero_but_is_not_listed_live_is_refused(self):
+        self.launch("--role", "reviewer")
         self.retire()
-        self.assertEqual(self.values(self.resumed()["argv"], "--settings"), self.values(launched, "--settings"))
+        self.w.ctl_write("claude-resume-as", "-")
+        before = self.w.registry()
+        done = self.retask()
+        self.assertEqual(len(self.resumes()), 1, self.w.calls("claude"))
+        self.assert_refused_and_cleaned_up(done, before, stray=None)
 
-    def test_the_resume_passes_no_settings_without_a_secret_backend(self):
-        launched = self.launch("--role", "reviewer")
-        self.assertIsNone(self.values(launched, "--settings"), launched)
+    def test_a_resume_listed_live_under_another_name_is_refused(self):
+        self.launch("--role", "reviewer")
         self.retire()
-        self.assertIsNone(self.values(self.resumed()["argv"], "--settings"))
+        self.w.ctl_write("claude-resume-as", "someone-else")
+        before = self.w.registry()
+        done = self.retask()
+        self.assert_refused_and_cleaned_up(done, before, stray=None)
 
-    def test_the_resume_keeps_a_read_only_teammate_from_editing(self):
-        launched = self.launch("--read-only", "--role", "reviewer")
-        denies = self.values(launched, "--disallowedTools")
-        self.assertEqual(len(denies or []), 2, launched)
+    def resume_directly(self):
+        return self.w.run(
+            RESUME, self.w.team, SESSION, self.w.work, self.w.message(), ship=None, RESUME_POLL="0", RESUME_WAIT="0"
+        )
+
+    def test_a_short_id_with_no_all_row_is_not_resumed(self):
+        self.launch("--role", "reviewer")
+        self.listings(every=[session("done", "alpha", "other-id")])
+        done = self.resume_directly()
+        self.assertEqual((done.code, self.resumes(), self.stops()), (1, [], []), done.text)
+
+    def test_a_session_id_that_is_not_a_uuid_is_not_resumed(self):
+        self.launch("--role", "reviewer")
+        self.listings(every=[{**session("done"), "sessionId": "--dangerously-skip-permissions"}])
+        done = self.resume_directly()
+        self.assertEqual((done.code, self.resumes(), self.stops()), (1, [], []), done.text)
+
+    def test_a_bad_resume_wait_is_refused_naming_the_variable(self):
+        self.launch("--role", "reviewer")
         self.retire()
-        self.assertEqual(self.values(self.resumed()["argv"], "--disallowedTools"), denies)
+        for key in ("RESUME_WAIT", "RESUME_POLL"):
+            with self.subTest(key=key):
+                done = self.w.run(
+                    RESUME, self.w.team, SESSION, self.w.work, self.w.message(), ship=None, **{key: "nan"}
+                )
+                self.assertEqual(done.code, 5, done.text)
+                self.assertIn(key, done.text)
+                self.assertEqual(self.resumes(), [])
+
+    def test_a_short_id_with_two_all_rows_is_not_resumed(self):
+        self.launch("--role", "reviewer")
+        self.listings(every=[session("done"), {**session("done"), "sessionId": full_id("twin")}])
+        done = self.resume_directly()
+        self.assertEqual((done.code, self.resumes(), self.stops()), (1, [], []), done.text)
+
+    def test_the_resume_passes_no_flags_so_the_session_keeps_its_saved_options(self):
+        self.launch("--model", "haiku", "--read-only", "--role", "reviewer")
+        self.retire()
+        argv = self.resumed()["argv"]
+        self.assertEqual([t for t in argv if t.startswith("-")], ["--bg", "--resume"], argv)
 
     def test_a_resume_state_that_does_not_say_read_only_refuses_the_resume(self):
         self.launch("--read-only", "--role", "reviewer")
