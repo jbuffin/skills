@@ -25,6 +25,7 @@ role itself as TEAMMATE_ROLE (empty without --role); the admiral driver names th
 import os
 import time
 
+import caller_sandbox
 import drv
 from team_env import Refusal, Team, column, git_toplevel, last_line_fields, main, usage, valid_name
 
@@ -130,6 +131,7 @@ def run(argv):
     if not os.path.isfile(prompt):
         raise Refusal(f"missing prompt file {prompt}")
     os.environ.update(TEAMMATE_EFFORT=effort, TEAMMATE_ROLE=role, TEAMMATE_MEMBER=member)
+    caller_sandbox.refuse_if_sandboxed(team)
     # Success prints "<id> <viewer|->", then the lines to show after "launched".
     rc, out = team.drv(
         driver, "launch", team.dir, name, workdir, chosen, prompt, "1" if read_only else "0", capture=True

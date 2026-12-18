@@ -3,12 +3,13 @@
 Sends a registered teammate its next job through its driver's `send` and resets its watchdog clock (SEND=script
 harnesses). For a SEND=tool teammate whose session status is `retired`, it resumes the session through the driver's
 `resume` instead.
-Exit 0: sent or resumed; 4: the harness declares SEND=tool (use its own tool, then retasked.py); 5: refused; else
-send's or resume's own code.
+Exit 0: sent or resumed; 2: NO_BG, the caller's sandbox won't let a turn outlive it;
+4: the harness declares SEND=tool (use its own tool, then retasked.py); 5: refused; else send's or resume's own code.
 """
 
 import os
 
+import caller_sandbox
 import drv
 from team_env import Refusal, Team, column, driver_value, main, usage
 
@@ -26,6 +27,7 @@ def retired(team, mate):
 
 def resume(team, mate, message):
     """Resumes a retired teammate: its exit code, or None when the driver can't resume."""
+    caller_sandbox.refuse_if_sandboxed(team)
     team.secret_backend()
     rc, _ = team.drv(mate.driver, "resume", team.dir, mate.id, mate.workdir, message)
     if rc == drv.MISSING:
@@ -61,6 +63,7 @@ def run(argv):
         return SEND_IS_A_TOOL
     if send != "script":
         raise Refusal(f"{denv} has no SEND=script or SEND=tool line")
+    caller_sandbox.refuse_if_sandboxed(team)
     team.secret_backend()
     rc, _ = team.drv(driver, "send", team.dir, mate.id, message)
     if rc == drv.MISSING:
