@@ -11,11 +11,12 @@ Polls every 60 s, from the driver's session status and the team's .done markers.
   STALE <name> <id> <min>  still working 45, 90, ... minutes after being (re-)tasked, with no new .done
   GONE <name> <id> <state> its session stopped, failed, was retired by the daemon or vanished without being closed,
                            even after a fresh .done
-BLOCKED, STALL and GONE each repeat at most every 10 minutes per teammate. STALL_MIN comes from team.env (default 10).
+BLOCKED, STALL and GONE each repeat at most every 10 minutes per teammate. A re-task starts the BLOCKED and STALL
+limit and the BLOCKED count over. STALL_MIN comes from team.env (default 10).
 A bounded call polls once a minute and exits 0 right after the poll that printed an event, or after <max-min> polls
 (30 without the flag) with none, printing `WATCH timeout <max-min>`. Run it again to keep waiting.
-The BLOCKED counts and alert times persist in <team-dir>/.watch-state, so a rerun neither repeats a DONE nor resets the
-two-polls-in-a-row and 10-minute rules. --stream writes no .watch-state.
+The BLOCKED counts, alert times and tasked-at times persist in <team-dir>/.watch-state, so a rerun neither repeats a
+DONE nor resets the two-polls-in-a-row and 10-minute rules. --stream writes no .watch-state.
 """
 
 import os
@@ -52,7 +53,7 @@ class Watch:
         self.team, self.bound = team, bound
         self.reports = team.dir / "reports"
         self.events = 0
-        self.blocked, self.lastalert = {}, {}
+        self.blocked, self.lastalert, self.turn = {}, {}, {}
         # Reported marker mtimes persist across re-arms, so a marker touched between two watcher runs still emits DONE.
         self.seen_file = team.dir / ".watch-seen"
         self.seen_file.touch()
@@ -77,10 +78,13 @@ class Watch:
                 self.blocked[key] = int(value)
             elif kind == "alert":
                 self.lastalert[key] = int(value)
+            elif kind == "turn":
+                self.turn[key] = int(value)
 
     def save_state(self):
         lines = [f"blocked {k} {v}" for k, v in self.blocked.items()]
         lines += [f"alert {k} {v}" for k, v in self.lastalert.items()]
+        lines += [f"turn {k} {v}" for k, v in self.turn.items()]
         self.state_file.write_text("".join(line + "\n" for line in lines), encoding="utf-8")
 
     def emit(self, line):
@@ -129,9 +133,13 @@ class Watch:
                 states[path] = [line.split() for line in out.splitlines()]
         return chosen, states
 
-    def alert(self, name, event, now):
+    def alert(self, name, event, now, started=0):
         key = f"{name}:{event.split(' ', 1)[0]}"
-        if now - self.lastalert.get(key, 0) >= REPEAT:
+        # an alert from before the latest tasking belongs to the previous turn
+        last = self.lastalert.get(key, 0)
+        if last <= started:
+            last = 0
+        if now - last >= REPEAT:
             self.emit(event)
             self.lastalert[key] = now
 
@@ -140,6 +148,9 @@ class Watch:
         if chosen[name] not in states:
             return
         marker = self.reports / f"{name}.done"
+        if self.turn.get(name) != started:
+            self.turn[name] = started
+            self.blocked[name] = 0
         row = next((r for r in states[chosen[name]] if r and r[0] == session_id), [])
         state = column(row, 3) or "missing"
         if marker.is_file() and int(mtime(marker)) >= started:
@@ -161,7 +172,7 @@ class Watch:
         elif state == "working" and quiet >= self.team.number("STALL_MIN"):
             event = f"STALL {name} {session_id} {quiet}"
         if event:
-            self.alert(name, event, now)
+            self.alert(name, event, now, 0 if state in GONE_STATES else started)
         # STALE fires once per 45 minutes since tasking, whatever else fired
         last = self.lastalert.get(f"{name}:STALE", started)
         age = now - started
