@@ -1,5 +1,6 @@
 """A Claude teammate the daemon retired: status reports it, the watchdog says GONE, retask resumes it."""
 
+import hashlib
 import json
 import os
 import sys
@@ -25,7 +26,7 @@ SEND_IS_A_TOOL = 4
 
 
 def full_id(session_id):
-    return f"{session_id}-475c-4983-ad03-c61eaef93b67"
+    return f"{hashlib.md5(session_id.encode()).hexdigest()[:8]}-475c-4983-ad03-c61eaef93b67"
 
 
 def session(state, name="alpha", session_id=SESSION):
@@ -141,7 +142,7 @@ class TestRetask(RetiredCase):
         return launched["argv"]
 
     def retask(self):
-        return self.w.run(RETASK, self.w.team, "alpha", self.w.message(), ship=None, RESUME_POLL="0")
+        return self.w.run(RETASK, self.w.team, "alpha", self.w.message(), ship=None, RESUME_POLL="0", RESUME_WAIT="0")
 
     def backgrounds(self):
         return [c for c in self.w.calls("claude") if "--bg" in c["argv"]]
@@ -242,8 +243,7 @@ class TestRetask(RetiredCase):
         before = self.w.registry()
         done = self.retask()
         self.assertEqual(len(self.resumes()), 1, self.w.calls("claude"))
-        self.assertNotIn(done.code, (0, SEND_IS_A_TOOL), done.text)
-        self.assertEqual(self.w.registry(), before)
+        self.assert_refused_and_cleaned_up(done, before, stray=None)
 
     def test_a_resume_listed_live_under_another_name_is_refused(self):
         self.launch("--role", "reviewer")
@@ -251,17 +251,36 @@ class TestRetask(RetiredCase):
         self.w.ctl_write("claude-resume-as", "someone-else")
         before = self.w.registry()
         done = self.retask()
-        self.assertNotIn(done.code, (0, SEND_IS_A_TOOL), done.text)
-        self.assertEqual(self.w.registry(), before)
+        self.assert_refused_and_cleaned_up(done, before, stray=None)
 
     def resume_directly(self):
-        return self.w.run(RESUME, self.w.team, SESSION, self.w.work, self.w.message(), ship=None, RESUME_POLL="0")
+        return self.w.run(
+            RESUME, self.w.team, SESSION, self.w.work, self.w.message(), ship=None, RESUME_POLL="0", RESUME_WAIT="0"
+        )
 
     def test_a_short_id_with_no_all_row_is_not_resumed(self):
         self.launch("--role", "reviewer")
         self.listings(every=[session("done", "alpha", "other-id")])
         done = self.resume_directly()
         self.assertEqual((done.code, self.resumes(), self.stops()), (1, [], []), done.text)
+
+    def test_a_session_id_that_is_not_a_uuid_is_not_resumed(self):
+        self.launch("--role", "reviewer")
+        self.listings(every=[{**session("done"), "sessionId": "--dangerously-skip-permissions"}])
+        done = self.resume_directly()
+        self.assertEqual((done.code, self.resumes(), self.stops()), (1, [], []), done.text)
+
+    def test_a_bad_resume_wait_is_refused_naming_the_variable(self):
+        self.launch("--role", "reviewer")
+        self.retire()
+        for key in ("RESUME_WAIT", "RESUME_POLL"):
+            with self.subTest(key=key):
+                done = self.w.run(
+                    RESUME, self.w.team, SESSION, self.w.work, self.w.message(), ship=None, **{key: "nan"}
+                )
+                self.assertEqual(done.code, 5, done.text)
+                self.assertIn(key, done.text)
+                self.assertEqual(self.resumes(), [])
 
     def test_a_short_id_with_two_all_rows_is_not_resumed(self):
         self.launch("--role", "reviewer")

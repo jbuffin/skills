@@ -3,6 +3,7 @@
 
 import json
 import os
+import re
 import shutil
 import time
 
@@ -20,9 +21,14 @@ from claude_lib import (
     strip_ansi,
     usage,
 )
+from team_env import Refusal
 
 ARGS = 4
 SHOWN = 5
+BAD_ENV = 5
+SECONDS = re.compile(r"[0-9]+(\.[0-9]+)?")
+UUID = re.compile(r"[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
+SHORT_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*")
 
 
 def rows_with_id(team, short_id, *extra):
@@ -41,31 +47,50 @@ def is_live(team, short_id, name):
     return any(r.get("name") == name for r in rows or ())
 
 
-def wait_live(team, short_id, name):
-    """Poll the live listing until the session is back under its name, for at most RESUME_WAIT seconds."""
-    try:
-        wait, poll = float(team.get("RESUME_WAIT", "30")), float(team.get("RESUME_POLL", "2"))
-    except ValueError:
-        wait, poll = 30.0, 2.0
+def wait_times(team):
+    """(RESUME_WAIT, RESUME_POLL) in seconds; a value that isn't a non-negative number is refused, naming it."""
+    found = []
+    for key, default in (("RESUME_WAIT", "30"), ("RESUME_POLL", "2")):
+        value = team.get(key, default)
+        if not SECONDS.fullmatch(value):
+            raise Refusal(
+                f"invalid {key} '{value}': use a non-negative number of seconds"
+                " (set in team.env or the environment; team.env wins)",
+                BAD_ENV,
+            )
+        found.append(float(value))
+    return found[0], found[1]
+
+
+def wait_live(team, short_id, name, wait, poll):
+    """Poll the live listing until the session is back under its name, for at most `wait` seconds."""
     deadline = time.monotonic() + wait
     while True:
         if is_live(team, short_id, name):
             return True
         if time.monotonic() >= deadline:
             return False
-        time.sleep(max(poll, 0))
+        time.sleep(poll)
 
 
 def stop_stray(team, out, token, original):
-    """Stop the session a resume started instead of the original; says so when no id parses."""
+    """Stop the session a resume started instead of the original; says so when it can't tell which that is."""
     stray = bg_id(strip_ansi(out))
     if not stray:
-        print("the resume printed no session id, so nothing was stopped; check claude agents")
+        print("the resume printed no session id, so nothing was stopped; check claude agents --json")
         return
     if stray == original:
-        print(f"the resume printed the original id {original}, so nothing was stopped; check claude agents")
+        print(f"the resume brought back {original}, which may still be running; check claude agents --json")
         return
-    run_claude(team, ["stop", stray], token=token)
+    if not SHORT_ID.fullmatch(stray):
+        print(f"the resume printed '{stray}', which is not a session id, so nothing was stopped; check claude agents")
+        return
+    rc, _ = run_claude(team, ["stop", stray], token=token)
+    if rc != 0:
+        print(
+            f"claude stop {stray} failed with exit {rc}; the stray {stray} is still running and must be stopped by hand"
+        )
+        return
     print(f"stopped {stray}")
 
 
@@ -75,10 +100,11 @@ def full_session(team, short_id):
     if matches is None:
         print(f"couldn't list sessions (claude agents --json --all failed); retry before resuming {short_id}")
         return None
-    if len(matches) != 1 or not matches[0].get("sessionId"):
-        print(f"claude agents --json --all lists {len(matches)} usable rows for {short_id}; not resuming")
+    ids = [str(r["sessionId"]) for r in matches if UUID.fullmatch(str(r.get("sessionId") or ""))]
+    if len(matches) != 1 or len(ids) != 1:
+        print(f"claude agents --json --all lists {len(ids)} usable rows for {short_id}; not resuming")
         return None
-    return str(matches[0]["sessionId"]), matches[0].get("name")
+    return ids[0], matches[0].get("name")
 
 
 def launch_state(team, session_id):
@@ -101,6 +127,7 @@ def run(argv):
     if len(argv) != ARGS:
         return usage(__doc__)
     team, session_id, workdir, message = Team(argv[0]), argv[1], argv[2], os.path.abspath(argv[3])
+    wait, poll = wait_times(team)
     state = launch_state(team, session_id)
     if state is None:
         return 1
@@ -117,7 +144,7 @@ def run(argv):
         print(f"claude --bg --resume {session_id} failed with exit {rc}")
         # 4 and 9 mean something to retask.py, which must not pass them on
         return 1
-    if wait_live(team, session_id, name):
+    if wait_live(team, session_id, name, wait, poll):
         return 0
     print(f"claude --bg --resume {full_id} exited 0 but {session_id} is not live as {name}")
     stop_stray(team, out, token, session_id)
