@@ -98,7 +98,7 @@ sys.exit(64)
 # ctl/claude-daemon: what `claude daemon status` prints; ctl/claude-login-dir: the one CLAUDE_CONFIG_DIR logged in.
 
 # ctl/claude-agents[-all].json and .rc: what `agents --json` (--all) prints and exits with; claude-bg.rc: `--bg`'s exit.
-# `--bg --resume <--all sessionId>` lists that row live (claude-resume-as renames it, "-" hides it); else stray-session.
+# `--bg --resume <--all sessionId>` alone lists that row live (claude-resume-as renames it, "-" hides it); else a copy.
 FAKE_CLAUDE = """#!{python}
 import json, os, sys
 ctl = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "ctl")
@@ -147,7 +147,8 @@ if "--bg" in args:
         except ValueError:
             rows = []
         row = next((r for r in rows if r.get("sessionId") == wanted), None)
-        if row is None or read("claude-resume-unknown") is not None:
+        flagged = [a for a in args if a.startswith("-") and a not in ("--bg", "--resume")]
+        if row is None or flagged or read("claude-resume-unknown") is not None:
             print("backgrounded \\u00b7 stray-session \\u00b7 unnamed")
             sys.exit(0)
         listed_as = read("claude-resume-as", row["name"])

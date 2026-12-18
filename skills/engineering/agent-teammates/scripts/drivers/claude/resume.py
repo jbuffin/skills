@@ -16,7 +16,6 @@ from claude_lib import (
     load_json,
     main,
     run_claude,
-    session_flags,
     state_path,
     strip_ansi,
     usage,
@@ -128,17 +127,16 @@ def run(argv):
         return usage(__doc__)
     team, session_id, workdir, message = Team(argv[0]), argv[1], argv[2], os.path.abspath(argv[3])
     wait, poll = wait_times(team)
-    state = launch_state(team, session_id)
-    if state is None:
+    # no flags on the resume: any flag makes claude start a copy instead of continuing the session
+    if not launch_state(team, session_id):
         return 1
     found = full_session(team, session_id)
     if found is None:
         return 1
     full_id, name = found
-    flags = session_flags(team, workdir, state.get("model") or "", state.get("advisor") or "", state["read_only"])
     prompt = f"Read {message} and do exactly what it says."
     token = credential(team) == TOKEN
-    rc, out = run_claude(team, ["--bg", "--resume", full_id, *flags, prompt], cwd=workdir, token=token)
+    rc, out = run_claude(team, ["--bg", "--resume", full_id, prompt], cwd=workdir, token=token)
     if rc != 0:
         print("\n".join(strip_ansi(out).rstrip("\n").splitlines()[:SHOWN]))
         print(f"claude --bg --resume {session_id} failed with exit {rc}")

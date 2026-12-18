@@ -288,46 +288,11 @@ class TestRetask(RetiredCase):
         done = self.resume_directly()
         self.assertEqual((done.code, self.resumes(), self.stops()), (1, [], []), done.text)
 
-    def test_the_resume_passes_the_launchs_permission_mode_and_model(self):
-        launched = self.launch("--model", "haiku")
+    def test_the_resume_passes_no_flags_so_the_session_keeps_its_saved_options(self):
+        self.launch("--model", "haiku", "--read-only", "--role", "reviewer")
         self.retire()
-        resumed = self.resumed()["argv"]
-        for flag in ("--permission-mode", "--model"):
-            self.assertIsNotNone(self.values(launched, flag), launched)
-            self.assertEqual(self.values(resumed, flag), self.values(launched, flag), resumed)
-
-    def test_the_resume_passes_the_advisor_only_when_the_launch_did(self):
-        launched = self.launch("--role", "reviewer")
-        self.assertIsNotNone(self.values(launched, "--advisor"), launched)
-        self.retire()
-        self.assertEqual(self.values(self.resumed()["argv"], "--advisor"), self.values(launched, "--advisor"))
-
-    def test_the_resume_passes_no_advisor_when_the_launch_had_none(self):
-        self.w.write_team_env(extra=["ADVISOR=none"])
-        launched = self.launch("--role", "reviewer")
-        self.assertIsNone(self.values(launched, "--advisor"), launched)
-        self.retire()
-        self.assertIsNone(self.values(self.resumed()["argv"], "--advisor"))
-
-    def test_the_resume_passes_the_secret_backend_settings_again(self):
-        self.w.write_team_env(extra=["SECRET_BACKEND=keychain"])
-        launched = self.launch("--role", "reviewer")
-        self.assertIsNotNone(self.values(launched, "--settings"), launched)
-        self.retire()
-        self.assertEqual(self.values(self.resumed()["argv"], "--settings"), self.values(launched, "--settings"))
-
-    def test_the_resume_passes_no_settings_without_a_secret_backend(self):
-        launched = self.launch("--role", "reviewer")
-        self.assertIsNone(self.values(launched, "--settings"), launched)
-        self.retire()
-        self.assertIsNone(self.values(self.resumed()["argv"], "--settings"))
-
-    def test_the_resume_keeps_a_read_only_teammate_from_editing(self):
-        launched = self.launch("--read-only", "--role", "reviewer")
-        denies = self.values(launched, "--disallowedTools")
-        self.assertEqual(len(denies or []), 2, launched)
-        self.retire()
-        self.assertEqual(self.values(self.resumed()["argv"], "--disallowedTools"), denies)
+        argv = self.resumed()["argv"]
+        self.assertEqual([t for t in argv if t.startswith("-")], ["--bg", "--resume"], argv)
 
     def test_a_resume_state_that_does_not_say_read_only_refuses_the_resume(self):
         self.launch("--read-only", "--role", "reviewer")
