@@ -14,6 +14,9 @@ import sys
 FORMS = {"claude-bash": "Bash", "claude-powershell": "PowerShell", "codex": "prefix_rule"}
 MIN_ARGS = 3
 DRIVE_LETTER = re.compile(r"[A-Za-z]:[\\/]")
+DRIVE_ROOT = re.compile(r"[A-Za-z]:[\\/]+")
+# A printed --add-dir line gets pasted into a shell: no line splitting, quoting or expansion characters.
+UNSAFE = re.compile(r'[\x00-\x1f\x7f"$`]')
 # A rule on any of these would let an agent read or replace a secret.
 NO_RULE = {
     "secret-run.py": "pin its rule by hand to one service, variable and consumer",
@@ -59,9 +62,9 @@ def copilot_args(args: list[str]) -> tuple[list[str], str, bool] | None:
             secrets = True
         elif arg == "--run-dir":
             run_dir = next(rest, "")
-            if not run_dir or run_dir.startswith("-"):
+            if not run_dir or run_dir.startswith("-") or UNSAFE.search(run_dir):
                 return None
-        elif arg.startswith("-"):
+        elif arg.startswith("-") or UNSAFE.search(arg):
             return None
         else:
             skill_dirs.append(arg)
@@ -73,7 +76,7 @@ def copilot_args(args: list[str]) -> tuple[list[str], str, bool] | None:
 def copilot(args: list[str]) -> int:
     """Print an unattended lead's rule, its --add-dir lines and warnings; an attended lead gets none."""
     lead, *rest = args or [""]
-    if lead == "attended" and len(rest) == 1 and not rest[0].startswith("-"):
+    if lead == "attended" and rest[1:] in ([], ["--secrets"]) and rest and not rest[0].startswith("-"):
         print("no rule: Copilot's own prompt handles it", file=sys.stderr)
         return 0
     parsed = copilot_args(rest) if lead == "unattended" else None
@@ -83,7 +86,9 @@ def copilot(args: list[str]) -> int:
     skill_dirs, run_dir, secrets = parsed
     directories: list[str] = []
     for directory in (*skill_dirs, run_dir):
-        trimmed = directory.rstrip("/\\") or directory
+        trimmed = directory.rstrip("/\\")
+        if not trimmed or DRIVE_ROOT.fullmatch(directory):
+            trimmed = directory
         if trimmed not in directories:
             directories.append(trimmed)
     # A Windows pipe defaults to a code page that can't hold every user folder name.

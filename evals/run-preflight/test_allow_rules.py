@@ -132,6 +132,7 @@ class TestAllowRules(unittest.TestCase):
             with self.subTest(directory=directory):
                 named = [line for line in lines if line.startswith("WARN  ") and directory in line]
                 self.assertEqual(len(named), 1, lines)
+                self.assertIn("write", named[0])
 
     def test_a_directory_with_a_space_is_quoted_in_its_add_dir_line_and_named_in_its_warning(self):
         lines = self.copilot_lines(SPACED_DIR, "--run-dir", SPACED_RUN_DIR)
@@ -143,6 +144,10 @@ class TestAllowRules(unittest.TestCase):
     def test_a_trailing_separator_is_dropped_from_the_add_dir_line(self):
         lines = self.copilot_lines(WINDOWS_DIR + "\\", "--run-dir", POSIX_RUN_DIR + "/")
         self.assertEqual(lines[1:3], [f"--add-dir {WINDOWS_DIR}", f"--add-dir {POSIX_RUN_DIR}"])
+
+    def test_a_bare_drive_root_keeps_its_separator(self):
+        lines = self.copilot_lines(WINDOWS_DIR, "--run-dir", "C:\\")
+        self.assertEqual(lines[1:3], [f"--add-dir {WINDOWS_DIR}", "--add-dir C:\\"])
 
     def test_a_directory_given_twice_is_printed_and_warned_about_once(self):
         lines = self.copilot_lines(WINDOWS_DIR, WINDOWS_DIR + "\\", OTHER_DIR, "--run-dir", WINDOWS_DIR + "/")
@@ -166,6 +171,11 @@ class TestAllowRules(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(done.stdout, "")
 
+    def test_attended_copilot_lead_ignores_secrets_but_refuses_a_run_dir(self):
+        done = self.draft("copilot", "attended", WINDOWS_DIR, "--secrets")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assert_refused(["copilot", "attended", WINDOWS_DIR, "--run-dir", RUN_DIR])
+
     def test_bad_copilot_input_is_refused_with_the_copilot_usage(self):
         for args in (
             ("sometimes", WINDOWS_DIR),
@@ -175,6 +185,11 @@ class TestAllowRules(unittest.TestCase):
             ("unattended", WINDOWS_DIR, "--run-dir", "--secrets"),
             ("unattended", "--run-dir", RUN_DIR),
             ("unattended", WINDOWS_DIR, "--run-dir", RUN_DIR, "--secret"),
+            ("unattended", WINDOWS_DIR + "\nx", "--run-dir", RUN_DIR),
+            ("unattended", WINDOWS_DIR + "\tx", "--run-dir", RUN_DIR),
+            ("unattended", 'C:\\a"b', "--run-dir", RUN_DIR),
+            ("unattended", WINDOWS_DIR, "--run-dir", "C:\\$HOME"),
+            ("unattended", WINDOWS_DIR, "--run-dir", "C:\\`id`"),
         ):
             with self.subTest(args=args):
                 done = self.assert_refused(["copilot", *args])
