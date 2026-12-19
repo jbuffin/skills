@@ -4,7 +4,7 @@ import stat
 import sys
 import unittest
 
-from secret_world import BW, DETECTS, LINUX, PASS, TOOL, VALUE, WRITES, SecretCase, here, posix_only
+from secret_world import DETECTS, LINUX, PASS, TOOL, VALUE, WRITES, SecretCase, here, posix_only
 
 SERVICE = "agent-team/fake-test/token"
 CRED = "agent-team_fake-test_token"
@@ -177,9 +177,8 @@ class TestReadOnlyBackends(BackendCase):
 
 
 class TestRun(BackendCase):
-    @posix_only(f"{WRITES}, and {BW}")
     def test_missing_item_exits_3_without_running_the_command_and_names_the_backend(self):
-        for backend in [*WRITABLE, "bw"]:
+        for backend in here([*WRITABLE, "bw"]):
             with self.subTest(backend=backend):
                 self.pick(backend)
                 done = self.run_child(code="print('child ran')")

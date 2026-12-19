@@ -21,11 +21,11 @@ HIDDEN = "dummy val"
 KEYCHAIN = "the keychain is macOS-only"
 LINUX = "secret-service, keyctl and systemd-creds are Linux-only"
 PASS = "pass needs gpg and a POSIX shell script"
-BW = "secret-backend.py starts bw by bare name, and Windows can't start bw's npm .cmd shim that way"
 WRITES = "storing needs secret-service, keyctl, systemd-creds or pass, and Windows has none of them"
 DETECTS = "Windows detection runs the wincred and dpapi probe and never looks for secret-tool, keyctl or systemd-creds"
-# op is the one CLI backend Windows can start here: its fake is a .exe; wincred and dpapi have test_secret_windows.py.
-WINDOWS_CLIS = ("op",)
+# The CLI backends Windows can start here: op's fake is a .exe and bw's an npm .cmd shim; wincred and dpapi have
+# test_secret_windows.py.
+WINDOWS_CLIS = ("op", "bw")
 
 
 def posix_only(reason):
@@ -446,14 +446,8 @@ TOOL = {
 }
 
 
-# A copied python.exe runs this before it opens the script named by its first argument, which is op's own first one.
-OP_SITE = """\
-import os
-import runpy
-import sys
-
-sys.stdout.reconfigure(newline="\\n")
-sys.argv = [{fake!r}, "op", *sys.argv]
+# Runs the fake CLI, then exits before Python can open the script it was handed.
+RUN_FAKE = """\
 try:
     runpy.run_path({fake!r}, run_name="__main__")
 except SystemExit as stop:
@@ -463,19 +457,65 @@ except SystemExit as stop:
 os._exit(0)
 """
 
+# A copied python.exe runs this before it opens the script named by its first argument, which is op's own first one.
+OP_SITE = """\
+import os
+import runpy
+import sys
 
-def windows_op(folder, fake_cli):
-    """Make `Scripts/op.exe` under the folder, laid out like a venv so its prefix has a site-packages of its own."""
+sys.stdout.reconfigure(newline="\\n")
+sys.argv = [{fake!r}, "op", *sys.argv]
+"""
+
+# As node.exe it is handed bw.js first, as the shim would hand it to node.
+NODE_SITE = """\
+import os
+import runpy
+import sys
+
+sys.stdout.reconfigure(newline="\\n")
+if os.path.normcase(sys.argv[0]) != os.path.normcase({script!r}):
+    print("node.exe was not handed bw.js but " + repr(sys.argv[0]), file=sys.stderr)
+    os._exit(126)
+sys.argv = [{fake!r}, "bw", *sys.argv[1:]]
+"""
+
+# The shim npm writes for a global install of @bitwarden/cli.
+BW_SHIM = (
+    "@ECHO off\r\nGOTO start\r\n:find_dp0\r\nSET dp0=%~dp0\r\nEXIT /b\r\n:start\r\nSETLOCAL\r\nCALL :find_dp0\r\n\r\n"
+    'IF EXIST "%dp0%\\node.exe" (\r\n  SET "_prog=%dp0%\\node.exe"\r\n) ELSE (\r\n  SET "_prog=node"\r\n'
+    "  SET PATHEXT=%PATHEXT:;.JS;=;%\r\n)\r\n\r\n"
+    'endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  '
+    '"%dp0%\\node_modules\\@bitwarden\\cli\\build\\bw.js" %*\r\n'
+)
+
+
+def windows_python(folder, exe, site, fake_cli):
+    """Make `Scripts/<exe>` under the folder, laid out like a venv so its prefix has a site-packages of its own."""
     scripts = folder / "Scripts"
     scripts.mkdir(parents=True)
-    shutil.copy(sys.executable, scripts / "op.exe")
+    shutil.copy(sys.executable, scripts / exe)
     # PATH holds nothing but the fake bin, so the interpreter's DLLs have to sit beside the copy.
     for dll in Path(sys.executable).parent.glob("*.dll"):
         shutil.copy(dll, scripts)
     (scripts / "pyvenv.cfg").write_text(f"home = {Path(sys.executable).parent}\n", encoding="utf-8")
-    site = folder / "Lib" / "site-packages"
-    site.mkdir(parents=True)
-    (site / "sitecustomize.py").write_text(OP_SITE.format(fake=str(fake_cli)), encoding="utf-8")
+    packages = folder / "Lib" / "site-packages"
+    packages.mkdir(parents=True)
+    (packages / "sitecustomize.py").write_text(site + RUN_FAKE.format(fake=str(fake_cli)), encoding="utf-8")
+    return scripts
+
+
+def windows_op(folder, fake_cli):
+    windows_python(folder, "op.exe", OP_SITE.format(fake=str(fake_cli)), fake_cli)
+
+
+def windows_bw(folder, fake_cli):
+    """Make `Scripts/bw.cmd` as npm installs it, with a fake node.exe beside it."""
+    script = folder / "Scripts" / "node_modules" / "@bitwarden" / "cli" / "build" / "bw.js"
+    scripts = windows_python(folder, "node.exe", NODE_SITE.format(script=str(script), fake=str(fake_cli)), fake_cli)
+    script.parent.mkdir(parents=True)
+    script.write_text("", encoding="utf-8")
+    (scripts / "bw.cmd").write_bytes(BW_SHIM.encode())
 
 
 def write_executable(path, text):
@@ -502,9 +542,8 @@ class SecretCase(unittest.TestCase):
             write_executable(linux / tool, f'#!/bin/sh\nexec {cli} "$@"\n')
             cls.shims[tool] = linux / tool
         if sys.platform == "win32":
-            cls.op_dir = cls.fake_bin / "op"
-            cls.op_dir.mkdir()
-            windows_op(cls.op_dir, linux / "fake_cli.py")
+            windows_op(cls.fake_bin / "op", linux / "fake_cli.py")
+            windows_bw(cls.fake_bin / "bw", linux / "fake_cli.py")
 
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -631,7 +670,7 @@ class SecretCase(unittest.TestCase):
             if sys.platform != "win32":
                 (self.bin / tool).symlink_to(self.shims[tool])
             elif tool in WINDOWS_CLIS:
-                self.env["PATH"] += os.pathsep + str(self.op_dir / "Scripts")
+                self.env["PATH"] += os.pathsep + str(self.fake_bin / tool / "Scripts")
 
     def pick(self, backend):
         self.use(TOOL[backend])
