@@ -67,6 +67,14 @@ class TestPresent(SecretCase):
                 self.env["AGENT_SECRET_BACKEND"] = backend
                 self.assert_exit(self.present(SERVICE), 1)
 
+    def test_a_service_name_cmd_exe_would_run_reaches_bw_whole(self):
+        service = "agent-team/x&echo.>planted"
+        self.pick("bw")
+        self.seed("bw", service)
+        self.assert_exit(self.present(service), 0)
+        self.assertEqual([c["argv"] for c in self.tool_calls("bw")], [["get", "password", service]])
+        self.assertFalse((self.root / "planted").exists())
+
     def test_service_starting_with_a_dash_or_empty_is_a_usage_error_before_any_cli_runs(self):
         for backend in here(TOOL):
             with self.subTest(backend=backend):

@@ -9,6 +9,7 @@ and 1 when the secret backend failed.
 from __future__ import annotations
 
 import contextlib
+import errno
 import getpass
 import importlib.util
 import os
@@ -21,6 +22,9 @@ from pathlib import Path
 BACKENDS = ("keychain", "secret-service", "keyctl", "systemd-creds", "op", "pass", "bw", "wincred", "dpapi")
 WINDOWS_BACKENDS = ("wincred", "dpapi")
 WINDOWS_HELPER = Path(__file__).resolve().with_name("secret_win.py")
+PATHEXT = ".COM;.EXE;.BAT;.CMD"
+# The script an npm .cmd shim hands to node, relative to the shim's folder.
+SHIM_SCRIPT = re.compile(r'"%(?:~dp0|dp0%)\\?([^"%]+\.[cm]?js)"', re.IGNORECASE)
 # `security -i` splits its command line on these.
 SPLITS_A_LINE = re.compile(r"[\s\"'\\]")
 ACCOUNT = re.compile(rb'^    "acct"<blob>="(.*)"$', re.M)
@@ -61,12 +65,46 @@ def child_env(**extra: str) -> dict[str, str]:
     return {**{name: value for name, value in os.environ.items() if name != "SECRET_BACKEND"}, **extra}
 
 
+def find_program(name: str, pathext: str) -> str | None:
+    """`name` in PATH's absolute folders only: Windows' own search tries the current folder first."""
+    for entry in os.environ.get("PATH", "").split(os.pathsep):
+        folder = Path(entry.strip('"'))
+        if not folder.is_absolute():
+            continue
+        for extension in filter(None, pathext.split(";")):
+            found = folder / f"{name}{extension.lower()}"
+            with contextlib.suppress(OSError):
+                if found.is_file():
+                    return str(found)
+    return None
+
+
+def windows_argv(argv: list[str]) -> list[str]:
+    """argv with its program found on PATH, and an npm .cmd shim run as node and its script, never through cmd.exe."""
+    found = find_program(argv[0], os.environ.get("PATHEXT") or PATHEXT)
+    if not found:
+        raise OSError(errno.ENOENT, "not on PATH")
+    if not found.lower().endswith((".cmd", ".bat")):
+        return [found, *argv[1:]]
+    # cmd.exe re-parses every argument, so a service name could run commands in it.
+    folder = Path(found).parent
+    match = SHIM_SCRIPT.search(Path(found).read_text(encoding="utf-8", errors="replace"))
+    script = folder.joinpath(*match[1].split("\\")) if match else None
+    beside = folder / "node.exe"
+    node = str(beside) if beside.is_file() else find_program("node", ".EXE")
+    if not (script and script.is_file() and node):
+        raise OSError(errno.ENOEXEC, f"{found} is a batch file with no node script to run in its place")
+    return [node, str(script), *argv[1:]]
+
+
 def run(backend: str, argv: list[str], data: bytes | None = None) -> subprocess.CompletedProcess:
     try:
         # Only secret-tool can wait on a prompt to unlock the collection.
         wait = timeout() if argv[0] == "secret-tool" else None
         # keyctl's "no such key" is matched by its English text.
         env = child_env(LC_ALL="C") if argv[0] == "keyctl" else child_env()
+        if sys.platform == "win32":
+            argv = windows_argv(argv)
         return subprocess.run(argv, input=data, capture_output=True, timeout=wait, env=env, check=False)
     except subprocess.TimeoutExpired:
         raise SecretError(
