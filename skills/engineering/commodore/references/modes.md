@@ -29,6 +29,19 @@ A fix belongs to the unit that owns the change. That unit's implementer makes th
 
 Needs gh-stack 0.2.0 or later, for stack tracking shared across worktrees. Pre-flight checks it.
 
+### How to merge
+
+A PR whose base is another unit's branch merges into that branch, not the trunk, when someone merges it before the PR below it. So every such PR's body starts with a `## How to merge` section, and `pr-ready.py` won't mark the PR ready without one. Write it for the way the stack shipped:
+
+- **gh stack:** merge the whole stack from its top PR with `gh stack merge <top PR> --yes --squash`. Merging this PR alone on GitHub merges it into `<branch below>`.
+- **Plain branches:** 1. Merge #`<PR below>` first. 2. Wait until this PR's base shows `<trunk>` and it shows no conflict. If it conflicts, rebase it: `git fetch origin && git rebase --onto origin/<trunk> <branch below's tip> <branch> && git push --force-with-lease origin <branch>`, with the tip's full SHA written in. 3. Then merge this PR. Merged before step 1, it lands in `<branch below>`.
+
+The final report lists the PRs in merge order and points at these sections. Never write only "merge #A, then #B".
+
+### When gh stack can't run
+
+When `gh stack` is missing or refused (Admiral's guard refuses every gh extension in an autopilot ship), or when you split one PR into several mid-run, ship the stack as plain branches. Push each with `python3 <team>/push-branch.py <run> <branch>` and open each PR with `--base <branch below>`. Record the fallback under decisions in `state.md` and say it in the final report. While the run is live and a lower PR squash-merges, rebase the PR above as the How to merge section says, push it with `push-branch.py`, and comment that it's ready to merge. GitHub moves its base to the trunk only when the repo deletes merged branches (`gh repo view --json deleteBranchOnMerge`). When it doesn't, step 2 tells the engineer to change the base to `<trunk>` themselves, since Admiral's guard refuses a base change.
+
 ## Independent units
 
 Several issues that don't build on each other. Each gets one worktree and one PR from the base and goes through the same loop.

@@ -263,7 +263,7 @@ The mission's fields and text come only from the ad hoc file you wrote and valid
 Every PR the run opened ends ready for review, with autopilot on or off. In a build run, at Phase 3 step 4, run `python3 <team>/pr-ready.py <run> <unit>` for each PR the run opened whose unit is closed and whose lower stack units are closed, even when the completion gate made the run `partial`. It reads the PR and makes no gh write. A PR of an unfinished unit, and the stack PRs above it, stay draft. An existing PR the run didn't open is left as found.
 
 - Exit 0 prints `run: gh pr ready <pr>` while the PR is draft, a PR with `human` findings included: run it as its own bare tool call, with the text after `run:` as the command. `ready: <pr>` means there's nothing to run.
-- Exit 1 (`not ready: <pr>: <reason>`) means the PR can't be marked ready (it isn't open, or `gh pr view` failed). Report the reason.
+- Exit 1 (`not ready: <pr>: <reason>`) means the PR can't be marked ready (it isn't open, `gh pr view` failed, or it's based on another unit's branch and its body has no `## How to merge` section). For a missing section, add it as [How to merge](references/modes.md#how-to-merge) says and run `pr-ready.py` again; otherwise report the reason.
 - Exit 5 means a precondition failed (for example no full PR URL in the unit's `PR` cell). Report it and leave the PR as it is.
 - Name every reason in the final report, and in the Admiral report's `why` in autopilot mode.
 - A refusal from Admiral's guard, or a failure of `gh pr ready`, goes in the report with the PR. Don't retry it, don't rephrase it. A refused `gh pr ready` leaves the PR draft. It isn't a call: write no question item and don't stop, report it and go on to the next PR.

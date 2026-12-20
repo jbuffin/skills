@@ -18,6 +18,7 @@ URL = "https://github.com/example/fixture/pull/7"
 UNIT = "u1"
 BRANCH = "u1-branch"
 BASE = "main"
+LOWER = "u0-branch"
 READY = f"run: gh pr ready {URL}"
 
 STUB_GH = """\
@@ -66,6 +67,8 @@ class PrReadyCase(unittest.TestCase):
         state="OPEN",
         view_fails=False,
         pr_cell=URL,
+        pr_base=BASE,
+        body="",
         path=None,
         cwd=None,
     ):
@@ -80,13 +83,14 @@ class PrReadyCase(unittest.TestCase):
             "## Units (head is a snapshot; git is the source of truth)\n\n"
             "| unit | branch | worktree | base | head (as of) | PR | reviewed SHA | status | notes |\n"
             "| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n"
+            f"| u0 | {LOWER} | /wt0 | {BASE} |  |  |  | closed |  |\n"
             f"| {UNIT} | {BRANCH} | /wt | {BASE} |  | {pr_cell} |  | building |  |\n\n"
             "## Acceptance trace (criterion from the source of truth)\n\n"
             "| criterion | unit | test or scenario | status | evidence |\n| --- | --- | --- | --- | --- |\n\n"
             "## Ground rules (from the engineer)\n"
         )
         pr = self.tmp / "pr.json"
-        pr.write_text(json.dumps({"isDraft": draft, "state": state}))
+        pr.write_text(json.dumps({"isDraft": draft, "state": state, "baseRefName": pr_base, "body": body}))
         env = {k: v for k, v in os.environ.items() if not k.startswith("ADMIRAL_")}
         env["PATH"] = path or f"{self.bin}{os.pathsep}{env['PATH']}"
         env["GH_LOG"] = str(self.log)
@@ -133,6 +137,25 @@ class MarkReady(PrReadyCase):
         r = self.go(path=f"{self.bin}{os.pathsep}{BARE_DIR}")
         self.assertEqual((r.code, r.out), (0, [READY]))
         self.assertFalse((self.tmp / "jq.log").exists())
+
+
+class StackedMergeSteps(PrReadyCase):
+    def test_pr_on_another_units_branch_needs_merge_steps(self):
+        r = self.go(pr_base=LOWER, body="Adds the thing.\n\nPart of #4")
+        reason = f"based on '{LOWER}', another unit's branch, and its body has no '## How to merge'"
+        self.assertEqual((r.code, r.out), (1, [f"not ready: {URL}: {reason}"]))
+
+    def test_pr_on_another_units_branch_with_merge_steps_is_ready(self):
+        r = self.go(pr_base=LOWER, body="## How to merge\n\n1. Merge #6 first.\n")
+        self.assertEqual((r.code, r.out), (0, [READY]))
+
+    def test_a_mention_inside_a_line_is_not_the_section(self):
+        r = self.go(pr_base=LOWER, body="See ## How to merge below")
+        self.assertEqual(r.code, 1)
+
+    def test_pr_on_the_trunk_needs_no_merge_steps(self):
+        r = self.go(pr_base=BASE, body="Adds the thing.")
+        self.assertEqual((r.code, r.out), (0, [READY]))
 
 
 class NotReady(PrReadyCase):
