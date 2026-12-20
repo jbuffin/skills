@@ -3,7 +3,8 @@
 Reads <unit>'s PR once with `gh pr view` (no gh write, no merge) and decides what leaves it ready for review.
 Exit 0, PR open: prints `run: gh pr ready <url>` while it is draft, else `ready: <url>`. Run the `run:` line as its
   own tool call, so Admiral's guard sees it.
-Exit 1: prints `not ready: <url>: <reason>`. Exit 5: bad usage or a failed precondition, one line on stderr.
+Exit 1: prints `not ready: <url>: <reason>`, including a PR based on another unit's branch whose body has no
+  `## How to merge` section. Exit 5: bad usage or a failed precondition, one line on stderr.
 """
 
 import json
@@ -20,6 +21,7 @@ ARGS = 2
 UNIT = re.compile(r"[A-Za-z0-9._-]+")
 PR_URL = re.compile(r"https://github\.com/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+/pull/[0-9]+")
 RULE = re.compile(r"[ \t]*\|[ \t:|-]*-[ \t:|-]*")
+MERGE_STEPS = re.compile(r"^## How to merge[ \t]*$", re.MULTILINE)
 
 
 class Refusal(Exception):
@@ -63,7 +65,7 @@ def rows(text, section, wanted, unit):
             continue
         parts = cells(line)
         picked = [parts[i] if i < len(parts) else "" for i in index]
-        if picked[0] == unit:
+        if unit is None or picked[0] == unit:
             found.append(picked)
     if not inside or not header or -1 in index:
         return None
@@ -92,14 +94,15 @@ def run(argv):
         raise Refusal(
             f"unit '{unit}' has no full PR URL in its PR cell ('{pr}'); Admiral's guard refuses a bare number or branch"
         )
-    return decide(pr)
+    branches = {r[1] for r in rows(text, "## Units", ["unit", "branch"], None) or [] if r[1]}
+    return decide(pr, branches)
 
 
 def view(pr):
     """The parsed `gh pr view` JSON, or None when gh fails or prints something else."""
     try:
         done = subprocess.run(
-            [exe("gh"), "pr", "view", pr, "--json", "isDraft,state"],
+            [exe("gh"), "pr", "view", pr, "--json", "isDraft,state,baseRefName,body"],
             stdout=subprocess.PIPE,
             encoding="utf-8",
             errors="replace",
@@ -110,7 +113,7 @@ def view(pr):
         return None
 
 
-def decide(pr):
+def decide(pr, branches):
     data = view(pr)
     if data is None:
         print(f"not ready: {pr}: gh pr view failed")
@@ -118,6 +121,11 @@ def decide(pr):
     state = data.get("state") if isinstance(data, dict) else None
     if state != "OPEN":
         print(f"not ready: {pr}: PR is {'' if state is None else state}, not OPEN")
+        return 1
+    base = data.get("baseRefName")
+    if base in branches and not MERGE_STEPS.search(data.get("body") or ""):
+        # Merged before the PR below it, a stacked PR lands in that PR's branch, not the trunk.
+        print(f"not ready: {pr}: based on '{base}', another unit's branch, and its body has no '## How to merge'")
         return 1
     print(f"run: gh pr ready {pr}" if data.get("isDraft") is True else f"ready: {pr}")
     return 0
