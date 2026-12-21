@@ -1,5 +1,25 @@
 # jasonbuffin-skills
 
+## 3.11.0
+
+### Minor Changes
+
+- [#386](https://github.com/jbuffin/skills/pull/386) [`aa1c59f`](https://github.com/jbuffin/skills/commit/aa1c59fa274a9303a14e283e87ddb2a191991610) Thanks [@jbuffin](https://github.com/jbuffin)! - `commodore` now puts merge steps in every stacked PR. A PR whose base is another unit's branch starts its body with a `## How to merge` section, written for a gh stack or for plain stacked branches, and `pr-ready.py` won't mark it ready without one. Before, an engineer told only "merge #A, then #B" could merge an upper PR into the branch below instead of the trunk. `references/modes.md` also says how to ship a stack as plain branches when `gh stack` is missing or refused, as it is in an Admiral autopilot ship, and how to rebase after a squash merge.
+
+### Patch Changes
+
+- [#385](https://github.com/jbuffin/skills/pull/385) [`d5dbca5`](https://github.com/jbuffin/skills/commit/d5dbca58a85919e2f981f59e16eab7860a3a0cab) Thanks [@jbuffin](https://github.com/jbuffin)! - run-preflight: on Windows, the `bw` secret backend starts the Bitwarden CLI that npm installs as a `.cmd` shim. It runs node on the shim's script, so a service name never passes through cmd.exe. The `op` and `bw` CLIs are now looked up only in the absolute folders on `PATH`, never in the working directory.
+
+- [#383](https://github.com/jbuffin/skills/pull/383) [`6f5795c`](https://github.com/jbuffin/skills/commit/6f5795c50b5f88d35b6e2b4e9b9aa13b9ca4f6ca) Thanks [@jbuffin](https://github.com/jbuffin)! - The Codex preflight on Windows now treats a `core.hooksPath` like `C:\hooks` as an absolute path. It called every Windows path relative, so it never checked whether a writer could write to the hooks folder.
+  
+  The Copilot driver treats an absolute `PREFLIGHT_SCRIPTS` or `TEAM_SCRIPTS` in `team.env` the same way. On Windows it dropped them, so a writer never got that folder.
+
+- [#383](https://github.com/jbuffin/skills/pull/383) [`6f5795c`](https://github.com/jbuffin/skills/commit/6f5795c50b5f88d35b6e2b4e9b9aa13b9ca4f6ca) Thanks [@jbuffin](https://github.com/jbuffin)! - On Windows, a Copilot launch that fails at once no longer stops with a sharing error and leaves its `.err`, `.out` and `.rc` files in the team folder. It waits for the turn's supervisor to let go of them.
+
+- [#383](https://github.com/jbuffin/skills/pull/383) [`6f5795c`](https://github.com/jbuffin/skills/commit/6f5795c50b5f88d35b6e2b4e9b9aa13b9ca4f6ca) Thanks [@jbuffin](https://github.com/jbuffin)! - `evidence.py` on Windows on Arm now finds Git's own bash when `git.exe` sits in Git for Windows' `clangarm64\bin` folder, and in its `clang64\bin` and `mingw32\bin` folders. It reported "no shell to run the proof" there before, so a declared proof never ran.
+
+- [#383](https://github.com/jbuffin/skills/pull/383) [`6f5795c`](https://github.com/jbuffin/skills/commit/6f5795c50b5f88d35b6e2b4e9b9aa13b9ca4f6ca) Thanks [@jbuffin](https://github.com/jbuffin)! - `run-preflight` on Windows now reads and rewrites the settings file (including the `SECRET_BACKEND` record it appends) and reads the CI workflow file in `ci-branch-check.py` as UTF-8. It used the system's ANSI code page before, so a non-ASCII character in a settings or workflow file was misread or failed the branch check.
+
 ## 3.10.0
 
 ### Minor Changes
