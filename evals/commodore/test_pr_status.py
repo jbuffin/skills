@@ -1012,6 +1012,7 @@ class LimitTest(PrStatusCase):
         done = self.status(*(url(n) for n in range(1, 32)), interval="120")
 
         self.assertExit(done, 1)
+        self.assertGreater(self.slept(), CAP - 250)
         self.assertLess(self.slept(), CAP + 250)
 
 
