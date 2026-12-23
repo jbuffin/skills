@@ -3,7 +3,7 @@
 Reads every PR in one GraphQL query per 30 and prints one line per PR: URL, state, draft, head -> base, short head,
 mergeable, merge state, check rollup, then `failing:` and `pending:` check names.
 With --watch it rereads them until no check is pending, printing the lines that change and then the final ones.
-On GitHub's hourly GraphQL limit, with or without --watch, it waits for the reset, up to 65 minutes.
+On GitHub's hourly GraphQL limit, with or without --watch, it waits and reads again, for up to 65 minutes.
 Exit 0: every PR was read; with --watch, every PR ended with green or no checks, or is merged or closed.
 Exit 1: a PR was not found or not read; with --watch, or a check rollup that failed. Exit 5: bad usage.
 Optional environment: PR_STATUS_INTERVAL, seconds between reads with --watch (default 60).
@@ -126,10 +126,11 @@ def read_batch(prs):
 
 
 def reset_time():
-    """When the hourly limit resets, or None when GitHub won't say."""
+    """When the hourly limit resets, or None when GitHub won't say or shows budget left."""
     try:
         data, errors = graphql(LIMIT_QUERY, {})
-        if errors:
+        # One account has two counters with separate resets, so budget left means this reset isn't the refusal's.
+        if errors or data["rateLimit"]["remaining"] > 0:
             return None
         stamp = datetime.strptime(data["rateLimit"]["resetAt"], "%Y-%m-%dT%H:%M:%SZ")
     except (Failed, Limited, KeyError, TypeError, ValueError):

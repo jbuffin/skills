@@ -407,7 +407,9 @@ def root(executor):
         }
 
     def rate_limit(args, path):
-        limit = scenario["limit"]
+        limits = scenario["limits"]
+        asked = int((HOME / "limit_queries.count").read_text())
+        limit = limits[asked - 1] if asked <= len(limits) else scenario["limit"]
         reset = time.time() + limit["reset_in"]
         stamp = datetime.fromtimestamp(reset, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         record("reset", reset=int(reset))
@@ -556,6 +558,7 @@ class PrStatusCase(unittest.TestCase):
             "reads": list(reads),
             "limit_queries": list(limit_queries),
             "limit": {"reset_in": reset_in, "remaining": remaining},
+            "limits": [],
             **always,
         }
         (self.tmp / "scenario.json").write_text(json.dumps(scenario), encoding="utf-8")
@@ -985,6 +988,17 @@ class LimitTest(PrStatusCase):
                 first, second = self.calls("read")
                 self.assertGreaterEqual(second["at"] - first["at"], 30)
                 self.assertLess(second["at"] - first["at"], 90)
+
+    def test_a_refusal_with_budget_left_waits_an_interval_not_for_the_reset(self):
+        limits = [{"reset_in": 60, "remaining": 0}, {"reset_in": 3600, "remaining": 4000}]
+        self.github({"acme/widgets#1": pr()}, reads=["limit", "limit"], limits=limits)
+
+        done = self.status(url(1), interval="30")
+
+        self.assertExit(done, 0)
+        self.assertHas(self.line(done, url(1)), "feat-head")
+        self.assertEqual(len(self.calls("read")), 3)
+        self.assertAlmostEqual(self.slept(), 60 + 30, delta=5)
 
     def test_a_refused_limit_query_waits_an_interval(self):
         self.github({"acme/widgets#1": pr()}, reads=["limit"], limit_queries=["limit"])
