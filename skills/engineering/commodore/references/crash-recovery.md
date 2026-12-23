@@ -15,11 +15,7 @@ Read the run's `state.md`, when there is one, and take the first case that fits:
 
 When the engineer typed `/commodore resume <run-name>`, the [Resume steps](../SKILL.md#autopilot-mode) apply in full. The rest of this section is for a conversation resumed by Admiral's note or by the harness.
 
-For each recorded item that isn't marked applied, run `python3 <team>/admiral-io.py answer <recorded inbox dir> <id>`.
-
-- Answered: apply it by the [Resume steps](../SKILL.md#autopilot-mode), except that you don't ask an unanswered question again.
-- Exit 3, and `<inbox dir>/<id>.json` exists: the item is still open. Leave it.
-- Exit 3, and that file is gone: publish the question again, as Resume step 5 says.
+For each recorded item that isn't marked applied, follow the [Resume steps](../SKILL.md#autopilot-mode), with one change: a question whose item has no answer yet (`admiral-io.py answer` exits 3, and `<inbox dir>/<id>.json` exists) stays as it is, and isn't asked again. A call marked `open: re-run fleet-acceptance.py` has no item: see [Resuming an autopilot stop](fleet-acceptance.md#resuming-an-autopilot-stop).
 
 A question recorded with no item (`ADMIRAL_INBOX` unset) is still open: say so. When an answer lets the run go on, replace the `result: partial` line as Resume step 5 says, and [recover](#recover). Otherwise end the turn.
 
@@ -33,18 +29,23 @@ Read `state.md`, the current phase of the mission's file, and the harness refere
 
 ### 2. Compare with live state
 
-Check each unit's branch and worktree (`git -C <worktree> status --porcelain` shows uncommitted work), its open PR and CI (`gh pr view`), and who is live: `admiral crew list --json` inside an Admiral ship, otherwise what "Who is live" in `references/harness-<HARNESS>.md` says, with agent-teammates' reference of the same name for how to read a status. The live value wins: fix `state.md`.
+Check each unit's branch and worktree (`git -C <worktree> status --porcelain` shows uncommitted work), its open PR and CI (`gh pr view`), and who is live: `admiral crew list --json` inside an Admiral ship, otherwise what "Who is live" in `references/harness-<HARNESS>.md` says, with agent-teammates' reference of the same name for how to read a status. The live value wins: fix `state.md`. Inside an Admiral ship, also run `python3 <teammates>/drivers/admiral/status.py <run>` once before step 3: it saves the report of a finished read-only Codex or Copilot boat.
 
 A listing that fails says nothing about who is gone. Get one that succeeds before you close or relaunch a teammate: `close-teammate.py` records `closed` even when it couldn't list.
 
 ### 3. Settle every open teammate
 
-Open teammates are the names whose last row in `teammates.tsv` isn't `closed`, those under `## Live teammates` in `state.md`, and the crew boats Admiral's note names, all together. An in-process subagent died with the session. Give each teammate the first outcome that fits:
+Open teammates are the names whose last row in `teammates.tsv` isn't `closed`, those under `## Live teammates` in `state.md`, and the crew boats Admiral's note names, all together. An in-process subagent died with the session. A name whose last row is `closed` is only removed from `state.md`, unless its work is missing: then it's unfinished and gone.
 
-- **Report and marker for its latest tasking** (`reports/<name>.md` and `reports/<name>.done`, newer than its last row in `teammates.tsv`), live or not: it's `DONE`. Check the files yourself, because the watchdog doesn't repeat a `DONE` it has printed. Unless `state.md` shows you acted on the report, run `verify-report.py`, make any check the harness reference asks for, and act on it. Don't relaunch it, and keep it when it's still live. [Uncommitted files of another writer](#uncommitted-files-of-another-writer) may excuse a `FAIL`; on any other `unverified`, it's unfinished.
-- **Still live** (working, or waiting on input): keep it, and never launch a second for the same job. A Codex or Copilot turn that reads `done` with no report and marker is not live.
-- **Unfinished, and the run still waits for its job:** [re-task or relaunch it](#re-task-or-relaunch).
+A report and marker for a teammate's latest tasking (`reports/<name>.md` and `reports/<name>.done`, newer than its last row in `teammates.tsv`) is a `DONE`, live or not. Check the files yourself, because the watchdog doesn't repeat a `DONE` it has printed. Unless `state.md` shows you acted on the report, run `verify-report.py`, make any check the harness reference asks for, and act on it. [Uncommitted files of another writer](#uncommitted-files-of-another-writer) may excuse a `FAIL`; on any other `unverified`, it's unfinished. Inside an Admiral ship, when you accept a reading role's report and can't tell that its `crew-access.py` check ran, tell the engineer in the final report that the step had no access check.
+
+Give every other teammate, and each unfinished one, the first line that fits:
+
 - **Not needed:** run `python3 <teammates>/close-teammate.py <run> <name>`.
+- **Working, with no report yet:** keep it, and never launch a second for the same job.
+- **Waiting on a prompt or a question:** keep it, and handle it as agent-teammates' `BLOCKED` event says.
+- **Able to take a job** (live with an unverified report, or its turn ended with none; outside Admiral also `retired`, or a `done` Codex or Copilot one): [re-task it](#re-task-or-relaunch).
+- **Gone** (`stopped`, `failed`, missing, or an anchored boat): [relaunch it](#relaunch).
 
 Once you've acted on a finished teammate's report and it isn't live, close it too, unless a fix round may still come for it. In that case, leave it open outside Admiral when it's `retired` or `done`, so `retask.py` can resume it. Inside Admiral, close it and [relaunch](#relaunch) it only when the fix round comes.
 
@@ -54,18 +55,18 @@ In a shared worktree, accept a finished teammate's report when the only `FAIL` i
 
 #### Re-task or relaunch
 
-Outside Admiral, a `retired` teammate, or a `done` Codex or Copilot one, still has its context: write a [job file](../SKILL.md#re-task-job-files) saying it was cut off mid-job and, for a writer, to review the uncommitted diff first, and re-task it with `retask.py`, then `retasked.py` if the harness reference asks for it. Relaunch it only when it's gone for good or the re-task fails. Inside Admiral, or when it's `stopped`, `failed` or missing, relaunch it.
+Write a [job file](../SKILL.md#re-task-job-files) with the `FAIL` lines, or saying it stopped without a report; for a writer, add that it reviews the uncommitted diff first. Send it the way the re-tasking paragraph under "Launch, re-task, close" in agent-teammates' `SKILL.md` and the teammate's harness reference say (`retask.py` for a `retired` Claude one). A live teammate is never replaced. Relaunch a `retired` or `done` one only when the re-task fails and it still isn't live.
 
 #### Relaunch
 
 1. Close the old teammate with `close-teammate.py`, so the watchdog doesn't report it `GONE`.
 2. Name the replacement `<old name>-cr2`, then `-cr3`. It never reuses the old name.
-3. Write `<run>/prompts/<new name>.md`: a copy of the original brief, with the name and its report, marker and evidence paths changed. When `<run>/prompts/<old name>.proof` exists, copy it to `<new name>.proof` before the launch, or `verify-report.py` checks no proofs.
-4. Launch with `launch-teammate.py`, with the same role, crew member (`--member`), harness, model and `--read-only` as before. Inside an Admiral ship it becomes a crew boat. Then run `crew-access.py` for a reading role, as [Launching teammates](../SKILL.md#launching-teammates) says.
+3. Write `<run>/prompts/<new name>.md`: a copy of the original brief, with the name and its report, marker and evidence paths changed. When `<run>/prompts/<old name>.proof` exists, write `<new name>.proof` before the launch as for any launch, never by copying a file the old teammate could have rewritten.
+4. Launch with `launch-teammate.py`, with the same role, crew member (`--member`), harness and model as before. A reading role always gets `--read-only`. Inside an Admiral ship it becomes a crew boat. Then run `crew-access.py` for a reading role, as [Launching teammates](../SKILL.md#launching-teammates) says.
 
 **A writer** continues in the same worktree. Its brief also gives the latest job file (`<run>/prompts/<old name>.job-<n>.md`), when there is one, and says: your predecessor was cut off mid-job, so review the uncommitted diff before you build on it. You never stash, reset or discard that work. The usual proofs still gate it.
 
-**A reviewer, security reviewer or fix checker** stays in the running review round. When `rounds.tsv` already counts the round, don't run `review-round.py` again. Replacing one is allowed even for a role launched once per unit. A brief checker or triager is relaunched plainly; `cards-draft.py` gets the replacement triager's report.
+**A reviewer, security reviewer or fix checker** stays in the running review round. A brief checker or triager is relaunched plainly; `cards-draft.py` gets the replacement triager's report.
 
 At most two writers work at once, plus the steward; the rest wait. A crew boat launch that fails is reported, with no subagent fallback. Outside a ship, the harness reference decides.
 
@@ -79,4 +80,4 @@ Ask again any engineer question that was open in the session when it died. A que
 
 ### 6. Record and carry on
 
-Add to `## Decisions and assumptions` in `state.md` when the session was lost and which teammates you kept, accepted, re-tasked, relaunched or dropped. Update `## Live teammates`. Then carry on with the phase from step 1.
+Add to `## Decisions and assumptions` in `state.md` when the session was lost and which teammates you kept, accepted, re-tasked, relaunched or dropped. Update `## Live teammates`. Then carry on with the phase from step 1. A review round that `rounds.tsv` already counts is never counted again: launch the reviewers it lacks without `review-round.py`.
