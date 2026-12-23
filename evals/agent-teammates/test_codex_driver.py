@@ -472,8 +472,8 @@ class TestStop(CodexCase):
         bystander = subprocess.Popen(
             [sys.executable, "-c", "import time; time.sleep(60)", "codex"], start_new_session=True
         )
-        self.addCleanup(bystander.kill)
         self.addCleanup(bystander.wait)
+        self.addCleanup(bystander.kill)
         state = self.w.team / f"codex-{thread}.state"
         record = json.loads(state.read_text())
         self.assertIn(record["pid"], {recorded, record["pgid"]}, "the state names the turn's pid")
