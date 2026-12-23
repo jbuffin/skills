@@ -7,11 +7,13 @@ A crash takes your session's background tasks and Monitors, and may take teammat
 Read the run's `state.md`, when there is one, and take the first case that fits:
 
 1. **No run directory, or `state.md` holds only the empty template.** The mission isn't settled. Go on settling it in the conversation, and ask again any question that was open.
-2. **`result: partial`, with inbox items or open questions under `## Autopilot calls` or `## Inbox questions` that aren't marked applied.** The run is stopped: see [Stopped partial](#stopped-partial).
+2. **`result: partial`, with inbox items or open questions under `## Autopilot calls` or `## Inbox questions` that aren't marked applied.** With `feedback status` `open`, only that round's own items and questions count. The run is stopped: see [Stopped partial](#stopped-partial).
 3. **Finished**, as [the mission section](../SKILL.md#the-mission-before-phase-1) defines it. It stays finished: launch nothing, arm nothing, say so and stop.
 4. **Otherwise**, [recover](#recover).
 
 ## Stopped partial
+
+When the engineer typed `/commodore resume <run-name>`, the [Resume steps](../SKILL.md#autopilot-mode) apply in full. The rest of this section is for a conversation resumed by Admiral's note or by the harness.
 
 For each recorded item that isn't marked applied, run `python3 <team>/admiral-io.py answer <recorded inbox dir> <id>`.
 
@@ -19,7 +21,7 @@ For each recorded item that isn't marked applied, run `python3 <team>/admiral-io
 - Exit 3, and `<inbox dir>/<id>.json` exists: the item is still open. Leave it.
 - Exit 3, and that file is gone: publish the question again, as Resume step 5 says.
 
-A question recorded with no item (`ADMIRAL_INBOX` unset) is still open: say so. When no answer let the run go on, end the turn.
+A question recorded with no item (`ADMIRAL_INBOX` unset) is still open: say so. When an answer lets the run go on, replace the `result: partial` line as Resume step 5 says, and [recover](#recover). Otherwise end the turn.
 
 ## Recover
 
@@ -27,7 +29,7 @@ Do the six steps in order.
 
 ### 1. Read
 
-Read `state.md`, the current phase of the mission's file, and the harness references a resume requires. You're done when you can name the phase and each unit's next step.
+Read `state.md`, the current phase of the mission's file, and the harness references SKILL.md has you read on every resume. You're done when you can name the phase and each unit's next step.
 
 ### 2. Compare with live state
 
@@ -37,10 +39,10 @@ A listing that fails says nothing about who is gone. Get one that succeeds befor
 
 ### 3. Settle every open teammate
 
-Open teammates are the names whose last row in `teammates.tsv` isn't `closed`, those under `## Live teammates` in `state.md`, and the crew boats a resume note names, all together. An in-process subagent died with the session. Give each teammate the first outcome that fits:
+Open teammates are the names whose last row in `teammates.tsv` isn't `closed`, those under `## Live teammates` in `state.md`, and the crew boats Admiral's note names, all together. An in-process subagent died with the session. Give each teammate the first outcome that fits:
 
+- **Report and marker for its latest tasking** (`reports/<name>.md` and `reports/<name>.done`, newer than its last row in `teammates.tsv`), live or not: it's `DONE`. Check the files yourself, because the watchdog doesn't repeat a `DONE` it has printed. Unless `state.md` shows you acted on the report, run `verify-report.py`, make any check the harness reference asks for, and act on it. Don't relaunch it, and keep it when it's still live. [Uncommitted files of another writer](#uncommitted-files-of-another-writer) may excuse a `FAIL`; on any other `unverified`, it's unfinished.
 - **Still live** (working, or waiting on input): keep it, and never launch a second for the same job. A Codex or Copilot turn that reads `done` with no report and marker is not live.
-- **Report and marker for its latest tasking** (`reports/<name>.md` and `reports/<name>.done`, newer than its last row in `teammates.tsv`): it's `DONE`. Check the files yourself, because the watchdog doesn't repeat a `DONE` it has printed. When `state.md` shows you acted on the report, there's nothing to do. Otherwise run `verify-report.py`, make any check the harness reference asks for, and act on it. Don't relaunch it. [Uncommitted files of another writer](#uncommitted-files-of-another-writer) may excuse a `FAIL`; on any other `unverified`, it's unfinished.
 - **Unfinished, and the run still waits for its job:** [re-task or relaunch it](#re-task-or-relaunch).
 - **Not needed:** run `python3 <teammates>/close-teammate.py <run> <name>`.
 
