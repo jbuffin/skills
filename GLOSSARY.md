@@ -4,9 +4,9 @@
 
 **Fix check**: review round 2. A fresh fix checker looks only at the range since round 1, `<reviewed SHA>..HEAD`, and the fix job. It reports each fix-job item as `fixed`, `partly` or `not fixed`, what the fixes themselves broke, and up to five notes on anything else. It isn't a second review. _Avoid_: second review, re-review.
 
-**Fix checker**: the read-only teammate that runs the fix check, launched once per unit as `u<unit>-fix-checker`. It runs no role skills and no sub-agents and makes no advisor calls, and it has no fallback procedure. _Avoid_: round-2 reviewer.
+**Fix checker**: the read-only teammate that runs the fix check, launched once per unit as `u<unit>-fix-checker`, and again only to replace one a crash took or one launched with write access. It runs no role skills and no sub-agents and makes no advisor calls, and it has no fallback procedure. _Avoid_: round-2 reviewer.
 
-**Security reviewer**: a read-only teammate, launched once per unit in review round 1, that reviews the unit's diff only for security vulnerabilities, alongside the reviewer. _Avoid_: security auditor, security checker.
+**Security reviewer**: a read-only teammate, launched once per unit in review round 1 (again only to replace one a crash took or one launched with write access), that reviews the unit's diff only for security vulnerabilities, alongside the reviewer. _Avoid_: security auditor, security checker.
 
 **Blocking finding**: a review finding at or above the profile's severity threshold in round 1, or, in the fix check, a HIGH finding the fixes introduced, which must be fixed (or handed to a human at the round cap) before the unit ships. A MEDIUM or LOW the fixes introduced isn't blocking, but it goes to a human. _Avoid_: must-fix, critical finding.
 
