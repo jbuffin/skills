@@ -44,7 +44,7 @@ Open teammates are the names whose last row in `teammates.tsv` isn't `closed`, t
 - **Unfinished, and the run still waits for its job:** [re-task or relaunch it](#re-task-or-relaunch).
 - **Not needed:** run `python3 <teammates>/close-teammate.py <run> <name>`.
 
-A finished teammate may still be due a fix round. Outside Admiral, leave a `retired` or `done` one open, so `retask.py` can resume it. Inside Admiral, close it when its boat is gone, and [relaunch](#relaunch) it only when the fix round comes.
+Once you've acted on a finished teammate's report and it isn't live, close it too, unless a fix round may still come for it. In that case, leave it open outside Admiral when it's `retired` or `done`, so `retask.py` can resume it. Inside Admiral, close it and [relaunch](#relaunch) it only when the fix round comes.
 
 #### Uncommitted files of another writer
 
