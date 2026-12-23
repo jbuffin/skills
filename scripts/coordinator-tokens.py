@@ -33,7 +33,7 @@ NOT_COORD = re.compile(r"setup-commodore|commodore-launcher")
 SCRIPTS = re.compile(
     r"(verify-report|watch-teammates|watch-ci|teammate-tail|team-preflight|advisor-probe|launch-teammate|"
     r"close-teammate|retasked|retask|team-init|push-branch|unit-worktree|evidence|team-env|state-set|"
-    r"review-round|admiral-io)\.(sh|zsh|py)|crew\.py"
+    r"review-round|admiral-io|pr-status)\.(sh|zsh|py)|crew\.py"
 )
 COMPACTION_DROP = 2000
 RESUME_TOKENS = 35_000

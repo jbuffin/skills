@@ -79,7 +79,7 @@ def record(kind, **more):
 
 def answer(body, message=None):
     print(json.dumps(body))
-    if message:
+    if message is not None:
         print(f"gh: {message}", file=sys.stderr)
         sys.exit(1)
     sys.exit(0)
@@ -319,11 +319,13 @@ def rollup_node(pr):
     return {"__typename": "StatusCheckRollup", "state": pr["rollup"], "contexts": contexts}
 
 
-def pr_node(url, number, pr):
+def pr_node(url, number, pr, fail):
     rollup = rollup_node(pr)
+    if pr.get("hidden_checks"):
+        rollup = lambda args, path: fail("FORBIDDEN", path, "Resource not accessible")
     commit = {
         "__typename": "Commit",
-        "oid": pr["sha"],
+        "oid": pr.get("commit", pr["sha"]),
         "abbreviatedOid": pr["sha"][:7],
         "statusCheckRollup": rollup,
     }
@@ -356,7 +358,7 @@ def root(executor):
         if not isinstance(owner, str) or not isinstance(name, str):
             raise Refused("repository needs a string owner and name")
         if name == "secret":
-            executor.fail("FORBIDDEN", path, "Resource not accessible")
+            executor.fail("FORBIDDEN", path, scenario.get("secret_message", "Resource not accessible"))
             return None
         if not any(key.startswith(f"{owner}/{name}#") for key in scenario["prs"]):
             executor.fail("NOT_FOUND", path, f"Could not resolve to a Repository with the name '{owner}/{name}'.")
@@ -378,7 +380,7 @@ def root(executor):
                 served.write_text(json.dumps(seen))
                 executor.read.append(key)
             url = f"https://github.com/{owner}/{name}/pull/{number}"
-            return pr_node(url, number, this_call[key])
+            return pr_node(url, number, this_call[key], executor.fail)
 
         return {
             "__typename": "Repository",
@@ -663,6 +665,31 @@ class ReadTest(PrStatusCase):
         self.assertHas(self.line(done, url(1)), "feat-head")
         self.assertIn(url(2, "secret"), done.stdout + done.stderr)
 
+    def test_an_error_with_no_message_is_still_an_error(self):
+        self.github({"acme/widgets#1": pr()}, secret_message="")
+
+        done = self.status(url(1), url(2, "secret"))
+
+        self.assertExit(done, 1)
+        self.assertHas(self.line(done, url(2, "secret")), "not read", "no reason")
+
+    def test_checks_github_hides_are_not_read_as_no_checks(self):
+        self.github({"acme/widgets#1": pr(hidden_checks=True)})
+
+        done = self.status(url(1))
+
+        self.assertExit(done, 1)
+        self.assertHas(self.line(done, url(1)), "not read", "not accessible")
+
+    def test_checks_of_an_older_commit_are_pending(self):
+        self.github({"acme/widgets#1": pr(commit="f" * 40)})
+
+        done = self.status(url(1))
+
+        self.assertExit(done, 0)
+        self.assertHas(self.line(done, url(1)), "PENDING")
+        self.assertLacks(self.line(done, url(1)), "SUCCESS")
+
     def test_every_finished_check_that_is_not_green_is_named_with_its_conclusion(self):
         checks = [
             run_check("rerun-job", "FAILURE"),
@@ -690,6 +717,15 @@ class ReadTest(PrStatusCase):
         self.assertExit(done, 0)
         self.assertHas(self.line(done, url(1)), "cut")
         self.assertLacks(self.line(done, url(2)), "cut")
+
+    def test_cut_names_come_with_how_many_checks_are_pending(self):
+        green = [run_check(f"shard-{n}") for n in range(100)]
+        tail = [run_check("tail", status="QUEUED"), status_check("legacy-ci", "PENDING")]
+        self.github({"acme/widgets#1": pr("PENDING", [*green, *tail])})
+
+        done = self.status(url(1))
+
+        self.assertHas(self.line(done, url(1)), "2 pending")
 
     def test_another_refusal_fails_at_once(self):
         for refusal in ("forbidden", "secondary", "secondary-typed"):
@@ -795,6 +831,28 @@ class WatchTest(PrStatusCase):
 
                 self.assertExit(done, 1)
                 self.assertHas(self.line(done, url(1)), "cut")
+                self.assertEqual(len(self.calls("read")) - before, 2)
+
+    def test_checks_of_an_older_commit_keep_the_watch_going(self):
+        self.github({"acme/widgets#1": [pr(commit="f" * 40), pr()]})
+
+        done = self.status("--watch", url(1))
+
+        self.assertExit(done, 0)
+        self.assertHas(self.line(done, url(1)), "SUCCESS")
+        self.assertEqual(len(self.calls("read")), 2)
+
+    def test_a_pending_rollup_with_no_pending_check_keeps_the_watch_going(self):
+        for rollup in ("PENDING", "EXPECTED"):
+            with self.subTest(rollup):
+                (self.tmp / "served.json").unlink(missing_ok=True)
+                self.github({"acme/widgets#1": [pr(rollup), pr()]})
+                before = len(self.calls("read"))
+
+                done = self.status("--watch", url(1))
+
+                self.assertExit(done, 0)
+                self.assertHas(self.line(done, url(1)), "SUCCESS")
                 self.assertEqual(len(self.calls("read")) - before, 2)
 
     def test_a_pr_with_no_checks_is_read_twice_more(self):
@@ -935,6 +993,26 @@ class LimitTest(PrStatusCase):
 
         self.assertExit(done, 0)
         self.assertEqual(len(self.calls("read")), 5)
+
+    def test_nothing_read_before_a_limit_wait_is_printed(self):
+        prs = {f"acme/widgets#{n}": pr() for n in range(2, 32)}
+        prs["acme/widgets#1"] = [pr(head="old-head"), pr(head="new-head")]
+        self.github(prs, reads=["ok", "limit"])
+
+        done = self.status(*(url(n) for n in range(1, 32)), interval="30")
+
+        self.assertExit(done, 0)
+        self.assertHas(self.line(done, url(1)), "new-head")
+        self.assertEqual(len(self.calls("read")), 4)
+
+    def test_a_good_batch_does_not_restart_the_65_minutes(self):
+        prs = {f"acme/widgets#{n}": pr() for n in range(1, 32)}
+        self.github(prs, reads=["ok", "limit"] * 40, reset_in=-100)
+
+        done = self.status(*(url(n) for n in range(1, 32)), interval="120")
+
+        self.assertExit(done, 1)
+        self.assertLess(self.slept(), CAP + 250)
 
 
 class SafetyTest(PrStatusCase):
