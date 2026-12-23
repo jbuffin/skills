@@ -101,7 +101,7 @@ The run ends when the stop rule is observed on the target it names. Opening the 
    - Every PR or other deliverable exists, and its branch matches what `worktrees.tsv` and `state.md` say.
    - Every claim in a PR body traces to a verified report.
    - Every unit's last verify-report verdict is `verified`, and CI is green, or each exception is named.
-   - Every PR's state is read together, once, with `python3 <team>/pr-status.py <url>...`, never one PR at a time. It is not a second CI wait: the `ship:` line's command stays that.
+   - Every PR's state is read together, once, with `python3 <team>/pr-status.py <url>...` in the background, never one PR at a time. Judge by the lines: exit 0 only means every PR was read. It is not a second CI wait: the `ship:` line's command stays that.
    - Every gap, carry-forward check and thing not checked is listed.
    - Every gated action that wasn't approved is still pending, not done. Nothing is merged; merging is the engineer's.
    - In a slice, every child issue is named with `Closes` by exactly one PR body in the stack: a child that no PR body closes, or that two do, fails this check, and the child is named in the report's `why` and in the final report.

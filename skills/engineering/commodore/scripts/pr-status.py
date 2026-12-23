@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""usage: pr-status.py [--watch] <PR URL>...     (run --watch in the background)
+"""usage: pr-status.py [--watch] <PR URL>...     (run in the background)
 Reads every PR in one GraphQL query per 30 and prints one line per PR: URL, state, draft, head -> base, short head,
 mergeable, merge state, check rollup, then `failing:` and `pending:` check names.
 With --watch it rereads them until no check is pending, printing the lines that change and then the final ones.
-On GitHub's hourly GraphQL limit it waits for the reset.
+On GitHub's hourly GraphQL limit, with or without --watch, it waits for the reset, up to 65 minutes.
 Exit 0: every PR was read; with --watch, every PR ended with green or no checks, or is merged or closed.
 Exit 1: a PR was not found or not read; with --watch, or a check rollup that failed. Exit 5: bad usage.
 Optional environment: PR_STATUS_INTERVAL, seconds between reads with --watch (default 60).
@@ -24,6 +24,7 @@ BATCH = 30
 DEFAULT_INTERVAL = 60
 GIVE_UP = 65 * 60
 TRIES = 3
+GH_TIMEOUT = 60
 PR_URL = re.compile(r"https://github\.com/([A-Za-z0-9._-]+)/([A-Za-z0-9._-]+)/pull/([0-9]+)")
 PASSED = ("SUCCESS", "NEUTRAL", "SKIPPED")
 WAITING = ("EXPECTED", "IN_PROGRESS", "PENDING", "QUEUED", "REQUESTED", "WAITING")
@@ -86,7 +87,10 @@ def graphql(query, variables):
             encoding="utf-8",
             errors="replace",
             check=False,
+            timeout=GH_TIMEOUT,
         )
+    except subprocess.TimeoutExpired as error:
+        raise Failed(f"gh gave no answer in {GH_TIMEOUT} seconds") from error
     except OSError as error:
         raise Failed(f"gh did not start: {error}") from error
     try:

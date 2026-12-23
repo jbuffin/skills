@@ -19,7 +19,11 @@ CONTROL = {chr(n) for n in (*range(32), *range(127, 160))} - {"\n"}
 CLOCK = """\
 import datetime
 import os
+import subprocess
 import time
+
+# The fake gh's exit code for a call that never returns.
+HUNG = 124
 
 LOG = os.environ.get("FAKE_CLOCK")
 
@@ -50,6 +54,18 @@ if LOG:
     time.time = lambda: real_time() + offset()
     time.monotonic = lambda: real_monotonic() + offset()
     datetime.datetime = Clock
+    real_run = subprocess.run
+
+    def run(*args, **more):
+        done = real_run(*args, **more)
+        if done.returncode == HUNG:
+            if more.get("timeout") is None:
+                raise RuntimeError("this call would hang for ever")
+            time.sleep(more["timeout"])
+            raise subprocess.TimeoutExpired(done.args, more["timeout"])
+        return done
+
+    subprocess.run = run
 """
 
 # Executes whatever query it is given against the scenario, so no test depends on how the query is written.
@@ -460,6 +476,9 @@ def main():
                 outcome = "limit"
         else:
             outcome = next_outcome("reads")
+        if outcome == "hang":
+            record("read", outcome=outcome, prs=[])
+            sys.exit(124)
         if outcome == "garbage":
             record("read", outcome=outcome, prs=[])
             print("gh: HTTP 502: Bad Gateway", file=sys.stderr)
@@ -906,6 +925,17 @@ class WatchTest(PrStatusCase):
         self.assertHas(self.line(done, url(1)), "SUCCESS")
         self.assertEqual(len(self.calls("read")), 6)
         self.assertEqual(self.calls("limit"), [])
+
+    def test_a_hung_read_is_given_up_after_a_minute_and_retried(self):
+        self.github({"acme/widgets#1": pr()}, reads=["hang"])
+
+        done = self.status("--watch", url(1))
+
+        self.assertExit(done, 0)
+        self.assertTrue(done.stderr.strip())
+        self.assertHas(self.line(done, url(1)), "SUCCESS")
+        self.assertEqual(len(self.calls("read")), 2)
+        self.assertAlmostEqual(self.slept(), 60, delta=1)
 
     def test_the_third_failed_read_in_a_row_ends_the_watch(self):
         self.github({"acme/widgets#1": pr()}, reads_always="garbage")
