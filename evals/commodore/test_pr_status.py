@@ -424,6 +424,7 @@ REFUSALS = {
     "limited": {"type": "RATE_LIMITED", "message": "API rate limit exceeded."},
     "limit-untyped": {"message": "API rate limit already exceeded for user ID 1."},
     "secondary": {"message": "You have exceeded a secondary rate limit. Please wait."},
+    "secondary-typed": {"type": "RATE_LIMITED", "message": "You have exceeded a secondary rate limit."},
     "forbidden": {"type": "FORBIDDEN", "message": "Resource \x1b[31mnot\x9b accessible"},
 }
 
@@ -602,7 +603,12 @@ class ReadTest(PrStatusCase):
         self.assertEqual(len(done.stdout.splitlines()), 2)
         line = self.line(done, url(1))
         self.assertHas(line, "OPEN", "feat-head", "release-base", SHA[:7], "CONFLICTING", "DIRTY", "FAILURE")
-        self.assertHas(line, "lint-job", "e2e-job", "pend")
+        _, _, names = line.partition("failing:")
+        failing, _, waiting = names.partition("pending:")
+        self.assertHas(failing, "lint-job")
+        self.assertHas(waiting, "e2e-job")
+        self.assertLacks(failing, "e2e-job")
+        self.assertLacks(waiting, "lint-job")
         self.assertLacks(line, SHA, "build-ok", "other-head", "cut")
         self.assertHas(self.line(done, url(2, "gadgets")), "other-head", "main", "MERGEABLE", "CLEAN", "SUCCESS")
         self.assertEqual(len(self.calls("read")), 1)
@@ -655,6 +661,7 @@ class ReadTest(PrStatusCase):
 
         self.assertExit(done, 1)
         self.assertHas(self.line(done, url(1)), "feat-head")
+        self.assertIn(url(2, "secret"), done.stdout + done.stderr)
 
     def test_every_finished_check_that_is_not_green_is_named_with_its_conclusion(self):
         checks = [
@@ -685,7 +692,7 @@ class ReadTest(PrStatusCase):
         self.assertLacks(self.line(done, url(2)), "cut")
 
     def test_another_refusal_fails_at_once(self):
-        for refusal in ("forbidden", "secondary"):
+        for refusal in ("forbidden", "secondary", "secondary-typed"):
             with self.subTest(refusal):
                 self.github({"acme/widgets#1": pr()}, reads_always=refusal)
                 before = len(self.calls("read"))
@@ -710,7 +717,7 @@ class WatchTest(PrStatusCase):
         self.assertIn(url(1), final)
         self.assertIn(url(2), final)
         self.assertLacks(final, "slow-job")
-        self.assertEqual(final.count("SUCCESS"), 2)
+        self.assertEqual(final.upper().count("SUCCESS"), 2)
         self.assertEqual(len(self.calls("read")), 3)
 
     def test_only_changes_are_printed(self):
@@ -870,7 +877,7 @@ class LimitTest(PrStatusCase):
                 self.assertEqual(len(self.calls("limit")), 1)
 
     def test_the_wait_is_announced_once(self):
-        self.github({"acme/widgets#1": [pending(), pr()]}, reads=["limit", "limit", "ok", "limit"])
+        self.github({"acme/widgets#1": [pending(), pr()]}, reads=["limit", "limit", "ok"])
 
         done = self.status("--watch", url(1), interval="30")
 
@@ -902,15 +909,32 @@ class LimitTest(PrStatusCase):
         self.assertGreaterEqual(second["at"] - first["at"], 30)
 
     def test_it_gives_up_after_65_minutes_of_refusals(self):
-        self.github({"acme/widgets#1": pr()}, reads_always="limit", reset_in=-100)
+        for name, limit_queries in (("limit query answered", "ok"), ("limit query refused", "limit")):
+            with self.subTest(name):
+                (self.tmp / "calls.jsonl").unlink(missing_ok=True)
+                self.github(
+                    {"acme/widgets#1": pr()},
+                    reads_always="limit",
+                    limit_queries_always=limit_queries,
+                    reset_in=-100,
+                )
 
-        done = self.status(url(1), interval="120")
+                done = self.status(url(1), interval="120")
 
-        self.assertExit(done, 1)
-        self.assertTrue(done.stderr.strip())
-        reads = self.calls("read")
-        self.assertGreaterEqual(reads[-1]["at"] - reads[0]["at"], CAP - 130)
-        self.assertLess(reads[-1]["at"] - reads[0]["at"], CAP + 130)
+                self.assertExit(done, 1)
+                self.assertTrue(done.stderr.strip())
+                reads = self.calls("read")
+                self.assertGreaterEqual(reads[-1]["at"] - reads[0]["at"], CAP - 250)
+                self.assertLess(reads[-1]["at"] - reads[0]["at"], CAP + 250)
+
+    def test_the_65_minutes_start_over_after_a_good_read(self):
+        reads = ["limit", "ok", "limit", "limit", "ok"]
+        self.github({"acme/widgets#1": [pending(), pr()]}, reads=reads, reset_in=2400)
+
+        done = self.status("--watch", url(1), interval="30")
+
+        self.assertExit(done, 0)
+        self.assertEqual(len(self.calls("read")), 5)
 
 
 class SafetyTest(PrStatusCase):

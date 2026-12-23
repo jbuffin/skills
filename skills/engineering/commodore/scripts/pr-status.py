@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""usage: pr-status.py [--watch] <PR URL>..."""
+"""usage: pr-status.py [--watch] <PR URL>... (a line per PR: URL first, `failing:` and `pending:` check names)"""
 
 import sys
 
