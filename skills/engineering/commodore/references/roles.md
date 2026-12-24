@@ -1,6 +1,6 @@
 # Roles
 
-Every brief starts "Read `<run>/brief-common.md` first and follow it. Your name is `<name>`." Then it gives the role's section below, built the way [Crew members](#crew-members) says, the unit, and the unit's pointers. The role sections speak to the teammate, so paste them as written. Names follow `u<unit>-<role>[-<round>]`, like `u3-reviewer-1` or `u3-security-reviewer-1`. The fix checker has one per unit, so its name has no round: `u3-fix-checker`. The target steward, the scribe and the triager are just `target-steward`, `scribe` and `triager`. A flagged reading role relaunched read-only takes `<old name>-ro`.
+Every brief starts "Read `<run>/brief-common.md` first and follow it. Your name is `<name>`." Then it gives the role's section below, built the way [Crew members](#crew-members) says, the unit, and the unit's pointers. The role sections speak to the teammate, so paste them as written. Names follow `u<unit>-<role>[-<round>]`, like `u3-reviewer-1` or `u3-security-reviewer-1`. The fix checker has one per unit, so its name has no round: `u3-fix-checker`. The target steward, the scribe and the triager are just `target-steward`, `scribe` and `triager`. A flagged reading role relaunched read-only takes `<old name>-ro`, and a teammate relaunched after a crash takes `<old name>-cr2` ([crash recovery](crash-recovery.md#relaunch)).
 
 ## Models
 
@@ -34,8 +34,8 @@ The triager puts the section before its cards' json block.
 | Test writer | one per unit | fresh, so the tests come from the source of truth and not from an implementation |
 | Implementer | one per unit, alive through that unit's fix round | fixes are small, and re-reading the unit cold costs more than any bias it avoids |
 | Reviewer | fresh, in round 1 only | independence is the whole point |
-| Fix checker | one per unit, in round 2 | fresh, so it checks the fixes against the fix job and not against what the implementer meant; it covers only the fix range |
-| Security reviewer | one per unit, in round 1 | same reason as the reviewer: independence. Later rounds rarely find security issues, so the fix checker checks that its findings were fixed |
+| Fix checker | one per unit, in round 2; [exceptions](../SKILL.md#launching-teammates) aside | fresh, so it checks the fixes against the fix job and not against what the implementer meant; it covers only the fix range |
+| Security reviewer | one per unit, in round 1; [exceptions](../SKILL.md#launching-teammates) aside | same reason as the reviewer: independence. Later rounds rarely find security issues, so the fix checker checks that its findings were fixed |
 | Triager | fresh per mission | it sorts the feedback against the PR's head before anyone fixes it, so the sorting owes nothing to a fix |
 | Target steward | the whole run | it owns the target's state, sign-in, dialogs and cleanup, so that know-how stays in one place and the target has one owner instead of a queue |
 | Scribe | the whole run, or one per unit if its context grows | PR bodies and round-cap PR comments, kept out of the coordinator's context |
