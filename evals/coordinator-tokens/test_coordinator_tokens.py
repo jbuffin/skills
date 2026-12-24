@@ -34,6 +34,7 @@ BASH_TABLE = [
     ('cd "a b" && ls', "bash: ls"),
     ("/abs/commodore/scripts/state-set.sh /r mode result done", STATE),
     ("python3 /abs/commodore/scripts/state-set.py /r mode result done", STATE),
+    ("python3 /abs/commodore/scripts/pr-status.py --watch https://github.com/a/b/pull/1", SCRIPTS),
     ("/abs/agent-teammates/scripts/verify-report.sh /r n", SCRIPTS),
     ("python3 /abs/agent-teammates/scripts/verify-report.py /r n", SCRIPTS),
     ("/abs/my-evidence.sh", "bash: my-evidence.sh"),

@@ -113,7 +113,7 @@ Run SKILL.md's phase 1 steps in this order. The triage comes before step 2, beca
    ```
 
    When git fails, stop and fix the cause; empty output from a failed call isn't a clean branch. Show the engineer every commit, whoever its author, that touches a path the review mission's agent-config check names (in [`missions/review.md`](review.md), phase 1 step 6), with its files, and launch nobody until they say they recognize them and to go ahead.
-4. Wait for the checks to finish: run `gh pr checks <n> --repo <owner>/<repo> --watch` in the background or with the maximum Bash timeout. Read its output, not its exit code, which is also non-zero when a check failed. "no checks reported" means the PR has no checks and so no check items.
+4. Wait for the checks to finish: run `python3 <team>/pr-status.py --watch <url>`, with the PR's `url` from step 1, in the background only (a GraphQL limit wait can last an hour). The checks are settled only when the script itself exited 0 or 1 and the last line of its stdout and stderr together is the PR's state line: go on, and step 5 reads the failures. `no checks` right after the merge state means no check items. Anything else means the checks are unknown, whatever earlier lines showed: a last line that starts with `pr-status.py:` or says `not found` or `not read` right after the URL, another exit code, or none. Fix the cause and run it again before you gather.
 5. Gather the items into `<run>/triage/`. Record the gather time in `state.md` before the first call. `__typename` is `User` or `Bot`, which is how you tell a person from a bot.
    - Review threads:
 
