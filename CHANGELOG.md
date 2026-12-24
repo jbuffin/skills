@@ -1,5 +1,15 @@
 # jasonbuffin-skills
 
+## 3.12.0
+
+### Minor Changes
+
+- [#388](https://github.com/jbuffin/skills/pull/388) [`d1ff306`](https://github.com/jbuffin/skills/commit/d1ff306a8c968127b856e604162e9098be2755db) Thanks [@jbuffin](https://github.com/jbuffin)! - Commodore recovers a run after a lost session: it compares `state.md` with live state, accepts finished teammates' reports, re-tasks or relaunches unfinished ones over their uncommitted work, re-arms its waits and asks open questions again.
+
+- [#390](https://github.com/jbuffin/skills/pull/390) [`aff6766`](https://github.com/jbuffin/skills/commit/aff6766919e530c7618f38b4b0d3dfd6d5ef5847) Thanks [@jbuffin](https://github.com/jbuffin)! - Commodore reads and watches a batch of PRs with `pr-status.py`: one GraphQL request per 30 PRs, and on GitHub's hourly
+  limit it waits and reads again. A PR-feedback run now waits for checks with it, and a build's completion gate reads every
+  PR together.
+
 ## 3.11.0
 
 ### Minor Changes
