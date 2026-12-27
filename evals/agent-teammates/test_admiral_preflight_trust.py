@@ -212,11 +212,11 @@ class TestCodexTrustWarns(PreflightCase):
         self.assertEqual(len(trust_warns(done.out)), 1, done.out)
 
     # when codex is not installed
-    @unittest.skipIf(sys.platform == "win32", "the FAIL line comes from the Codex preflight, unported: #303")
     def test_no_codex_means_no_trust_warns(self):
         before = self.preflight()
         self.assertEqual(len(trust_warns(before.out)), 1, before.out)
         self.w.uninstall("codex")
+        self.script = ADMIRAL_DRIVER / "preflight.py"  # the FAIL line is the real Codex preflight's
         done = self.preflight()
         self.assertEqual(trust_warns(done.out), [])
         self.assertEqual(hook_warns(done.out), [])
