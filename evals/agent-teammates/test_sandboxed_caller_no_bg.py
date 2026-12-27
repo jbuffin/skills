@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from admiral_world import SCRIPTS, WorldCase
+from admiral_world import SCRIPTS, WorldCase, needs_breakaway
 
 LAUNCH = SCRIPTS / "launch-teammate.py"
 RETASK = SCRIPTS / "retask.py"
@@ -20,8 +20,7 @@ MXC = "app_container=1,restricted=0"
 RESTRICTED = "app_container=0,restricted=1"
 UNSANDBOXED = "app_container=0,restricted=0"
 
-# the faked platform can't stand in there: the runner refuses a turn's breakaway, and a plain .cmd fake isn't run
-needs_faked_windows = unittest.skipIf(sys.platform == "win32", "a real Windows runner refuses every breakaway")
+off_windows = unittest.skipIf(sys.platform == "win32", "needs a platform that is not Windows")
 
 
 def refused(done):
@@ -46,7 +45,6 @@ class Case(WorldCase):
         self.assertEqual(self.w.registry(), [])
 
 
-@needs_faked_windows
 class TestLaunchFromASandbox(Case):
     def test_each_kind_of_sandboxed_token_is_refused_before_codex_runs(self):
         for kind, facts in {"app container": MXC, "restricted token": RESTRICTED}.items():
@@ -58,6 +56,7 @@ class TestLaunchFromASandbox(Case):
         self.assert_refused(self.launch(RESTRICTED, harness="copilot"))
         self.assertEqual(self.w.calls("copilot"), [])
 
+    @needs_breakaway
     def test_an_unsandboxed_caller_starts_the_teammate(self):
         done = self.launch(UNSANDBOXED)
         self.assertEqual(done.code, 0, done.text)
@@ -65,6 +64,7 @@ class TestLaunchFromASandbox(Case):
         self.assertEqual([row[0] for row in self.w.registry()], ["impl"])
         self.assertTrue(self.w.wait_for(self.w.ctl / "codex.finished"))
 
+    @needs_breakaway
     def test_a_start_that_fails_for_another_reason_still_exits_1(self):
         self.w.ctl_write("codex.mode", "silent")
         done = self.launch(UNSANDBOXED)
@@ -80,7 +80,7 @@ class TestLaunchFromASandbox(Case):
         self.assertEqual(len(self.w.crew_calls("launch")), 1)
 
 
-@needs_faked_windows
+@off_windows
 class TestLaunchElsewhere(WorldCase):
     def test_a_caller_that_is_not_on_windows_is_never_refused(self):
         self.w.write_team_env(harness="codex")
@@ -90,7 +90,6 @@ class TestLaunchElsewhere(WorldCase):
         self.assertEqual(refused(done), [])
 
 
-@needs_faked_windows
 class TestRetaskFromASandbox(Case):
     def setUp(self):
         super().setUp()
@@ -130,6 +129,7 @@ class TestRetaskFromASandbox(Case):
     def test_a_restricted_token_is_refused_before_codex_is_sent_anything(self):
         self.assert_refused_unsent(RESTRICTED)
 
+    @needs_breakaway
     def test_an_unsandboxed_caller_sends_the_message(self):
         done = self.retask(UNSANDBOXED)
         self.assertEqual(done.code, 0, done.text)

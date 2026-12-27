@@ -12,9 +12,9 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from admiral_world import FAKE_CODEX, SCRIPTS, WorldCase
+from admiral_world import FAKE_CODEX, SCRIPTS, WorldCase, alive, needs_breakaway
 
-from evals.helpers import run_script, write_fake
+from evals.helpers import run_script
 
 CODEX_DRIVER = SCRIPTS / "drivers" / "codex"
 DETECTOR = CODEX_DRIVER / "sandbox_level.py"
@@ -52,10 +52,7 @@ DETECTOR_ANSWER = (
 """
 )
 
-# the faked platform can't stand in there: the runner refuses a turn's breakaway, and a plain .cmd fake isn't run
-needs_faked_windows = unittest.skipIf(
-    sys.platform == "win32", "a real Windows runner can't start a turn or run the plain .cmd fake codex"
-)
+off_windows = unittest.skipIf(sys.platform == "win32", "needs a platform that is not Windows")
 
 
 def starting(prefix, out):
@@ -133,9 +130,8 @@ class SandboxCase(WorldCase):
     def setUp(self):
         super().setUp()
         self.w.write_team_env(harness="codex")
-        source = FAKE_CODEX.format(python=sys.executable)
-        self.assertIn(ANCHOR, source)
-        write_fake(self.w.bin, "codex", source.replace(ANCHOR, DETECTOR_ANSWER, 1))
+        self.assertIn(ANCHOR, FAKE_CODEX)
+        self.w.install("codex", FAKE_CODEX.replace(ANCHOR, DETECTOR_ANSWER, 1))
 
     def level(self, printed, rc=0, stderr=""):
         self.w.ctl_write("codex.sandbox.level", printed)
@@ -189,7 +185,6 @@ class PreflightCase(SandboxCase):
         return [a[a.index("--") + 1 :] for a in self.argvs("sandbox") if WORKSPACE_WRITE in a]
 
 
-@needs_faked_windows
 class TestWindowsPreflight(PreflightCase):
     def setUp(self):
         super().setUp()
@@ -271,7 +266,7 @@ class TestWindowsPreflight(PreflightCase):
         self.assert_sandbox_line(done, "FAIL", 1)
 
 
-@needs_faked_windows
+@off_windows
 class TestPreflightElsewhere(PreflightCase):
     def test_only_windows_reads_a_level(self):
         self.level("none")
@@ -300,7 +295,6 @@ class LaunchCase(SandboxCase):
         return sorted(p.name for p in self.w.team.glob("codex-*"))
 
 
-@needs_faked_windows
 class TestReadOnlyLaunch(LaunchCase):
     def setUp(self):
         super().setUp()
@@ -335,6 +329,7 @@ class TestReadOnlyLaunch(LaunchCase):
         self.level("Access is denied.", 0, "no level here")
         self.assert_refused(self.launch(), "no level here")
 
+    @needs_breakaway
     def test_unelevated_starts_the_turn_and_warns_on_stderr(self):
         self.level("unelevated")
         done = self.launch()
@@ -344,6 +339,7 @@ class TestReadOnlyLaunch(LaunchCase):
         self.finish()
         self.assertEqual(len(self.argvs("exec")), 1)
 
+    @needs_breakaway
     def test_mxc_and_elevated_start_the_turn_silently(self):
         for level in ("mxc", "elevated"):
             with self.subTest(level):
@@ -356,6 +352,7 @@ class TestReadOnlyLaunch(LaunchCase):
                 self.finish(level)
         self.assertEqual((len(self.detector_calls()), len(self.argvs("exec"))), (2, 2))
 
+    @needs_breakaway
     def test_the_turn_gets_the_same_read_only_flags_at_every_level(self):
         for level in ("unelevated", "mxc", "elevated"):
             with self.subTest(level):
@@ -370,8 +367,8 @@ class TestReadOnlyLaunch(LaunchCase):
         self.assertEqual(len(self.detector_calls()), 3)
 
 
-@needs_faked_windows
 class TestWhoRunsTheDetector(LaunchCase):
+    @needs_breakaway
     def test_a_writer_launch_runs_none(self):
         self.w.fake_platform("win32")
         self.level("none")
@@ -381,6 +378,7 @@ class TestWhoRunsTheDetector(LaunchCase):
         self.assertEqual(self.launch("reviewer").code, 1)
         self.assertEqual(len(self.detector_calls()), 1)
 
+    @off_windows
     def test_only_windows_runs_one_for_a_read_only_launch(self):
         self.level("none")
         done = self.launch("first")
@@ -393,7 +391,6 @@ class TestWhoRunsTheDetector(LaunchCase):
         self.assertEqual(len(self.detector_calls()), 1)
 
 
-@needs_faked_windows
 class TestReadOnlyRetask(SandboxCase):
     def setUp(self):
         super().setUp()
@@ -460,6 +457,7 @@ class TestReadOnlyRetask(SandboxCase):
                 self.assertEqual(self.argvs("exec"), [])
                 self.assertEqual(self.team_files(), before)
 
+    @needs_breakaway
     def test_a_writer_is_resumed_without_reading_a_level(self):
         self.level("none")
         session = json.loads(self.state.read_text())
@@ -481,6 +479,7 @@ class TestReadOnlyRetask(SandboxCase):
         self.assertEqual(self.argvs("exec"), [])
         self.assertEqual(self.team_files(), before)
 
+    @needs_breakaway
     def test_unelevated_resumes_the_turn_and_warns_on_stderr(self):
         self.level("unelevated")
         done = self.send()
@@ -488,6 +487,7 @@ class TestReadOnlyRetask(SandboxCase):
         self.assertEqual(len(starting("WARN", done.err)), 1, done.err)
         self.assert_resumed_read_only()
 
+    @needs_breakaway
     def test_mxc_and_elevated_resume_the_turn_silently(self):
         for level in ("mxc", "elevated"):
             with self.subTest(level):
@@ -504,9 +504,7 @@ class TestReadOnlyRetask(SandboxCase):
         """The wrapper outlives its marker for a moment, and a send to a live turn is refused."""
         pid = json.loads(self.state.read_text())["pid"]
         for _ in range(300):
-            try:
-                os.kill(pid, 0)
-            except OSError:
+            if not alive(pid):
                 return True
             time.sleep(0.05)
         return False
