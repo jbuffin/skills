@@ -1,5 +1,11 @@
 # jasonbuffin-skills
 
+## 3.12.1
+
+### Patch Changes
+
+- [#393](https://github.com/jbuffin/skills/pull/393) [`cf11dcd`](https://github.com/jbuffin/skills/commit/cf11dcd6867b084461356d67d1484d9af61457e2) Thanks [@jbuffin](https://github.com/jbuffin)! - The `agent-teammates` contract now says where to run `evidence.py`: from the worktree root, unless the command needs another folder. `evidence.py` runs its command in the shell's current directory, so a teammate that had left its shell in another folder could fail a proof or check the wrong one.
+
 ## 3.12.0
 
 ### Minor Changes
