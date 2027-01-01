@@ -3,12 +3,13 @@
 import json
 import shutil
 import subprocess
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 from crew_world import BASE_PATH, host_env
+
+from evals.helpers import run_script
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
@@ -74,8 +75,11 @@ class FixtureCases(unittest.TestCase):
         if meta["admiral"]:
             env["ADMIRAL_SHIP"] = "ship-1"
 
-        proc = subprocess.run(
-            [sys.executable, str(scripts / "mission.py"), "list", "--repo-dir", str(repo)],
+        proc = run_script(
+            scripts / "mission.py",
+            "list",
+            "--repo-dir",
+            str(repo),
             env=env,
             stdin=subprocess.DEVNULL,
             capture_output=True,
