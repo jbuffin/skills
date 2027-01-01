@@ -1,4 +1,4 @@
 {
-  "description": "Forms a YAML reader accepts and the mission format does not: an upper-case key, an indented key and list items with no indent.",
+  "description": "Lines that are neither a key nor a list item: an upper-case key, an indented key and list items with no indent.",
   "admiral": true
 }

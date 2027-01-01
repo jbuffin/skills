@@ -1,4 +1,4 @@
 {
-  "description": "Each file breaks two rules next to each other in the field table; only the first is reported, and the body is checked last.",
+  "description": "Each file has two faults; only the first in table order is reported, and the body is checked last.",
   "admiral": true
 }
