@@ -11,7 +11,7 @@ from evals.helpers import run_script
 
 SCRIPT = Path(__file__).resolve().parents[2] / "skills" / "engineering" / "commodore" / "scripts" / "stack-check.py"
 OTHER_REPO = "https://github.com/acme/gadgets"
-UNITS = ("u1", "u2", "u3")
+UNITS = ("u1", "u2", "u3", "u4")
 
 
 def chain():
@@ -136,7 +136,36 @@ class RealStack(StackCheckCase):
                 self.assertOk(self.check(prs))
 
 
+    def test_the_only_open_pr_above_a_merged_one_needs_no_stack(self):
+        self.assertOk(self.check([stacked("b1", "main", 1, state="MERGED"), stacked("b2", "main")]))
+
+    def test_open_prs_may_be_in_a_new_stack_above_a_merged_one(self):
+        merged = {"state": "MERGED"}
+        prs = [
+            stacked("b1", "main", 1, **merged),
+            stacked("b2", "b1", 2, **merged),
+            stacked("b3", "main", 1, number=6),
+            stacked("b4", "b3", 2, number=6),
+        ]
+        self.assertOk(self.check(prs))
+
+
 class NotAStack(StackCheckCase):
+    def test_the_link_line_leaves_out_merged_prs_in_no_open_prs_stack(self):
+        merged = {"state": "MERGED"}
+        prs = [
+            stacked("b1", "main", 1, **merged),
+            stacked("b2", "b1", 2, **merged),
+            stacked("b3", "main"),
+            stacked("b4", "b3"),
+        ]
+        done = self.check(prs)
+        self.assertProblems(done, "gh stack link --base main 3 4")
+        self.assertNotIn(pr_url(1), done.stdout)
+
+    def test_the_link_line_keeps_a_merged_pr_the_open_stack_already_holds(self):
+        prs = [stacked("b1", "main", 1, state="MERGED"), stacked("b2", "main", 2), stacked("b3", "b2")]
+        self.assertProblems(self.check(prs), "gh stack link --base main 1 2 3")
     def test_one_shared_base(self):
         for trunk, shared in (("main", "main"), ("main", "integration"), ("integration", "integration")):
             with self.subTest(trunk=trunk, shared=shared):
@@ -194,14 +223,14 @@ class NotAStack(StackCheckCase):
                 self.assertProblems(self.check([chain()[0], None, stacked("b3", base, 2)]))
 
     def test_a_pr_outside_stack_txt(self):
-        self.assertProblems(self.check(chain(), stack_txt=("u1", "u2")), pr_url(3))
+        self.assertProblems(self.check(chain(), stack_txt=("u1", "u2")), pr_url(3), "stack-add u3 b3")
 
     def test_prs_in_different_repositories(self):
         urls = [pr_url(1), pr_url(2, OTHER_REPO)]
         self.assertProblems(self.check(chain()[:2], urls=urls))
 
     def test_a_missing_stack_txt(self):
-        self.assertProblems(self.check(chain(), stack_txt=None))
+        self.assertProblems(self.check(chain(), stack_txt=None), "stack main u1=b1 u2=b2 u3=b3")
 
 
 class Fallback(StackCheckCase):

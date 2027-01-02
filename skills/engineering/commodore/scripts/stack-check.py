@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """usage: stack-check.py <run-dir>
 Reads every unit's PR with one GraphQL query (no gh write) and checks that a stack run's PRs, in <run-dir>/stack.txt's
-order, are one GitHub stack on BASE_BRANCH, each based on the branch below it.
+order, are each based on the branch below, and that the unmerged ones are one GitHub stack on BASE_BRANCH.
 Exit 0: prints `ok: ...`, or, with an approved STACK_FALLBACK, a `stack fallback:` line and what isn't a stack.
 Exit 1: one `not a stack: <problem>` line each, or `can't check the stack: <reason>`.
 Exit 5: bad usage, not a stack run or a failed precondition, one line on stderr.
@@ -131,10 +131,18 @@ def base_problems(chain, trunk):
     return problems, wrong_base
 
 
-def stack_problems(chain, trunk, link):
-    """Why PRs with the right bases still can't be merged as one stack."""
-    problems = [f"{u.url}: in no stack; {link}" for u in chain if not u.pr["stack"] and not u.merged]
-    stacked = [u for u in chain if u.pr["stack"]]
+def link_command(unmerged, opened, trunk):
+    # `link` refuses to add a merged PR, but its list must include what the stack already holds
+    held = {u.pr["stack"]["number"] for u in unmerged if u.pr["stack"]}
+    listed = [u for u in opened if not u.merged or (u.pr["stack"] or {}).get("number") in held]
+    # PR numbers, because a branch name would make `link` push it
+    return f"run `gh stack link --base {trunk} {' '.join(str(u.pr['number']) for u in listed)}`"
+
+
+def stack_problems(unmerged, trunk, link):
+    """Why open PRs with the right bases still can't be merged as one stack."""
+    problems = [f"{u.url}: in no stack; {link}" for u in unmerged if not u.pr["stack"]]
+    stacked = [u for u in unmerged if u.pr["stack"]]
     numbers = sorted({u.pr["stack"]["number"] for u in stacked})
     if len(numbers) > 1:
         problems.append(f"the PRs are in different stacks ({', '.join(f'#{n}' for n in numbers)}); {link}")
@@ -152,12 +160,18 @@ def stack_problems(chain, trunk, link):
 def examine(units, order, trunk):
     """(problems, number of PRs read) for the units in stack order."""
     problems = []
+    every = " ".join(f"{u.name}={u.branch}" for u in units.values())
+    stack_all = f"`unit-worktree.py <run> stack {trunk} {every}` with every unit, bottom first"
     if not order:
-        problems.append("stack.txt is missing or empty, so `unit-worktree.py <run> stack` never made this stack")
+        problems.append(
+            f"stack.txt is missing or empty, so this stack was never made; run {stack_all} (it adopts branches that "
+            "already exist)"
+        )
         order = list(units)
     else:
         problems += [
-            f"{u.url}: unit {u.name} isn't in stack.txt; `unit-worktree.py <run> stack` can adopt its branch"
+            f"{u.url}: unit {u.name} isn't in stack.txt; if it belongs on top, run `unit-worktree.py <run> stack-add "
+            f"{u.name} {u.branch}`, else {stack_all}"
             for u in units.values()
             if u.url and u.name not in order
         ]
@@ -174,10 +188,10 @@ def examine(units, order, trunk):
         problems.append(f"the PRs are in different repositories: {', '.join(u.url for u in opened)}")
     found, wrong_base = base_problems(chain, trunk)
     problems += found
-    if len(opened) > 1 and not wrong_base and len(repos) == 1:
-        # PR numbers, because a branch name would make `link` push it
-        numbers = " ".join(str(u.pr["number"]) for u in opened)
-        problems += stack_problems(opened, trunk, f"run `gh stack link --base {trunk} {numbers}`")
+    # merged PRs need no stack: gh-stack starts a new one once every PR in the old one has merged
+    unmerged = [u for u in opened if not u.merged]
+    if len(unmerged) > 1 and not wrong_base and len(repos) == 1:
+        problems += stack_problems(unmerged, trunk, link_command(unmerged, opened, trunk))
     return problems, len(opened)
 
 
