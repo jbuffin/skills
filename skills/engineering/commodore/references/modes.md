@@ -16,14 +16,16 @@ Phase 1 still runs, just smaller. The manifest might be five lines and the team 
 
 ## Stack
 
-Several phases, passes or layers, or several related issues worked in order where each builds on the last. Inside Admiral, a slice (a launch that names two or more issues) is always a stack, even when the issues don't build on each other; the units are yours to cut. Each phase or issue is one unit with its own worktree, and the whole thing ships as one gh stack of PRs that end ready. In a real stack the first PR targets `BASE_BRANCH`, each later PR targets the branch below, and all are in one GitHub stack on that trunk. Several PRs on one shared base are not a stack. Read the gh-stack skill first if it's installed, or `gh stack --help`.
+Several phases, passes or layers, or several related issues worked in order where each builds on the last. Inside Admiral, a slice (a launch that names two or more issues) is always a stack, even when the issues don't build on each other; the units are yours to cut. Each phase or issue is one unit with its own worktree, and the whole thing ships as one gh stack of PRs that end ready. In a real stack the first PR targets `BASE_BRANCH`, each later PR targets the branch below, and all the unmerged ones are in one GitHub stack on that trunk. Several PRs on one shared base are not a stack. Read the gh-stack skill first if it's installed, or `gh stack --help`.
+
+Before either command, set `MODE=stack` and `BASE_BRANCH` in `team.env`: every stack check reads them.
 
 ```bash
 python3 <team>/unit-worktree.py <run> stack <base> u1=<branch> u2=<branch> u3=<branch>   # all planned units
 python3 <team>/unit-worktree.py <run> stack-add <unit> <branch>                           # a unit added mid-run
 ```
 
-`stack`'s `<base>` is `BASE_BRANCH`. `stack` creates each branch from the one below it, each in its own worktree, and then `gh stack init` adopts them all without moving any checkout. A branch that already exists is used as it is, fast-forwarded to its pushed copy, and refused if it's checked out in the engineer's own checkout. It records the order in `<run>/stack.txt`. `stack-add` does the same for a new unit on top. To split one PR into several mid-run, set `MODE=stack` and run `stack <trunk> u1=<existing branch> u2=<new branch>`. With `MODE=stack`, `new` refuses unless the [stack fallback](#the-stack-fallback) is approved.
+`stack`'s `<base>` is `BASE_BRANCH`. `stack` creates each branch from the one below it, each in its own worktree, and then `gh stack init` adopts them all without moving any checkout. A branch that already exists is used as it is, fast-forwarded to its pushed copy, and refused if it's checked out in the engineer's own checkout. It records the order in `<run>/stack.txt`. `stack-add` does the same for a new unit on top; when its `gh stack add` fails, run it again with the same unit and branch. To split one PR into several mid-run, set `MODE=stack` and `BASE_BRANCH`, then run `stack <trunk> u1=<existing branch> u2=<new branch>`. With `MODE=stack`, `new` refuses unless the [stack fallback](#the-stack-fallback) is approved.
 
 A fix belongs to the unit that owns the change. That unit's implementer makes the fix in that unit's worktree. Running `gh stack rebase --upstack` from there updates every clean worktree above it, and `gh stack push` publishes. In a feedback round, publish only as [A clean rebase pushes without asking](../missions/pr-feedback.md#a-feedback-round) says.
 
@@ -34,7 +36,11 @@ Needs gh-stack 0.2.0 or later, for stack tracking shared across worktrees. Pre-f
 After every `gh stack submit` from the second PR on, record the PR in `state.md`, then run `python3 <team>/stack-check.py <run>`. A failure stops the next unit until it's repaired. `pr-ready.py` runs the same check.
 
 - A PR has the wrong base: run `gh stack submit --auto` from a stack worktree. It updates existing PRs' bases and the stack.
-- The bases are right but the PRs aren't in one stack: run `gh stack link --base <trunk> <PR number>...`, bottom to top. Pass PR numbers: a branch name makes `link` push it.
+- The bases are right but the open PRs aren't in one stack: run the `gh stack link --base <trunk> <PR number>...` line `stack-check.py` prints. It leaves out merged PRs that `link` would refuse to add. Pass PR numbers: a branch name makes `link` push it.
+- A unit with a PR isn't in `stack.txt`: if it belongs on top, run `stack-add <unit> <branch>`. Anywhere else, run `stack <trunk>` with every unit.
+- `stack.txt` is missing or empty: run `stack <trunk>` with every unit.
+
+`stack` empties `stack.txt` first, so always pass it every unit, bottom first. It adopts branches that already exist. If `gh stack init` then fails because they're already in a local stack, `stack.txt` is rebuilt all the same: run `stack-check.py` again.
 
 `gh stack init` and `gh stack link` default to the repository's default branch, so pass `--base <trunk>` when the trunk is another branch. `unit-worktree.py stack` already does.
 
@@ -67,7 +73,9 @@ Record under decisions in `state.md` who asked for the stack. When the engineer 
 
    - Autopilot outside Admiral: stop `partial`, as for any high-stakes call.
 3. Only on `Ship without a stack`, add `STACK_FALLBACK=<inbox dir>/<run-name>-q<n>.json`, as an absolute path, to `team.env`. Any other answer keeps the stack.
-4. Make the branches. Use the branches and worktrees `stack` already made (when only `gh stack init` failed, they are there). For a unit with none, push the branch below with `push-branch.py` first, because `new` fetches `origin/<base>`, then run `python3 <team>/unit-worktree.py <run> new <unit> <branch> <branch below>`.
+4. Make the branches. Use the branches and worktrees `stack` or `stack-add` already made: when only `gh stack init` or `gh stack add` failed, they are there. For a unit with none, run `python3 <team>/unit-worktree.py <run> new <unit> <branch> <branch below>`. For the bottom unit that is the trunk. Above it, push the branch below with `push-branch.py` first, because `new` fetches `origin/<branch below>`.
+
+   `stack` makes every branch at the same commit. Before work starts on a unit above the bottom, once the branch below has its commits, run `git -C <unit's worktree> rebase <branch below>`. If the branch below is rewritten after that, run `git -C <unit's worktree> rebase --onto <branch below> <its old tip>`.
 5. Push each with `python3 <team>/push-branch.py <run> <branch>` and open each PR with `--base <branch below>` and its [How to merge](#how-to-merge) section. Say the departure plainly in the final report and in the report's `why`.
 
 While the run is live and a lower PR squash-merges, rebase the PR above as the How to merge section says, push it with `push-branch.py`, and comment that it's ready to merge. GitHub moves its base to the trunk only when the repo deletes merged branches (`gh repo view --json deleteBranchOnMerge`). When it doesn't, step 2 of that section tells the engineer to change the base to `<trunk>` themselves.
