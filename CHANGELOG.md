@@ -1,5 +1,15 @@
 # jasonbuffin-skills
 
+## 3.13.0
+
+### Minor Changes
+
+- [#396](https://github.com/jbuffin/skills/pull/396) [`41a3154`](https://github.com/jbuffin/skills/commit/41a31541d6dfdcb9997513b8e7e005a2eebd2c4b) Thanks [@jbuffin](https://github.com/jbuffin)! - Commodore now enforces a real stack in stack mode: `unit-worktree.py new` refuses, the new `stack-check.py` verifies that each PR is based on the branch below and that the unmerged ones are one GitHub stack on the run's base branch, and `pr-ready.py` runs that check. Shipping without a stack takes the engineer's answer to a `stack-fallback` question, recorded in `STACK_FALLBACK`. With that approval, pre-flight only warns about a missing or old gh-stack.
+
+### Patch Changes
+
+- [#395](https://github.com/jbuffin/skills/pull/395) [`9be42b7`](https://github.com/jbuffin/skills/commit/9be42b7bbdd28f43c2c00eca2bdf6b196ea4530e) Thanks [@jbuffin](https://github.com/jbuffin)! - Commodore's `mission-files.md` now describes the `<name>.shared.json` sidecar of a saved mission imported from a share repo, which `mission.py` ignores. Shared cases in `fixtures/mission-files/` pin the mission file rules for `mission.py` and Admiral's validator.
+
 ## 3.12.1
 
 ### Patch Changes
