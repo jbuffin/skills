@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""usage: unit-worktree.py <run> new   <unit> <branch> [base]     new branch from origin/<base>
+"""usage: unit-worktree.py <run> new   <unit> <branch> [base]     new branch from origin/<base>; with MODE=stack, only
+                                                               with an approved STACK_FALLBACK
        unit-worktree.py <run> pr    <unit> <pr-number>         the PR's head branch, fast-forwarded to origin
        unit-worktree.py <run> stack <base> <unit>=<branch>...  a branch per unit, each on the one below, adopted
                                                                by `gh stack init` (needs gh-stack >= 0.2.0)
@@ -20,6 +21,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(os.path.realpath(__file__)).parent.parent.parent / "agent-teammates" / "scripts"))
 
+import stack_fallback
 from host_os import exe, replace, utf8_stdio
 from team_env import read_env_file
 
@@ -80,6 +82,7 @@ class Worktrees:
             return values[key] if key in values else os.environ.get(key, "")
 
         self.setting = setting
+        self.values = values
         self.repo = setting("REPO") or setting("WORKTREE")
         self.dir = Path(setting("WORKTREES_DIR") or os.path.join(self.repo, ".claude", "worktrees"))
         self.name = self.run_dir.name
@@ -201,6 +204,17 @@ class Worktrees:
         base = (args[2] if len(args) >= BASE_ARG else "") or self.setting("BASE_BRANCH")
         if not unit or not branch or not base:
             stop(USAGE, "usage: new <unit> <branch> [base]")
+        # team.env alone, so an exported MODE can't turn this on or off
+        if self.values.get("MODE") == "stack":
+            approved, why = stack_fallback.resolve(self.run_dir, self.values)
+            if not approved:
+                stop(
+                    USAGE,
+                    "new: this is a stack run, so each unit goes on the stack: use `unit-worktree.py <run> stack "
+                    "<base> <unit>=<branch>...`, or `stack-add <unit> <branch>` to add one"
+                    + (f"; {why}" if why else ""),
+                )
+            print(approved)
         target = self.dir / f"{self.name}-{unit}"
         self.fetch(base)
         self.add("--no-track", "-b", branch, str(target), f"origin/{base}")
