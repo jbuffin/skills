@@ -156,6 +156,7 @@ REQUIRED_TOOLS="git gh {python}{backend_tool}"
 # Crew layers inside Admiral (crew.py reads these as text; the environment wins when it sets them)
 {admiral}
 MODE=            # single | stack | independent | pr
+STACK_FALLBACK=  # stack mode only: the answered stack-fallback question item, as an absolute path (modes.md)
 BASE_BRANCH=
 BRANCH_PREFIX=
 CI_WORKFLOW=
