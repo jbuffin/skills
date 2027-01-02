@@ -8,7 +8,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from evals.helpers import write_fake
+from stack_world import LABEL, FakeGitHub, pr_url, stacked, write_item, write_run
+
+from evals.helpers import run_script, write_fake
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
@@ -175,6 +177,57 @@ class NoGhOnPath(PrReadyCase):
         done = self.go(path=f".{os.pathsep}{empty}", cwd=self.bin)
         self.assertEqual(done.calls, [])
         self.assertEqual((done.code, done.out), (1, [f"not ready: {URL}: gh pr view failed"]))
+
+
+class StackRun(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.github = FakeGitHub(self.root)
+
+    def ready(self, lower, upper, **env):
+        """Run the script for the upper unit of a two-unit stack run."""
+        run = self.root / "run"
+        units = [("u1", "b1", pr_url(1)), ("u2", "b2", pr_url(2))]
+        values = {"MODE": "stack", "BASE_BRANCH": "main", **env}
+        write_run(run, units, stack_txt=("u1", "u2"), env={k: v for k, v in values.items() if v is not None})
+        self.github.serve({pr_url(1): lower, pr_url(2): upper})
+        environ = {
+            k: v for k, v in os.environ.items() if not k.startswith("ADMIRAL_") and k not in ("MODE", "STACK_FALLBACK")
+        }
+        environ["PATH"] = f"{self.github.bin}{os.pathsep}{environ['PATH']}"
+        environ["FAKE_GH_HOME"] = str(self.github.home)
+        done = run_script(SCRIPT, str(run), "u2", env=environ, capture_output=True, encoding="utf-8", timeout=60)
+        self.assertEqual([c for c in self.github.calls() if c["kind"] in ("other", "rejected")], [], done.stderr)
+        return done
+
+    def test_a_shared_base_is_not_ready(self):
+        done = self.ready(stacked("b1", "main"), stacked("b2", "main", draft=True))
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        lines = done.stdout.splitlines()
+        self.assertEqual(len(lines), 1, lines)
+        self.assertTrue(lines[0].startswith(f"not ready: {pr_url(2)}: "), lines)
+
+    def test_a_correct_stack_is_ready(self):
+        upper = stacked("b2", "b1", 2, draft=True, body="## How to merge\n\n1. Merge the stack.\n")
+        done = self.ready(stacked("b1", "main", 1), upper)
+        self.assertEqual((done.returncode, done.stdout.splitlines()), (0, [f"run: gh pr ready {pr_url(2)}"]))
+
+    def test_an_approved_fallback_is_ready_and_says_it_is_one(self):
+        item = write_item(self.root / "inbox", "run-q1", answer={"choice": LABEL})
+        done = self.ready(stacked("b1", "main"), stacked("b2", "main", draft=True), STACK_FALLBACK=str(item))
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        lines = done.stdout.splitlines()
+        self.assertEqual(len(lines), 2, lines)
+        said, command = lines
+        self.assertTrue(said.startswith("stack fallback:"), said)
+        self.assertEqual(command, f"run: gh pr ready {pr_url(2)}")
+
+    def test_what_the_stack_check_refuses_is_refused(self):
+        done = self.ready(stacked("b1", "main", 1), stacked("b2", "b1", 2), BASE_BRANCH=None)
+        self.assertEqual((done.returncode, done.stdout), (5, ""), done.stderr)
+        self.assertNotEqual(done.stderr, "")
 
 
 class Preconditions(PrReadyCase):
