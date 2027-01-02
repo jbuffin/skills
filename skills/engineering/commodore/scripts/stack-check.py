@@ -160,18 +160,19 @@ def stack_problems(unmerged, trunk, link):
 def examine(units, order, trunk):
     """(problems, number of PRs read) for the units in stack order."""
     problems = []
-    every = " ".join(f"{u.name}={u.branch}" for u in units.values())
-    stack_all = f"`unit-worktree.py <run> stack {trunk} {every}` with every unit, bottom first"
+    stack_all = f"`unit-worktree.py <run> stack {trunk}"
     if not order:
+        every = " ".join(f"{u.name}={u.branch}" for u in units.values())
         problems.append(
-            f"stack.txt is missing or empty, so this stack was never made; run {stack_all} (it adopts branches that "
-            "already exist)"
+            f"stack.txt is missing or empty, so this stack was never made; run {stack_all} {every}` with every unit, "
+            "bottom first (this is state.md's order, so check it); it adopts branches that already exist"
         )
         order = list(units)
     else:
+        # no ready-made list here: state.md's order would put a unit added mid-run on top, wherever it belongs
         problems += [
             f"{u.url}: unit {u.name} isn't in stack.txt; if it belongs on top, run `unit-worktree.py <run> stack-add "
-            f"{u.name} {u.branch}`, else {stack_all}"
+            f"{u.name} {u.branch}`, else {stack_all} <unit>=<branch>...` with every unit, bottom first"
             for u in units.values()
             if u.url and u.name not in order
         ]
