@@ -302,10 +302,13 @@ class Worktrees:
         top_path = self.path_of(top)
         if text_of([exe("git"), "-C", top_path, "status", "--porcelain"]):
             stop(1, f"top unit's worktree {top_path} has uncommitted changes; commit first")
-        self.add("-b", branch, target, top_branch)
+        recorded = [r[1] for r in self.rows() if len(r) >= REG_BRANCH and r[0] == unit]
+        if recorded[-1:] != [branch] or unit in lines:
+            self.add("-b", branch, target, top_branch)
+            # recorded first: a failed `gh stack add` must leave a branch that push-branch.py and a rerun accept
+            self.record(unit, branch, target)
         if run([exe("gh"), "stack", "add", branch], cwd=top_path).returncode != 0:
             raise Stop(1)
-        self.record(unit, branch, target)
         with open(stack_file, "a", encoding="utf-8", newline="\n") as out:
             out.write(unit + "\n")
 

@@ -28,9 +28,11 @@ if args[:2] == ["extension", "list"]:
     print(f"gh stack\\tgithub/gh-stack\\t{os.environ['GH_STACK_VERSION']}")
 elif args[:2] == ["pr", "view"]:
     print(json.dumps({"headRefName": os.environ["GH_HEAD"]}))
-elif args[:2] == ["stack", "init"]:
+elif args[:2] in (["stack", "init"], ["stack", "add"]):
     with open(os.environ["GH_LOG"], "a", encoding="utf-8") as log:
         log.write(json.dumps([os.getcwd(), *args]) + "\\n")
+    if args[1] == "add" and os.environ.get("GH_STACK_ADD_FAILS"):
+        sys.exit(1)
 """
 
 
@@ -329,6 +331,30 @@ class WorktreePathsWithASpace(UnitWorktreeCase):
         done = self.unit_worktree("stack-add", "u2", "b")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertEqual(self.git("branch", "--show-current", cwd=self.wts / "run-u2"), "b")
+
+
+class StackAddAfterAFailure(UnitWorktreeCase):
+    def setUp(self):
+        super().setUp()
+        done = self.unit_worktree("stack", "main", "u1=a")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.failed = self.unit_worktree("stack-add", "u2", "b", exported={"GH_STACK_ADD_FAILS": "1"})
+
+    def order(self):
+        return (self.run_dir / "stack.txt").read_text(encoding="utf-8")
+
+    def test_the_unit_is_recorded_as_the_runs_own_and_left_out_of_the_stack(self):
+        self.assertEqual(self.failed.returncode, 1, self.failed.stdout + self.failed.stderr)
+        rows = (self.run_dir / "worktrees.tsv").read_text(encoding="utf-8").splitlines()
+        self.assertIn(f"u2 b {self.wts / 'run-u2'}", rows)
+        self.assertEqual(self.order(), "u1\n")
+
+    def test_running_it_again_adopts_the_branch_and_adds_the_unit(self):
+        done = self.unit_worktree("stack-add", "u2", "b")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(self.order(), "u1\nu2\n")
+        added = [json.loads(line)[1:] for line in self.gh_log.read_text(encoding="utf-8").splitlines()][1:]
+        self.assertEqual(added, [["stack", "add", "b"]] * 2)
 
 
 class GhInTheCurrentFolder(UnitWorktreeCase):
