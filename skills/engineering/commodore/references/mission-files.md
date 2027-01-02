@@ -71,6 +71,16 @@ Both commands print JSON on stdout. Errors and warnings are `{"file", "code", "f
 - No error, exit 0: `{"missions": [...], "warnings": [...]}`. Each mission has `name`, `pick-me-when`, `source-of-truth`, `task-force`, `builder`, `checker`, `stop-rule`, `delivery`, `file` (the basename) and `procedure` (the body). Missions sort by `name`. In layered output each mission also has `layer` and `path`, the file's path joined from the layer directory (not its real path). With `--summary` each mission has only the keys `--summary` lists.
 - Any error, exit 1: `{"errors": [...], "warnings": [...]}` and no `missions`. One refused file fails the whole call. The warnings are those of the files without an error; a refused file has none.
 
+## Shared missions
+
+A saved mission imported from a share repo has a provenance sidecar, `<name>.shared.json`, beside `<name>.md`. Only Admiral writes it. Its schema is the one in [crew-members.md, "Shared members"](crew-members.md#shared-members), with `path` set to `missions/<name>.md`.
+
+`mission.py` reads only `*.md` files, so it ignores the sidecar whatever it holds: its output carries no provenance and no warning about it. That section's resolver behavior (`shared`, `shared-unreadable`) doesn't apply to missions.
+
+## Shared fixtures
+
+`fixtures/mission-files/` holds the cases Admiral's Go validator must match. Its README has the layout and how to compare.
+
 ## Ad hoc missions
 
 When no registered mission fits, design one for the run. An ad hoc mission file uses the format above, lives in the run directory as `<run>/missions/<name>.md` and registers nothing: `mission.py list` doesn't read it, so check it with `validate`.

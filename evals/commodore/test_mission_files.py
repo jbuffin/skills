@@ -401,6 +401,15 @@ class UnreadableFileTests(MissionCase):
             with self.subTest(label):
                 self.assertEqual(self.refused(text)["code"], "bad-frontmatter")
 
+    def test_a_file_that_cannot_be_read_is_unreadable(self):
+        path = self.write("build.md", mission_text())
+        path.chmod(0)
+        self.addCleanup(path.chmod, 0o644)
+        if os.access(path, os.R_OK):
+            self.skipTest("permissions are not enforced for this user")
+        error = self.one_error(["list", "--dir", self.dir])
+        self.assertEqual((error["code"], error["file"]), ("unreadable", "build.md"))
+
 
 class UnusualPathTests(MissionCase):
     @unittest.skipIf(sys.platform == "win32", "Windows has no os.mkfifo")

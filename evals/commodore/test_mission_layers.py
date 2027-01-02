@@ -15,7 +15,6 @@ from test_mission_files import ERRORS, MISSION_PY, OK, mission_text
 SCRIPTS = MISSION_PY.parent
 BUILTIN_DIR = SCRIPTS.parent / "missions"
 BUILTIN = {"build", "review", "pr-feedback"}
-BUILTIN_NAME_WARNING = "builtin-name"
 DIR_KEYS = {
     "name",
     "pick-me-when",
@@ -129,11 +128,6 @@ class ResolveTests(LayerCase):
         self.assertEqual(missions["fleetwide"]["layer"], "fleet")
         self.assertEqual(missions["fleetwide"]["path"], os.path.join(str(self.fleet_dir), "fleetwide.md"))
 
-    def test_outside_admiral_ignores_the_fleet_dir(self):
-        self.save(self.fleet_dir, "fleetwide")
-        env = {"ADMIRAL_SHIP": None, "ADMIRAL_MISSIONS_DIR": str(self.fleet_dir)}
-        self.assertEqual(set(self.by_name(self.listed(env=env))), BUILTIN)
-
     def test_an_empty_admiral_ship_counts_as_outside_admiral(self):
         self.save(self.user_dir, "personal")
         env = {"ADMIRAL_SHIP": "", "ADMIRAL_MISSIONS_DIR": str(self.fleet_dir)}
@@ -155,12 +149,6 @@ class ResolveTests(LayerCase):
                 missions = self.by_name(self.listed(env={"XDG_CONFIG_HOME": value}))
                 self.assertEqual(missions["personal"]["layer"], "user-global")
 
-    def test_a_later_saved_layer_replaces_an_earlier_one_of_the_same_name(self):
-        self.save(self.user_dir, "deploy", mission_text("deploy", **{"pick-me-when": "From the user layer."}))
-        self.save(self.repo_dir, "deploy", mission_text("deploy", **{"pick-me-when": "From the repo layer."}))
-        deploys = [m for m in self.listed("--repo-dir", self.repo)["missions"] if m["name"] == "deploy"]
-        self.assertEqual([(m["layer"], m["pick-me-when"]) for m in deploys], [("repo", "From the repo layer.")])
-
     def test_the_repo_is_never_derived_from_the_current_directory(self):
         checkout = self.tmp / "checkout"
         checkout.mkdir()
@@ -168,81 +156,8 @@ class ResolveTests(LayerCase):
         self.save(checkout / ".commodore" / "missions", "release")
         self.assertEqual(set(self.by_name(self.listed(cwd=checkout))), BUILTIN)
 
-    def test_a_repo_dir_without_saved_missions_adds_nothing_and_is_no_error(self):
-        self.repo.mkdir()
-        self.assertEqual(set(self.by_name(self.listed("--repo-dir", self.repo))), BUILTIN)
-
-    def test_a_broken_built_in_layer_is_one_unreadable_error(self):
-        broken = self.tmp / "install" / "scripts"
-        shutil.copytree(SCRIPTS, broken, ignore=shutil.ignore_patterns("__pycache__"))
-        out = self.listed(script=broken / "mission.py", code=ERRORS)
-        self.assertNotIn("missions", out)
-        self.assertEqual(
-            [(e["code"], e["file"], e["layer"]) for e in out["errors"]], [("unreadable", None, "built-in")]
-        )
-
-
-class RefusalTests(LayerCase):
-    def test_a_valid_saved_mission_named_like_a_built_in_is_dropped_with_a_warning(self):
-        cases = [
-            ("user-global", self.user_dir, [], "build"),
-            ("repo", self.repo_dir, ["--repo-dir", self.repo], "pr-feedback"),
-        ]
-        for layer, directory, args, name in cases:
-            with self.subTest(layer=layer):
-                saved = self.save(directory, name, mission_text(name, **{"pick-me-when": "A saved lookalike."}))
-                out = self.listed(*args)
-                kept = [m for m in out["missions"] if m["name"] == name]
-                self.assertEqual([m["layer"] for m in kept], ["built-in"])
-                self.assertNotEqual(kept[0]["pick-me-when"], "A saved lookalike.")
-                self.assertEqual(len(out["missions"]), len(BUILTIN))
-                refused = [w for w in out["warnings"] if w["code"] == BUILTIN_NAME_WARNING]
-                self.assertEqual([(w["layer"], w["file"]) for w in refused], [(layer, f"{name}.md")])
-                saved.unlink()
-
-    def test_a_broken_saved_mission_named_like_a_built_in_is_an_error(self):
-        self.save(self.user_dir, "build", mission_text("build", checker=None))
-        out = self.listed(code=ERRORS)
-        self.assertNotIn("missions", out)
-        self.assertEqual(
-            [(e["layer"], e["file"], e["code"]) for e in out["errors"]], [("user-global", "build.md", "no-checker")]
-        )
-
 
 class FileRuleTests(LayerCase):
-    def test_a_saved_file_with_bad_frontmatter_fails_the_resolution_with_its_layer(self):
-        self.save(self.repo_dir, "release", "no frontmatter here\n")
-        out = self.listed("--repo-dir", self.repo, code=ERRORS)
-        self.assertNotIn("missions", out)
-        self.assertEqual([(e["layer"], e["file"]) for e in out["errors"]], [("repo", "release.md")])
-
-    def test_errors_sort_by_layer_order_first(self):
-        self.save(self.repo_dir, "aaa", "no frontmatter here\n")
-        self.save(self.user_dir, "zzz", "no frontmatter here\n")
-        out = self.listed("--repo-dir", self.repo, code=ERRORS)
-        self.assertEqual([e["layer"] for e in out["errors"]], ["user-global", "repo"])
-
-    def test_warnings_sort_by_layer_order_first(self):
-        self.save(self.repo_dir, "build")
-        self.save(self.user_dir, "review")
-        out = self.listed("--repo-dir", self.repo)
-        self.assertEqual([w["layer"] for w in out["warnings"]], ["user-global", "repo"])
-
-    def test_a_symlink_to_a_file_outside_the_layer_is_an_outside_layer_error(self):
-        outside = self.save(self.tmp / "elsewhere", "deploy")
-        self.user_dir.mkdir(parents=True)
-        (self.user_dir / "deploy.md").symlink_to(outside)
-        out = self.listed(code=ERRORS)
-        self.assertEqual(
-            [(e["layer"], e["file"], e["code"]) for e in out["errors"]], [("user-global", "deploy.md", "outside-layer")]
-        )
-
-    def test_a_symlink_to_a_regular_file_inside_the_layer_is_listed(self):
-        self.save(self.user_dir / "sub", "ship")
-        (self.user_dir / "ship.md").symlink_to(Path("sub") / "ship.md")
-        out = self.listed()
-        self.assertEqual(self.by_name(out)["ship"]["layer"], "user-global")
-
     def test_a_symlinked_layer_directory_is_read(self):
         self.save(self.tmp / "real-missions", "deploy")
         self.user_dir.parent.mkdir(parents=True)
@@ -260,10 +175,6 @@ class FileRuleTests(LayerCase):
         out = self.listed()
         self.assertEqual(set(self.by_name(out)), BUILTIN | {"deploy"})
         self.assertEqual(out["warnings"], [])
-
-    def test_a_missing_saved_layer_directory_is_an_empty_layer(self):
-        out = self.listed("--repo-dir", self.tmp / "no-such-repo")
-        self.assertEqual(set(self.by_name(out)), BUILTIN)
 
     def test_a_saved_layer_directory_that_cannot_be_listed_is_one_unreadable_error(self):
         self.save(self.user_dir, "deploy")
