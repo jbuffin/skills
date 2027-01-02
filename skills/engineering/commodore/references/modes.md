@@ -59,10 +59,12 @@ Record under decisions in `state.md` who asked for the stack. When the engineer 
 2. Get the answer.
    - Inside Admiral (`ADMIRAL_INBOX` set): publish it as any question item ([Question items in a ship](../SKILL.md#question-items-in-a-ship), or in autopilot [A high-stakes stop](../SKILL.md#autopilot-mode)).
    - Outside Admiral: `admiral-io.py item` writes nothing there. Ask in the session with the same two options, then record both files, the drafts written with the file tool and the answer drafted as [Answered in the session](../SKILL.md#autopilot-mode) says:
+
      ```bash
      python3 <team>/schema-check.py <team>/../references/admiral-inbox-item.schema.json <run>/stack-fallback-item.json --into <run>/inbox
      python3 <team>/admiral-io.py answer-write <run>/inbox <run-name>-q<n> <run>/stack-fallback-answer.json
      ```
+
    - Autopilot outside Admiral: stop `partial`, as for any high-stakes call.
 3. Only on `Ship without a stack`, add `STACK_FALLBACK=<inbox dir>/<run-name>-q<n>.json`, as an absolute path, to `team.env`. Any other answer keeps the stack.
 4. Make the branches. Use the branches and worktrees `stack` already made (when only `gh stack init` failed, they are there). For a unit with none, push the branch below with `push-branch.py` first, because `new` fetches `origin/<base>`, then run `python3 <team>/unit-worktree.py <run> new <unit> <branch> <branch below>`.
