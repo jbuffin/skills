@@ -16,6 +16,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(os.path.realpath(__file__)).parent.parent.parent / "agent-teammates" / "scripts"))
 
 import drv
+import stack_fallback
 from advisor_family import advisor_same_family
 from host_os import exe, utf8_stdio, which
 from team_env import Team
@@ -197,15 +198,20 @@ def check_mode(team, repo, out):
     if mode != "stack":
         return
     version = stack_version()
-    if version is None:
-        out.bad("gh stack missing (gh extension install github/gh-stack)")
-    elif version >= MIN_STACK:
+    if version is not None and version >= MIN_STACK:
         out.ok(f"gh-stack {'.'.join(map(str, version))} (shares stack tracking across worktrees)")
     else:
-        out.bad(
-            f"gh-stack {'.'.join(map(str, version))} keeps stack tracking per worktree; "
+        problem = (
+            "gh stack missing (gh extension install github/gh-stack)"
+            if version is None
+            else f"gh-stack {'.'.join(map(str, version))} keeps stack tracking per worktree; "
             "one worktree per unit needs >= 0.2.0 (gh extension upgrade gh-stack)"
         )
+        approved = stack_fallback.resolve(team.dir, team.values)[0]
+        if approved:
+            out.warn(f"{problem}; {approved}")
+        else:
+            out.bad(problem)
     done = subprocess.run(
         [exe("git"), "-C", repo, "config", "rerere.enabled"],
         capture_output=True,
