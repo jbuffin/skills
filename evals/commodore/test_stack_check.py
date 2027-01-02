@@ -135,7 +135,6 @@ class RealStack(StackCheckCase):
             with self.subTest(name):
                 self.assertOk(self.check(prs))
 
-
     def test_the_only_open_pr_above_a_merged_one_needs_no_stack(self):
         self.assertOk(self.check([stacked("b1", "main", 1, state="MERGED"), stacked("b2", "main")]))
 
@@ -166,6 +165,7 @@ class NotAStack(StackCheckCase):
     def test_the_link_line_keeps_a_merged_pr_the_open_stack_already_holds(self):
         prs = [stacked("b1", "main", 1, state="MERGED"), stacked("b2", "main", 2), stacked("b3", "b2")]
         self.assertProblems(self.check(prs), "gh stack link --base main 1 2 3")
+
     def test_one_shared_base(self):
         for trunk, shared in (("main", "main"), ("main", "integration"), ("integration", "integration")):
             with self.subTest(trunk=trunk, shared=shared):
