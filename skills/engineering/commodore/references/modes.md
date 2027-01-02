@@ -16,18 +16,29 @@ Phase 1 still runs, just smaller. The manifest might be five lines and the team 
 
 ## Stack
 
-Several phases, passes or layers, or several related issues worked in order where each builds on the last. Inside Admiral, a slice (a launch that names two or more issues) is always a stack, even when the issues don't build on each other; the units are yours to cut. Each phase or issue is one unit with its own worktree, and the whole thing ships as a gh stack of PRs that end ready. Read the gh-stack skill first if it's installed, or `gh stack --help`.
+Several phases, passes or layers, or several related issues worked in order where each builds on the last. Inside Admiral, a slice (a launch that names two or more issues) is always a stack, even when the issues don't build on each other; the units are yours to cut. Each phase or issue is one unit with its own worktree, and the whole thing ships as one gh stack of PRs that end ready. In a real stack the first PR targets `BASE_BRANCH`, each later PR targets the branch below, and all are in one GitHub stack on that trunk. Several PRs on one shared base are not a stack. Read the gh-stack skill first if it's installed, or `gh stack --help`.
 
 ```bash
 python3 <team>/unit-worktree.py <run> stack <base> u1=<branch> u2=<branch> u3=<branch>   # all planned units
 python3 <team>/unit-worktree.py <run> stack-add <unit> <branch>                           # a unit added mid-run
 ```
 
-`stack` creates each branch from the one below it, each in its own worktree, and then `gh stack init` adopts them all without moving any checkout. A branch that already exists is used as it is, fast-forwarded to its pushed copy, and refused if it's checked out in the engineer's own checkout. It records the order in `<run>/stack.txt`. `stack-add` does the same for a new unit on top.
+`stack`'s `<base>` is `BASE_BRANCH`. `stack` creates each branch from the one below it, each in its own worktree, and then `gh stack init` adopts them all without moving any checkout. A branch that already exists is used as it is, fast-forwarded to its pushed copy, and refused if it's checked out in the engineer's own checkout. It records the order in `<run>/stack.txt`. `stack-add` does the same for a new unit on top. To split one PR into several mid-run, set `MODE=stack` and run `stack <trunk> u1=<existing branch> u2=<new branch>`. With `MODE=stack`, `new` refuses unless the [stack fallback](#the-stack-fallback) is approved.
 
 A fix belongs to the unit that owns the change. That unit's implementer makes the fix in that unit's worktree. Running `gh stack rebase --upstack` from there updates every clean worktree above it, and `gh stack push` publishes. In a feedback round, publish only as [A clean rebase pushes without asking](../missions/pr-feedback.md#a-feedback-round) says.
 
 Needs gh-stack 0.2.0 or later, for stack tracking shared across worktrees. Pre-flight checks it.
+
+### Keeping it a real stack
+
+After every `gh stack submit` from the second PR on, record the PR in `state.md`, then run `python3 <team>/stack-check.py <run>`. A failure stops the next unit until it's repaired. `pr-ready.py` runs the same check.
+
+- A PR has the wrong base: run `gh stack submit --auto` from a stack worktree. It updates existing PRs' bases and the stack.
+- The bases are right but the PRs aren't in one stack: run `gh stack link --base <trunk> <PR number>...`, bottom to top. Pass PR numbers: a branch name makes `link` push it.
+
+`gh stack init` and `gh stack link` default to the repository's default branch, so pass `--base <trunk>` when the trunk is another branch. `unit-worktree.py stack` already does.
+
+Admiral's guard allows `gh stack` with one of these verbs right after `stack`: `init`, `add`, `view`, `checkout`, `switch`, `up`, `down`, `top`, `bottom`, `push`, `submit`, `sync`, `rebase`, `modify`, `link`, `trunk`, `help`. It refuses `merge`, `unstack`, an unknown verb, a flag before the verb, `gh extension`, and `gh pr edit --base`.
 
 ### How to merge
 
@@ -38,9 +49,26 @@ A PR whose base is another unit's branch merges into that branch, not the trunk,
 
 The final report lists the PRs in merge order and points at these sections. Never write only "merge #A, then #B".
 
-### When gh stack can't run
+### The stack fallback
 
-When `gh stack` is missing or refused (Admiral's guard refuses every gh extension in an autopilot ship), or when you split one PR into several mid-run, ship the stack as plain branches. Push each with `python3 <team>/push-branch.py <run> <branch>` and open each PR with `--base <branch below>`. Record the fallback under decisions in `state.md` and say it in the final report. While the run is live and a lower PR squash-merges, rebase the PR above as the How to merge section says, push it with `push-branch.py`, and comment that it's ready to merge. GitHub moves its base to the trunk only when the repo deletes merged branches (`gh repo view --json deleteBranchOnMerge`). When it doesn't, step 2 tells the engineer to change the base to `<trunk>` themselves, since Admiral's guard refuses a base change.
+The stack fallback ships a stack run as plain branches. Take it only when `gh stack` really can't run, and only after the engineer's answer. Autopilot included, it is always a high-stakes call, never an easily undone decision the ship settles alone. A saved memory, a copied profile or a past run never overrides the engineer's request for a stack.
+
+Record under decisions in `state.md` who asked for the stack. When the engineer asked for it (in the launch, the issue or the mission confirmation) or the run is a slice, leaving stack mode needs this same answer. When you picked stack mode yourself, you may change the mode and tell the engineer.
+
+1. Draft a question item in the format of [A high-stakes stop](../SKILL.md#autopilot-mode) step 1: `kind` `question`, id `<run-name>-q<n>`, and a question with `id` `stack-fallback`, `multi` `false`, a `text` saying why `gh stack` can't run, and two options, `Stop and keep the stack` (`recommended`) and `Ship without a stack`.
+2. Get the answer.
+   - Inside Admiral (`ADMIRAL_INBOX` set): publish it as any question item ([Question items in a ship](../SKILL.md#question-items-in-a-ship), or in autopilot [A high-stakes stop](../SKILL.md#autopilot-mode)).
+   - Outside Admiral: `admiral-io.py item` writes nothing there. Ask in the session with the same two options, then record both files, the drafts written with the file tool and the answer drafted as [Answered in the session](../SKILL.md#autopilot-mode) says:
+     ```bash
+     python3 <team>/schema-check.py <team>/../references/admiral-inbox-item.schema.json <run>/stack-fallback-item.json --into <run>/inbox
+     python3 <team>/admiral-io.py answer-write <run>/inbox <run-name>-q<n> <run>/stack-fallback-answer.json
+     ```
+   - Autopilot outside Admiral: stop `partial`, as for any high-stakes call.
+3. Only on `Ship without a stack`, add `STACK_FALLBACK=<inbox dir>/<run-name>-q<n>.json`, as an absolute path, to `team.env`. Any other answer keeps the stack.
+4. Make the branches. Use the branches and worktrees `stack` already made (when only `gh stack init` failed, they are there). For a unit with none, push the branch below with `push-branch.py` first, because `new` fetches `origin/<base>`, then run `python3 <team>/unit-worktree.py <run> new <unit> <branch> <branch below>`.
+5. Push each with `python3 <team>/push-branch.py <run> <branch>` and open each PR with `--base <branch below>` and its [How to merge](#how-to-merge) section. Say the departure plainly in the final report and in the report's `why`.
+
+While the run is live and a lower PR squash-merges, rebase the PR above as the How to merge section says, push it with `push-branch.py`, and comment that it's ready to merge. GitHub moves its base to the trunk only when the repo deletes merged branches (`gh repo view --json deleteBranchOnMerge`). When it doesn't, step 2 of that section tells the engineer to change the base to `<trunk>` themselves.
 
 ## Independent units
 
