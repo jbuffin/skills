@@ -209,6 +209,20 @@ class StackRun(unittest.TestCase):
         self.assertEqual(len(lines), 1, lines)
         self.assertTrue(lines[0].startswith(f"not ready: {pr_url(2)}: "), lines)
 
+    def test_the_refusal_says_why_the_fallback_is_not_approved(self):
+        item = write_item(self.root / "inbox", "run-q1")
+        done = self.ready(stacked("b1", "main"), stacked("b2", "main", draft=True), STACK_FALLBACK=str(item))
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        lines = done.stdout.splitlines()
+        self.assertEqual(len(lines), 1, lines)
+        self.assertIn(item.stem, lines[0])
+
+    def test_githubs_branch_names_cannot_write_to_the_terminal(self):
+        done = self.ready(stacked("b1\x1b[31m\x07", "main", 1), stacked("b2", "b1", 2, draft=True))
+        self.assertEqual(done.returncode, 1, done.stdout + done.stderr)
+        # split on the newline alone, so a stray control character stays in the line
+        self.assertEqual([c for c in done.stdout.replace("\n", "") if not c.isprintable()], [])
+
     def test_a_correct_stack_is_ready(self):
         upper = stacked("b2", "b1", 2, draft=True, body="## How to merge\n\n1. Merge the stack.\n")
         done = self.ready(stacked("b1", "main", 1), upper)

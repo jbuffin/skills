@@ -60,7 +60,9 @@ def run(argv):
         stack = stack_check.check(run_dir)
         problems = [stack.unreadable] if stack.unreadable else [] if stack.approved else stack.lines()
         if problems:
-            print(f"not ready: {pr}: {problems[0]}")
+            said = "; ".join(filter(None, [problems[0], stack.unapproved]))
+            # the problem quotes GitHub's branch names
+            print(stack_check.pr_status.clean(f"not ready: {pr}: {said}"))
             return 1
         approved = stack.approved
     return decide(pr, branches, approved)
