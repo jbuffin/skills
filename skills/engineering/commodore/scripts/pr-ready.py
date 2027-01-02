@@ -3,10 +3,13 @@
 Reads <unit>'s PR once with `gh pr view` (no gh write, no merge) and decides what leaves it ready for review.
 Exit 0, PR open: prints `run: gh pr ready <url>` while it is draft, else `ready: <url>`. Run the `run:` line as its
   own tool call, so Admiral's guard sees it.
-Exit 1: prints `not ready: <url>: <reason>`, including a PR based on another unit's branch whose body has no
-  `## How to merge` section. Exit 5: bad usage or a failed precondition, one line on stderr.
+  In a stack run it also runs stack-check.py, and with an approved STACK_FALLBACK prints its `stack fallback:` line
+  first.
+Exit 1: prints `not ready: <url>: <reason>`, including what stack-check.py refuses and a PR based on another unit's
+  branch whose body has no `## How to merge` section. Exit 5: bad usage or a failed precondition, one line on stderr.
 """
 
+import importlib.util
 import json
 import os
 import re
@@ -14,62 +17,19 @@ import subprocess
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(os.path.realpath(__file__)).parent.parent.parent / "agent-teammates" / "scripts"))
+
 from host_os import exe, utf8_stdio
+from state_table import PR_URL, Refusal, rows
+from team_env import read_env_file
 
 USAGE = 5
 ARGS = 2
 UNIT = re.compile(r"[A-Za-z0-9._-]+")
-PR_URL = re.compile(r"https://github\.com/[A-Za-z0-9._-]+/[A-Za-z0-9._-]+/pull/[0-9]+")
-RULE = re.compile(r"[ \t]*\|[ \t:|-]*-[ \t:|-]*")
 MERGE_STEPS = re.compile(r"^## How to merge[ \t]*$", re.MULTILINE)
-
-
-class Refusal(Exception):
-    pass
-
-
-def cells(line):
-    line = line.replace("\\|", "\001")
-    line = re.sub(r"^[ \t]*\|", "", line, count=1)
-    line = re.sub(r"\|[ \t]*$", "", line, count=1)
-    if line == "":
-        return []
-    return [c.strip(" \t").replace("\001", "\\|") for c in line.split("|")]
-
-
-def norm(header):
-    return re.sub(r"[ \t]*\(.*\)$", "", header, count=1).strip(" \t").lower()
-
-
-def rows(text, section, wanted, unit):
-    """The wanted cells of each `section` row whose first wanted cell is `unit`; None when the table is unreadable."""
-    inside = header = False
-    index = []
-    found = []
-    for line in text.split("\n"):
-        if line.startswith("## "):
-            if line.startswith(section):
-                inside, header = True, False
-                continue
-            if inside:
-                break
-            continue
-        if not inside or not re.match(r"[ \t]*\|", line):
-            continue
-        if not header:
-            names = [norm(h) for h in cells(line)]
-            index = [names.index(w) if w in names else -1 for w in wanted]
-            header = True
-            continue
-        if RULE.fullmatch(line) or -1 in index:
-            continue
-        parts = cells(line)
-        picked = [parts[i] if i < len(parts) else "" for i in index]
-        if unit is None or picked[0] == unit:
-            found.append(picked)
-    if not inside or not header or -1 in index:
-        return None
-    return found
+SPEC = importlib.util.spec_from_file_location("stack_check", Path(__file__).with_name("stack-check.py"))
+stack_check = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(stack_check)
 
 
 def run(argv):
@@ -95,7 +55,15 @@ def run(argv):
             f"unit '{unit}' has no full PR URL in its PR cell ('{pr}'); Admiral's guard refuses a bare number or branch"
         )
     branches = {r[1] for r in rows(text, "## Units", ["unit", "branch"], None) or [] if r[1]}
-    return decide(pr, branches)
+    approved = ""
+    if read_env_file(run_dir / "team.env").get("MODE") == "stack":
+        stack = stack_check.check(run_dir)
+        problems = [stack.unreadable] if stack.unreadable else [] if stack.approved else stack.lines()
+        if problems:
+            print(f"not ready: {pr}: {problems[0]}")
+            return 1
+        approved = stack.approved
+    return decide(pr, branches, approved)
 
 
 def view(pr):
@@ -113,7 +81,7 @@ def view(pr):
         return None
 
 
-def decide(pr, branches):
+def decide(pr, branches, approved):
     data = view(pr)
     if data is None:
         print(f"not ready: {pr}: gh pr view failed")
@@ -127,6 +95,8 @@ def decide(pr, branches):
         # Merged before the PR below it, a stacked PR lands in that PR's branch, not the trunk.
         print(f"not ready: {pr}: based on '{base}', another unit's branch, and its body has no '## How to merge'")
         return 1
+    if approved:
+        print(approved)
     print(f"run: gh pr ready {pr}" if data.get("isDraft") is True else f"ready: {pr}")
     return 0
 
